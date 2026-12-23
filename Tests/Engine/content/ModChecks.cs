@@ -73,11 +73,11 @@ public sealed class ModChecks
         using var first = new ModFolder().With("data/thing.txt", "first");
         using var second = new ModFolder().With("data/thing.txt", "second").With("data/other.txt", "second");
         Expect.True(assets.Library.LayOver([first.Folder, second.Folder]));
-        Expect.Equal("first", File.ReadAllText(assets.Library.FileOf("data/thing.txt")));
-        Expect.Equal("second", File.ReadAllText(assets.Library.FileOf("data/other.txt")));
+        Expect.Equal("first", assets.Library.ReadText("data/thing.txt"));
+        Expect.Equal("second", assets.Library.ReadText("data/other.txt"));
         Expect.False(assets.Library.LayOver([first.Folder, second.Folder]), "the same folders laid again change nothing");
         Expect.True(assets.Library.LayOver([]));
-        Expect.Equal("assets", File.ReadAllText(assets.Library.FileOf("data/thing.txt")));
+        Expect.Equal("assets", assets.Library.ReadText("data/thing.txt"));
     }
 
     /// <summary>
@@ -108,7 +108,7 @@ public sealed class ModChecks
 
         library.LayOver([mod.Folder]);
         Expect.True(library.Has("player/b.png"), "the mod's name is a picture");
-        Expect.Equal(Path.GetFullPath(Path.Combine(mod.Folder, stored)), library.FileOf("player/a.png"));
+        Expect.Equal(Path.GetFullPath(Path.Combine(mod.Folder, stored)), library.ModFileOf(stored));
         Image laid = library.ReadPicture("player/a.png");
         Expect.Equal($"{new Vector2I(2, 1)} {Colors.Blue.ToHtml()} {Colors.Red.ToHtml()}", $"{laid.GetSize()} {laid.GetPixel(0, 0).ToHtml()} {laid.GetPixel(1, 0).ToHtml()}",
             "a shows the mod's file flipped, at the tree's size");

@@ -88,7 +88,7 @@ public static partial class LookShaders
         if (!path.EndsWith(Ending, StringComparison.Ordinal) || !path.StartsWith(LookFile.Folder + "/", StringComparison.Ordinal))
             throw new ContentException(path, $"is no shader of a look's: a look's shader is a file ending in {Ending} under {LookFile.Folder}/.");
         // A shader is no data file: it is read from the file the path reads, as a filter's shaders are.
-        Expanded expanded = Expand(path, File.ReadAllText(content.FileOf(path)), pieces);
+        Expanded expanded = Expand(path, content.ReadText(path), pieces);
         (Shader shader, ShaderError? error) = Compiled(expanded.Text);
         if (error is null)
             return shader;
@@ -110,7 +110,7 @@ public static partial class LookShaders
     public static Shader Kept(ContentLibrary content, string path, IReadOnlyDictionary<string, string> pieces)
     {
         ArgumentNullException.ThrowIfNull(content);
-        if (!KeptShaders.Holds(Expand(path, File.ReadAllText(content.FileOf(path)), pieces).Text))
+        if (!KeptShaders.Holds(Expand(path, content.ReadText(path), pieces).Text))
             throw new InvalidOperationException($"The look's shader {path} was not made as the mods were laid, and would be first made in a room.");
         return Of(content, path, pieces);
     }

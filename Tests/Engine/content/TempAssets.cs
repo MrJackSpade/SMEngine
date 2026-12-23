@@ -40,7 +40,7 @@ public sealed class TempAssets : IDisposable
     /// A library reading the folder, made the first time it is asked for after a file is written: a library reads the
     /// folder as it is when made (<see cref="AssetTree"/>).
     /// </summary>
-    public ContentLibrary Library => _library ??= new ContentLibrary(Folder);
+    public ContentLibrary Library => _library ??= new ContentLibrary(MemoryAssets.OfFolder(Folder));
 
     /// <summary>Writes a text file at <paramref name="path"/> within the folder.</summary>
     /// <param name="path">The file's path in the folder, whose own folders are made.</param>

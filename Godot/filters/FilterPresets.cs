@@ -20,7 +20,7 @@ public static class FilterPresets
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(place);
-        return content.FileOf($"{Folder}/{place}");
+        return content.ModFileOf($"{Folder}/{place}");
     }
 
     /// <summary>Every preset's place, in order of its folder and then its name.</summary>

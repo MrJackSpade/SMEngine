@@ -33,7 +33,7 @@ public sealed class ActorVisualChecks
             visual.Show("pictures/a.png");
             Expect.Equal(new Vector2I(-2, -3), visual.ShownOffset);
 
-            visual.Bind(new Engine.Content.ContentLibrary(assets.Folder));
+            visual.Bind(new Engine.Content.ContentLibrary(Engine.Content.MemoryAssets.OfFolder(assets.Folder)));
             visual.Show("pictures/a.png");
             Expect.True(!ReferenceEquals(shown, visual.ShownPicture), "the picture bound to another library is the first library's");
 
@@ -58,7 +58,7 @@ public sealed class ActorVisualChecks
             .WithBytes("pictures/b.png", Picture(new Color(0, 1, 0)));
         foreach (bool keeps in new[] { true, false })
         {
-            var library = new Engine.Content.ContentLibrary(assets.Folder);
+            var library = new Engine.Content.ContentLibrary(Engine.Content.MemoryAssets.OfFolder(assets.Folder));
             var visual = new ActorVisual { KeepsPictures = keeps };
             try
             {

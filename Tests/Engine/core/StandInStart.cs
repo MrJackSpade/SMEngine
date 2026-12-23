@@ -29,6 +29,6 @@ public static class StandInStart
         string folder = Path.Combine(Path.GetTempPath(), "engine-checks", $"no-assets-{Environment.ProcessId}");
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, PictureNames.File), """{ "pictures": {} }""");
-        return new ContentLibrary(folder);
+        return new ContentLibrary(MemoryAssets.OfFolder(folder));
     });
 }

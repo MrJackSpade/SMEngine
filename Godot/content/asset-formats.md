@@ -1,7 +1,11 @@
 # The asset files
 
-Everything the game shows, plays or reads as a number is an asset: a plain file under `assets/`, made by the game's
-asset extractor and never committed. `ContentLibrary` loads them by their path in that tree. This says what kinds of
+Everything the game shows, plays or reads as a number is an asset: a plain file, known by its path in the assets
+tree. `ContentLibrary` loads them by that path, and reads each through what the game's definition gives
+(`IAssetResolver`): plainly they are built into the game, the files of the project's `res://assets` held in memory
+(`MemoryAssets`), and a game whose assets are files on the disk, made on the player's machine, gives a resolver of its
+own that reads them there. A mod's files are in the mod's folder on the disk either way, and are laid over the assets
+by their paths. This says what kinds of
 file there are and where each kind's exact shape is written down. The files the project names, one by one, are listed
 in a game's own asset manifest, which its tools write from the project's scenes and scripts.
 

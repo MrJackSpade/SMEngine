@@ -21,10 +21,11 @@ namespace Engine.Content;
 /// </remarks>
 internal sealed class AssetTree
 {
-    /// <summary>The file a path reads, as an absolute path, and whether a folder laid over the tree holds it.</summary>
-    /// <param name="File">The file's absolute path; for one of the project's own, its path under <see cref="OwnFiles.Folder"/>.</param>
+    /// <summary>The file a path reads, and whether a folder laid over the tree holds it.</summary>
+    /// <param name="File">Where it is: the absolute path of a file a folder laid over the tree holds, where the assets say theirs is (<see cref="IAssetResolver.Where"/>), and for one of the project's own, its path under <see cref="OwnFiles.Folder"/>.</param>
     /// <param name="Laid">Whether a folder laid over the tree holds it; false for the tree's own and the project's.</param>
-    internal readonly record struct Entry(string File, bool Laid);
+    /// <param name="Own">Whether it is one of the project's own, which the assets have none of.</param>
+    internal readonly record struct Entry(string File, bool Laid, bool Own = false);
 
     /// <summary>The key by which a data file names the one it is made from.</summary>
     private const string MadeFrom = "made_from";
@@ -44,6 +45,9 @@ internal sealed class AssetTree
     /// <summary>The tree alone, which folders are laid over; null for the tree alone itself.</summary>
     private readonly AssetTree? _tree;
 
+    /// <summary>The game's assets, which the tree's own files are read through.</summary>
+    private readonly IAssetResolver _assets;
+
     /// <summary>What each data file has been read as, once, by its path and the type it was read as (<see cref="Read"/>).</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Path, Type Type), object> _read = new();
 
@@ -53,9 +57,10 @@ internal sealed class AssetTree
     /// <param name="pictures">The pictures' names, the folders' laid over the tree's.</param>
     /// <param name="holders">For each path any folder laid over the tree holds, those folders, first first; empty for the tree alone.</param>
     /// <param name="tree">The tree alone, beneath the folders; null for the tree alone itself.</param>
-    private AssetTree(Dictionary<string, Entry> files, Dictionary<string, string> given, PictureNames pictures, Dictionary<string, List<string>> holders, AssetTree? tree)
+    /// <param name="assets">The game's assets.</param>
+    private AssetTree(Dictionary<string, Entry> files, Dictionary<string, string> given, PictureNames pictures, Dictionary<string, List<string>> holders, AssetTree? tree, IAssetResolver assets)
     {
-        (_files, _given, Pictures, _holders, _tree) = (files, given, pictures, holders, tree);
+        (_files, _given, Pictures, _holders, _tree, _assets) = (files, given, pictures, holders, tree, assets);
         _data = WithWhatTheyAreMadeFrom();
     }
 
@@ -66,25 +71,47 @@ internal sealed class AssetTree
     public PictureNames Pictures { get; }
 
     /// <summary>The tree at <paramref name="root"/>, an absolute path, alone, over <paramref name="own"/>, the project's own data files by their paths: every file of it found, every data file read, and its pictures' names.</summary>
-    /// <param name="root">The assets folder.</param>
+    /// <param name="assets">The game's assets.</param>
     /// <param name="own">The text of each of the project's own data files, by its path in the tree.</param>
     /// <exception cref="ContentException">The pictures' names cannot be read, or a data file cannot be laid over the project's own.</exception>
-    public static AssetTree Of(string root, IReadOnlyDictionary<string, string> own)
+    public static AssetTree Of(IAssetResolver assets, IReadOnlyDictionary<string, string> own)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(own);
         var files = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var data = new Dictionary<string, string>(own, StringComparer.Ordinal);
         foreach (string path in own.Keys)
-            files[path] = new Entry(OwnFiles.Folder + "/" + path, Laid: false);
-        foreach ((string path, string file) in FilesOf(root))
+            files[path] = new Entry(OwnFiles.Folder + "/" + path, Laid: false, Own: true);
+        foreach (string path in assets.Paths)
         {
-            files[path] = new Entry(file, Laid: false);
-            if (IsData(path))
-                data[path] = data.TryGetValue(path, out string? under) ? Laid(path, [File.ReadAllText(file), under], []) : File.ReadAllText(file);
+            files[path] = new Entry(assets.Where(path), Laid: false);
+            if (!IsData(path))
+                continue;
+            string text = TextOf(assets.Read(path));
+            data[path] = data.TryGetValue(path, out string? under) ? Laid(path, [text, under], []) : text;
         }
 
-        return new AssetTree(files, data, PictureNames.Of(root), [], tree: null);
+        return new AssetTree(files, data, PictureNames.Of(assets), [], tree: null, assets);
+    }
+
+    /// <summary>The text <paramref name="bytes"/> are, as a file of them is read as text: UTF-8 unless they begin by saying otherwise.</summary>
+    /// <param name="bytes">What an asset holds.</param>
+    internal static string TextOf(byte[] bytes)
+    {
+        using var reader = new StreamReader(new MemoryStream(bytes), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>What the file <paramref name="path"/> reads holds: a folder's laid over the tree, the assets', or the project's own.</summary>
+    /// <param name="path">A path in the tree, its folders parted by "/".</param>
+    /// <exception cref="ContentException">No file is read for it.</exception>
+    public byte[] ReadBytes(string path)
+    {
+        if (!_files.TryGetValue(path, out Entry entry))
+            throw new ContentException(path, "does not exist in the assets.");
+        if (entry.Laid)
+            return File.ReadAllBytes(entry.File);
+        return entry.Own ? System.Text.Encoding.UTF8.GetBytes((_tree ?? this)._given[path]) : _assets.Read(path);
     }
 
     /// <summary>
@@ -128,7 +155,7 @@ internal sealed class AssetTree
             data[path] = Laid(path, layers, held);
         }
 
-        return new AssetTree(files, data, tree.Pictures.LaidOver(names), holders, tree);
+        return new AssetTree(files, data, tree.Pictures.LaidOver(names), holders, tree, tree._assets);
     }
 
 #if TOOLS
@@ -142,8 +169,8 @@ internal sealed class AssetTree
     internal AssetTree WithOwn(string path, string text)
     {
         AssetTree tree = _tree ?? this;
-        return new AssetTree(new(tree._files, StringComparer.Ordinal) { [path] = new Entry(OwnFiles.Folder + "/" + path, Laid: false) },
-            new(tree._given, StringComparer.Ordinal) { [path] = text }, tree.Pictures, [], tree: null);
+        return new AssetTree(new(tree._files, StringComparer.Ordinal) { [path] = new Entry(OwnFiles.Folder + "/" + path, Laid: false, Own: true) },
+            new(tree._given, StringComparer.Ordinal) { [path] = text }, tree.Pictures, [], tree: null, tree._assets);
     }
 #endif
 
@@ -298,7 +325,7 @@ internal sealed class AssetTree
     /// <exception cref="JsonReadException">Its values are not what <paramref name="read"/> reads.</exception>
     public T Read<T>(string path, Type type, Func<string, T> read)
         where T : notnull =>
-        (T)_read.GetOrAdd((path, type), _ => _data.TryGetValue(path, out string? text) ? read(text) : throw new ContentException(path, "does not exist in the assets folder."));
+        (T)_read.GetOrAdd((path, type), _ => _data.TryGetValue(path, out string? text) ? read(text) : throw new ContentException(path, "does not exist in the assets."));
 
     /// <summary>
     /// What the data file at <paramref name="path"/> holds in the tree and in each folder laid over it, the tree's first and

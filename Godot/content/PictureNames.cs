@@ -59,7 +59,7 @@ public sealed class PictureNames
     /// The names read of each tree, by its folder, with when its file was last written: every library of a tree, and the
     /// editor makes one for each thing it shows, reads them once, and again only once the extractor has written them anew.
     /// </summary>
-    private static readonly Dictionary<string, (DateTime Written, PictureNames Names)> Read = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, (string Text, PictureNames Names)> Read = new(StringComparer.Ordinal);
 
     /// <summary>The names a list was read as, every part of a picture drawn from parts checked to be of a stored one.</summary>
     /// <param name="ids">The id and the turn of each name stored in a file.</param>
@@ -231,22 +231,23 @@ public sealed class PictureNames
         return TryLaid(name[..dot] + Ending, out var laid) ? (laid.Parts, name[dot..^Ending.Length].TrimStart('.')) : null;
     }
 
-    /// <summary>The pictures' names of the assets tree in the folder <paramref name="root"/>, an absolute path.</summary>
-    /// <param name="root">The assets folder; asked for again with its list as it was, the same names are given.</param>
-    /// <exception cref="ContentException">The tree has no list of its pictures' names, or one the game cannot read.</exception>
-    public static PictureNames Of(string root)
+    /// <summary>The pictures' names of the assets <paramref name="assets"/>.</summary>
+    /// <param name="assets">The game's assets; asked for again with their list as it was, the same names are given.</param>
+    /// <exception cref="ContentException">The assets have no list of their pictures' names, or one the game cannot read.</exception>
+    public static PictureNames Of(IAssetResolver assets)
     {
-        string file = Path.Combine(root, File);
-        if (!System.IO.File.Exists(file))
-            throw new ContentException(File, "does not exist in the assets folder: the assets were made by an extractor that stores no picture by its name.");
-        DateTime written = System.IO.File.GetLastWriteTimeUtc(file);
+        ArgumentNullException.ThrowIfNull(assets);
+        if (!assets.Has(File))
+            throw new ContentException(File, "does not exist in the assets: they store no picture by its name.");
+        string where = assets.Where(File);
+        string text = AssetTree.TextOf(assets.Read(File));
         lock (Read)
         {
-            if (Read.TryGetValue(root, out var known) && known.Written == written)
+            if (Read.TryGetValue(where, out var known) && known.Text == text)
                 return known.Names;
-            (var ids, var sizes, var parts) = ReadIds(System.IO.File.ReadAllText(file), File);
+            (var ids, var sizes, var parts) = ReadIds(text, File);
             var names = new PictureNames(ids, sizes, parts, File);
-            Read[root] = (written, names);
+            Read[where] = (text, names);
             return names;
         }
     }

@@ -362,6 +362,31 @@ public abstract partial class GameDefinition : Resource
     /// <param name="settings">The player's settings, as kept from an earlier time.</param>
     public virtual int? StepInPlaceOfPlay(IReadOnlyList<string> arguments, IConfiguration settings) => null;
 
+    /// <summary>The project's setting that names the folder a game's assets are built into, where the game says nothing else (<see cref="Assets"/>).</summary>
+    public const string AssetsFolderSetting = "engine/assets_folder";
+
+    /// <summary>The assets built into the game, read the first time they are asked for (<see cref="Assets"/>).</summary>
+    private IAssetResolver? _builtIn;
+
+    /// <summary>
+    /// Where the game's assets are, through which the engine reads every one of them. Plainly they are built into the
+    /// game: every file of the folder the project's setting <see cref="AssetsFolderSetting"/> names, <c>res://assets</c>
+    /// where it names none, read into memory once. A game whose assets are elsewhere, as files on the disk are, gives
+    /// its own.
+    /// </summary>
+    public virtual IAssetResolver Assets() =>
+        _builtIn ??= MemoryAssets.OfFolder(Godot.ProjectSettings.GetSetting(AssetsFolderSetting, "res://assets").AsString());
+
+    /// <summary>The definition of the game the project is, which its setting <see cref="GameLoop.GameDefinitionSetting"/> names.</summary>
+    /// <exception cref="InvalidOperationException">The setting names none, or what it names is no definition.</exception>
+    public static GameDefinition OfProject()
+    {
+        string path = Godot.ProjectSettings.GetSetting(GameLoop.GameDefinitionSetting, "").AsString();
+        if (path.Length == 0)
+            throw new InvalidOperationException($"The project setting \"{GameLoop.GameDefinitionSetting}\" names no game definition.");
+        return Godot.ResourceLoader.Load<GameDefinition>(path) ?? throw new InvalidOperationException($"\"{path}\" is not a game definition.");
+    }
+
     /// <summary>
     /// What the game shows before it is prepared to be played, where it has something of its own to do first: the loop
     /// adds the node it gives, and the node calls <paramref name="then"/>, once, on the main thread, when it is done and

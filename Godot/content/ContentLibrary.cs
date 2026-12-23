@@ -4,9 +4,8 @@ namespace Engine.Content;
 
 /// <summary>
 /// Loads the game's assets: art, sound, room layouts and data files, each named by its path within the assets tree.
-/// It is the one place that turns such a path into a file, and the one place that knows where the assets tree is:
-/// the project's own assets folder while developing, the installed folder in an exported game, or the folder the
-/// command line names after <see cref="FolderArgument"/> in place of either. A picture's path is its name: the picture
+/// It is the one place that turns such a path into what is read, and it reads the game's assets through what the
+/// game's definition gives (<see cref="IAssetResolver"/>), wherever they are. A picture's path is its name: the picture
 /// is stored once, by what it shows, with every flip and rotation of it, and its name turned into its file and the turn
 /// that makes it from the file by the tree's list of names, read whole as the library is made
 /// (<see cref="PictureNames"/>, <see cref="PictureTurn"/>, #4749). The mods switched on are laid over the tree, the
@@ -16,28 +15,12 @@ namespace Engine.Content;
 /// </summary>
 public sealed class ContentLibrary
 {
-    /// <summary>
-    /// The argument that has the running program read its assets from another folder, the folder after it, in place of
-    /// the project's or the installed one: assets made anew, or edited, are tried without being copied
-    /// over those. An exported game makes nothing into a folder named so; it reads it as it is.
-    /// </summary>
-    public const string FolderArgument = "--assets=";
-
-    /// <summary>
-    /// The folder <paramref name="arguments"/> ask the assets to be read from, after <see cref="FolderArgument"/>, as
-    /// an absolute path; null when none asks.
-    /// </summary>
-    /// <param name="arguments">The program's arguments, the engine's own and the user's.</param>
-    /// <exception cref="ArgumentException">The argument names no folder.</exception>
-    /// <exception cref="DirectoryNotFoundException">There is no folder where it names.</exception>
-    public static string? AskedFolder(IEnumerable<string> arguments) => AskedFolder(arguments, FolderArgument);
-
     /// <summary>The folder <paramref name="arguments"/> name after <paramref name="argument"/>, as an absolute path; null when none does.</summary>
     /// <param name="arguments">The program's arguments, of which the first that begins so is taken.</param>
     /// <param name="argument">What the argument begins with, its "=" with it; the folder is the rest.</param>
     /// <exception cref="ArgumentException">The argument names no folder.</exception>
     /// <exception cref="DirectoryNotFoundException">There is no folder where it names.</exception>
-    internal static string? AskedFolder(IEnumerable<string> arguments, string argument)
+    public static string? AskedFolder(IEnumerable<string> arguments, string argument)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         string? asked = arguments.FirstOrDefault(each => each.StartsWith(argument, StringComparison.Ordinal));
@@ -51,43 +34,22 @@ public sealed class ContentLibrary
     }
 
     /// <summary>
-    /// The folder the running program's command line names for its assets (<see cref="FolderArgument"/>), or null. An
-    /// exported game takes arguments it does not know of among its own; one started from the editor, after "--".
-    /// </summary>
-    private static readonly Lazy<string?> CommandLineFolder = new(() => AskedFolder([.. OS.GetCmdlineArgs(), .. OS.GetCmdlineUserArgs()]));
-
-    /// <summary>Whether the running program's command line names the folder its assets are read from (<see cref="FolderArgument"/>).</summary>
-    public static bool IsFolderAsked => CommandLineFolder.Value is not null;
-
-    /// <summary>
-    /// The folder an exported game's assets are installed in. They are made on the player's own machine and never
-    /// ship with the game, so they lie outside it, in a folder named "assets": beside the game's executable, or on
-    /// Android in the game's own folder of the device's storage, which a computer can copy into and the game needs
-    /// no permission to read, or on macOS in Godot's user folder, as an update replaces the application whole and macOS
-    /// may run a downloaded one from a copy that cannot be written to (#5359).
-    /// </summary>
-    public static string InstalledFolder => Path.Combine(
-        OS.GetName() switch
-        {
-            "Android" => OS.GetSystemDir(OS.SystemDir.Documents, sharedStorage: false),
-            "macOS" => Path.TrimEndingDirectorySeparator(ProjectSettings.GlobalizePath("user://")),
-            _ => Path.GetDirectoryName(OS.GetExecutablePath()) ?? throw new InvalidOperationException("The game's executable has no folder."),
-        },
-        "assets");
-
-    /// <summary>
-    /// The game's own folder, which its assets and its saves are in: the folder the exported game's assets are installed
-    /// in (<see cref="InstalledFolder"/>), or the project's folder in the editor.
+    /// The game's own folder, which its saves and its mods are in: the folder of the exported game's executable, or on
+    /// Android the game's own folder of the device's storage, which a computer can copy into and the game needs no
+    /// permission to read, or on macOS Godot's user folder, as an update replaces the application whole and macOS may
+    /// run a downloaded one from a copy that cannot be written to (#5359); the project's folder in the editor.
     /// </summary>
     public static string GameFolder =>
 #if TOOLS
         ProjectSettings.GlobalizePath("res://");
 #else
-        Path.GetDirectoryName(InstalledFolder) ?? throw new InvalidOperationException($"The assets' folder {InstalledFolder} is in no folder.");
+        OS.GetName() switch
+        {
+            "Android" => OS.GetSystemDir(OS.SystemDir.Documents, sharedStorage: false),
+            "macOS" => Path.TrimEndingDirectorySeparator(ProjectSettings.GlobalizePath("user://")),
+            _ => Path.GetDirectoryName(OS.GetExecutablePath()) ?? throw new InvalidOperationException("The game's executable has no folder."),
+        };
 #endif
-
-    /// <summary>The assets tree's folder, as an absolute path.</summary>
-    private readonly string _root;
 
     /// <summary>
     /// The textures loaded and kept, by their files (<see cref="TextureKey"/>), each with the stretch of play it was last
@@ -189,17 +151,15 @@ public sealed class ContentLibrary
     public const string ColouringsFile = "tiles/{graphics}/colourings.json";
 
     /// <summary>
-    /// A library reading the assets tree at <paramref name="rootFolder"/>, an absolute path, over
-    /// <paramref name="own"/>, the project's own data files by their paths (<see cref="OwnFiles"/>); none for a tree
-    /// that is all there is.
+    /// A library reading the assets <paramref name="assets"/> over <paramref name="own"/>, the project's own data
+    /// files by their paths (<see cref="OwnFiles"/>); none for assets that are all there is.
     /// </summary>
-    /// <param name="rootFolder">The assets folder, every file of which is found, and every data file read, as the library is made.</param>
+    /// <param name="assets">The game's assets, every one of which is found, and every data file read, as the library is made.</param>
     /// <param name="own">The text of each of the project's own data files, by its path in the tree; null for none.</param>
-    public ContentLibrary(string rootFolder, IReadOnlyDictionary<string, string>? own = null)
+    public ContentLibrary(IAssetResolver assets, IReadOnlyDictionary<string, string>? own = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(rootFolder);
-        _root = Path.GetFullPath(rootFolder);
-        _textures = new LoadedPictures { Assets = AssetTree.Of(_root, own ?? new Dictionary<string, string>()) };
+        ArgumentNullException.ThrowIfNull(assets);
+        _textures = new LoadedPictures { Assets = AssetTree.Of(assets, own ?? new Dictionary<string, string>()) };
     }
 
     /// <summary>A library reading what another reads, and sharing all it has loaded, for one set of graphics (<see cref="DrawnWith"/>).</summary>
@@ -207,7 +167,6 @@ public sealed class ContentLibrary
     /// <param name="graphics">The name of the set; empty for none.</param>
     private ContentLibrary(ContentLibrary whole, string graphics)
     {
-        _root = whole._root;
         _textures = whole._textures;
         _graphics = graphics;
         PlayersTrackForms = whole.PlayersTrackForms;
@@ -237,26 +196,15 @@ public sealed class ContentLibrary
         return graphics == _graphics ? this : new ContentLibrary(this, graphics);
     }
 
-    /// <summary>
-    /// The running program's assets folder: the one its command line names (<see cref="FolderArgument"/>), or else the
-    /// project's assets folder, or the installed one when exported.
-    /// </summary>
-    public static string ProjectFolder =>
-#if TOOLS
-        CommandLineFolder.Value ?? ProjectSettings.GlobalizePath("res://assets");
-#else
-        CommandLineFolder.Value ?? InstalledFolder;
-#endif
-
-    /// <summary>The library for the running program, reading <see cref="ProjectFolder"/> over the project's own files.</summary>
-    public static ContentLibrary ForProject() => new(ProjectFolder, OwnFiles.All);
+    /// <summary>The library for the running program, reading the assets its game's definition gives (<see cref="Core.GameDefinition.Assets"/>) over the project's own files.</summary>
+    public static ContentLibrary ForProject() => new(Core.GameDefinition.OfProject().Assets(), OwnFiles.All);
 
 #if TOOLS
     /// <summary>The editor's library, made the first time it is asked for (<see cref="ForEditor"/>).</summary>
     private static ContentLibrary? _forEditor;
 
     /// <summary>The library Godot's editor shows the project's scenes from, one for all of them, its own files as they were when it was first asked for or last replaced.</summary>
-    public static ContentLibrary ForEditor => _forEditor ??= new(ProjectFolder, OwnFiles.Read());
+    public static ContentLibrary ForEditor => _forEditor ??= new(Core.GameDefinition.OfProject().Assets(), OwnFiles.Read());
 
     /// <summary>The project's own file at <paramref name="path"/>, with no mod laid over it; null where it has none.</summary>
     /// <param name="path">The file's path in the tree.</param>
@@ -541,13 +489,33 @@ public sealed class ContentLibrary
         return [.. _textures.Assets.FilesWithin(ForSet(folder)).Order(StringComparer.Ordinal)];
     }
 
-    /// <summary>
-    /// The file read for <paramref name="path"/>, as an absolute path: the first folder laid over the tree that holds it,
-    /// or the tree's. What reads files beside it by their places, as a filter's shaders beside its preset, reads them so.
-    /// </summary>
+    /// <summary>What the file read for <paramref name="path"/> holds: that of the first folder laid over the tree that holds it, or the assets'.</summary>
     /// <param name="path">A path in the tree.</param>
     /// <exception cref="ContentException">Neither holds it.</exception>
-    public string FileOf(string path) => RequireFile(path);
+    public byte[] ReadBytes(string path) => ReadFile(path);
+
+    /// <summary>
+    /// Where the file read for <paramref name="path"/> is: the absolute path of the first folder laid over the tree's
+    /// that holds it, or where the assets say theirs is (<see cref="IAssetResolver.Where"/>). Two names that are read
+    /// from one file are in one place.
+    /// </summary>
+    /// <param name="path">A path in the tree, a picture's by its name.</param>
+    /// <exception cref="ContentException">Neither holds it.</exception>
+    public string WhereOf(string path) => RequireFile(path);
+
+    /// <summary>What the file read for <paramref name="path"/> holds, as text (<see cref="ReadBytes"/>).</summary>
+    /// <param name="path">A path in the tree.</param>
+    /// <exception cref="ContentException">Neither a folder laid over the tree nor the assets hold it.</exception>
+    public string ReadText(string path) => AssetTree.TextOf(ReadFile(path));
+
+    /// <summary>
+    /// The file a mod switched on holds for <paramref name="path"/>, as an absolute path: the first folder laid over the
+    /// tree that holds it. What reads files beside it by their places, as a filter's shaders beside its preset, reads
+    /// them so; the assets' own files are in no folder, and are read through the library.
+    /// </summary>
+    /// <param name="path">A path in the tree.</param>
+    /// <exception cref="ContentException">No mod switched on holds it.</exception>
+    public string ModFileOf(string path) => Replacement(path) ?? throw new ContentException(path, "is a file of no mod switched on.");
 
     /// <summary>
     /// The data file at <paramref name="path"/> as the class <typeparamref name="T"/> it is written as: its JSON read once, as
@@ -751,7 +719,7 @@ public sealed class ContentLibrary
             return loaded;
         var font = new FontFile
         {
-            Data = File.ReadAllBytes(FileOf(path)),
+            Data = ReadFile(path),
             Antialiasing = TextServer.FontAntialiasing.None,
             Hinting = TextServer.Hinting.None,
             SubpixelPositioning = TextServer.SubpixelPositioning.Disabled,
@@ -1171,7 +1139,9 @@ public sealed class ContentLibrary
     {
         if (PartsOf(path) is { } parts)
             return DrawnFromParts(path, parts);
-        Image image = Image.LoadFromFile(RequireFile(path)) ?? throw new ContentException(path, "is not a picture the game can read.");
+        var image = new Image();
+        if (image.LoadPngFromBuffer(ReadFile(path)) != Error.Ok)
+            throw new ContentException(path, "is not a picture the game can read.");
         PictureTurns.Turn(image, TurnOf(path));
         return image;
     }
@@ -1478,7 +1448,7 @@ public sealed class ContentLibrary
             throw new ContentException(path, $"has more than one player's track beside it: {string.Join(", ", tracks)}; it is played from one.");
         if (tracks.Length == 1)
             return PlayersTrackForms.FirstOrDefault(form => form.Ending == Path.GetExtension(tracks[0])) is { } form
-                ? form.Read(tracks[0], File.ReadAllBytes(RequireFile(tracks[0])), loops)
+                ? form.Read(tracks[0], ReadFile(tracks[0]), loops)
                 : ReadWav(tracks[0], loops);
         return ReadOggVorbis(path, loops ? OggLoop.Always : OggLoop.Never);
     }
@@ -1513,7 +1483,7 @@ public sealed class ContentLibrary
     /// <returns>The whole file, how many frames a second it plays, and the frame its comments loop it from, or null for none.</returns>
     private (byte[] Bytes, int SampleRate, long? LoopStart) OggVorbisOf(string file)
     {
-        byte[] bytes = File.ReadAllBytes(RequireFile(file));
+        byte[] bytes = ReadFile(file);
         try
         {
             OggVorbisHeaders headers = OggVorbisHeaders.Read(bytes);
@@ -1561,7 +1531,7 @@ public sealed class ContentLibrary
     /// <param name="loops">Whether it goes back from its end.</param>
     private AudioStreamWav ReadWav(string file, bool loops)
     {
-        AudioStreamWav sound = AudioStreamWav.LoadFromBuffer(File.ReadAllBytes(RequireFile(file)), WavAsItIs)
+        AudioStreamWav sound = AudioStreamWav.LoadFromBuffer(ReadFile(file), WavAsItIs)
             ?? throw new ContentException(file, "is not a WAV file the game can read.");
         if (!loops)
         {
@@ -1585,26 +1555,39 @@ public sealed class ContentLibrary
     }
 
     /// <summary>
-    /// The file at <paramref name="path"/>, which must exist: the one laid over the tree for it, or for a picture, the
-    /// file its name is stored in.
+    /// Where the file at <paramref name="path"/> is, which must exist: the one laid over the tree for it, or for a
+    /// picture, the file its name is stored in. It tells what is loaded from one file from what is loaded from another.
     /// </summary>
     /// <param name="path">A path in the tree.</param>
-    /// <returns>The file's absolute path.</returns>
+    /// <returns>The absolute path of a file laid over the tree, or where the assets say theirs is.</returns>
     /// <exception cref="ContentException">There is no such file or picture.</exception>
-    private string RequireFile(string path)
+    private string RequireFile(string path) =>
+        Replacement(path) ?? (_textures.Assets.TryGetFile(StoredAt(path), out AssetTree.Entry entry)
+            ? entry.File
+            : throw new ContentException(path, "does not exist in the assets."));
+
+    /// <summary>What the file at <paramref name="path"/> holds, which must exist (<see cref="RequireFile"/>).</summary>
+    /// <param name="path">A path in the tree.</param>
+    /// <exception cref="ContentException">There is no such file or picture.</exception>
+    private byte[] ReadFile(string path)
     {
         if (Replacement(path) is { } replaced)
-            return replaced;
-        string read = ForSet(path);
-        if (IsPicture(path))
-        {
-            read = Pictures.FileOf(read)
-                ?? throw new ContentException(path, $"is not a picture of the assets folder: {PictureNames.File} names none so.");
-        }
+            return File.ReadAllBytes(replaced);
+        string stored = StoredAt(path);
+        return _textures.Assets.TryGetFile(stored, out _)
+            ? _textures.Assets.ReadBytes(stored)
+            : throw new ContentException(path, "does not exist in the assets.");
+    }
 
-        return _textures.Assets.TryGetFile(read, out AssetTree.Entry entry)
-            ? entry.File
-            : throw new ContentException(path, "does not exist in the assets folder.");
+    /// <summary>The path in the tree of the file <paramref name="path"/> is read from: its own, or for a picture, that of the file its name is stored in.</summary>
+    /// <param name="path">A path in the tree.</param>
+    /// <exception cref="ContentException">It is a picture no name is stored for.</exception>
+    private string StoredAt(string path)
+    {
+        string read = ForSet(path);
+        return IsPicture(path)
+            ? Pictures.FileOf(read) ?? throw new ContentException(path, $"is not a picture of the assets: {PictureNames.File} names none so.")
+            : read;
     }
 
     /// <summary>A path with this library's set of graphics put where the path leaves the set to be named.</summary>
