@@ -1,0 +1,20 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2-engine.8">
+  <!-- The engine by itself, with its own checks and their stand-in content and nothing of any game: no file of Game/,
+       no value class of a game's, no mod and no asset extractor. That it builds, and that its checks pass in it, is what
+       shows the engine stands without the game built on it. -->
+  <Import Project="../../Godot/GodotProject.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Engine</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Godot/**/*.cs" />
+    <Compile Include="../Engine/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Shared/Scripting/Engine.Scripting.csproj" />
+  </ItemGroup>
+  <Import Project="../../Shared/Scripting/Engine.Luau.targets" />
+  <Import Project="../../Godot/GodotProject.targets" />
+</Project>

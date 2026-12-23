@@ -1,0 +1,234 @@
+using Engine.Core;
+using Godot;
+
+namespace Engine.World;
+
+/// <summary>
+/// The light on what stands in front of the room's lights (the experiment of #3999): a thing drawn in front of the
+/// player, the part of a picture drawn in front of the room's things, grass and machines the player passes behind.
+/// Every light in the room lies behind it, so it is lit only about its outline, as a wall is about its face: what it
+/// draws is drawn again, black, and added on, with a light function that adds the light falling on it faded by how far
+/// inside its picture's outline the pixel lies, from all of it at the outline to none <see
+/// cref="TerrainShadows.Reach"/> pixels in, and only on the side of the outline that faces the light. The outline, and
+/// which way it faces, are read from the picture's own clear pixels about it. Whatever it lights takes no light
+/// itself. Presentation alone: nothing of play reads it.
+/// </summary>
+public partial class EdgeLight : Node2D
+{
+    /// <summary>
+    /// Its looks' uniforms, each named once: a name given as text is made a new name each time it is set, an
+    /// object the collector must finalize.
+    /// </summary>
+    private static readonly StringName CellUniform = "cell";
+
+    /// <summary>The uniform that holds how far in from its cell's edge each picture lies, in pixels.</summary>
+    private static readonly StringName CellInsetUniform = "cell_inset";
+
+    /// <summary>The uniform that says whether a picture goes on past its edge, read round from its other side.</summary>
+    private static readonly StringName PastEdgeCoveredUniform = "past_edge_covered";
+
+    /// <summary>The uniform that holds how many pixels across each picture is.</summary>
+    private static readonly StringName PictureSizeUniform = "picture_size";
+
+    /// <summary>The uniform that holds the way on the screen the picture's pixels run across.</summary>
+    private static readonly StringName DrawnAcrossUniform = "drawn_across";
+
+    /// <summary>The uniform that holds the way on the screen the picture's pixels run down.</summary>
+    private static readonly StringName DrawnDownUniform = "drawn_down";
+
+    /// <summary>
+    /// The lights that reach what stands in front of the room's lights: every light but the player's visor's (<see
+    /// cref="BehindFront"/>), glows' too (<see cref="GlowLight"/>).
+    /// </summary>
+    public const int FrontLit = 1 | GlowLight.Mask;
+
+    /// <summary>Lit as what stands in front is (<see cref="FrontLit"/>) unless it is told otherwise.</summary>
+    public EdgeLight() => LightMask = FrontLit;
+
+    /// <summary>The shader that adds the light falling on a picture's outline, on the side that faces the light.</summary>
+    private static readonly string Code = $$"""
+        shader_type canvas_item;
+        render_mode blend_add;
+        // Whether its picture goes on past its edge, read round from its other side, as a tile's goes on into the next
+        // (a sheet of falling sand, dithered, whose holes go on past every tile's edge: taken for covered there, every
+        // edge of every tile showed darker, a grid), or past its edge is clear.
+        uniform bool past_edge_covered = false;
+        // How far light reaches into a thing from its outline, in pixels (TerrainShadows.Reach): a constant, and the
+        // outline is looked for with a whole-number count up to it. A count of fractions up to a uniform hung the
+        // Retroid Pocket Classic's Adreno GPU once a light reached the thing, and the driver then dropped the game's
+        // GL context (#4796).
+        const int reach = {{TerrainShadows.Reach}};
+        global uniform float light_given;
+        // Where its pictures lie in its texture: each in a cell of this many pixels square from the texture's corner,
+        // this many in from the cell's edge and this many across; the whole texture is one picture for no cells.
+        uniform float cell = 0.0;
+        uniform float cell_inset = 0.0;
+        uniform float picture_size = 0.0;
+        // The ways on the screen the picture's pixels run across and down: a picture drawn mirrored or turned has its
+        // outline facing as it is drawn, not as its file lies.
+        uniform vec2 drawn_across = vec2(1.0, 0.0);
+        uniform vec2 drawn_down = vec2(0.0, 1.0);
+        // What of a light this pixel takes, and which way its outline lies, whichever light it is: worked out once a
+        // pixel, not once a light (#4608).
+        varying vec3 takes;
+        varying vec2 edge_outward;
+        void fragment() {
+            // A clear pixel takes none, whatever colour it keeps: only what the picture shows is lit. One that takes none
+            // is let go before its outline is looked for, as before the lights are worked out for it (#4608).
+            vec4 own = texture(TEXTURE, UV);
+            vec3 catches = own.rgb * own.a;
+            if (catches == vec3(0.0)) {
+                discard;
+            }
+            // Where the picture this pixel is of lies in the texture, in the game's pixels, which a picture's file may be
+            // drawn larger than (#4759, #4812): its texture's size as it is drawn, a whole number.
+            vec2 size = round(1.0 / TEXTURE_PIXEL_SIZE);
+            vec2 low = vec2(0.0);
+            vec2 high = size;
+            if (cell > 0.0) {
+                low = floor(UV * size / cell) * cell + cell_inset;
+                high = low + picture_size;
+            }
+            // How near the outline, and which way it lies: the nearest clear pixel among those about it, eight ways, out
+            // to how far light reaches, and the ways the clear pixels lie, the nearer the more.
+            float nearest = float(reach);
+            vec2 outward = vec2(0.0);
+            for (int way = 0; way < 8; way++) {
+                float turn = float(way) * 0.7853982;
+                vec2 along = vec2(cos(turn), sin(turn));
+                // The size of the picture's pixels from the picture itself: a light function on the handheld has no other.
+                vec2 step = along / size;
+                for (int steps = 1; steps <= reach; steps++) {
+                    float apart = float(steps);
+                    vec2 at = UV + step * apart;
+                    vec2 pixel = at * size;
+                    bool beyond = pixel.x < low.x || pixel.y < low.y || pixel.x > high.x || pixel.y > high.y;
+                    if (beyond && past_edge_covered) {
+                        vec2 span = high - low;
+                        pixel = low + mod(pixel - low, span);
+                        at = pixel / size;
+                    }
+                    // Read at its one level: a loop left early gives a read that picks its own level nothing to go by.
+                    bool clear = beyond && !past_edge_covered ? true : textureLod(TEXTURE, at, 0.0).a < 0.5;
+                    if (clear) {
+                        nearest = min(nearest, apart);
+                        outward += along * (float(reach) + 1.0 - apart);
+                        break;
+                    }
+                }
+            }
+            float left = 1.0 - clamp((nearest - 0.5) / float(reach), 0.0, 1.0);
+            // As much as every light is given (WorldLight.Given, #4673).
+            takes = catches * left * left * light_given;
+            edge_outward = drawn_across * outward.x + drawn_down * outward.y;
+            // A pixel that takes none of any light adds nothing: it is let go before the lights are worked out for it (#4608).
+            if (takes == vec3(0.0) || length(outward) == 0.0) {
+                discard;
+            }
+            // Nothing of its own colour is added: only the light on it.
+            COLOR = vec4(0.0, 0.0, 0.0, COLOR.a);
+        }
+        void light() {
+            // Only the edge that faces the light catches it: the light comes from the side the outline faces.
+            vec2 toward = normalize(LIGHT_DIRECTION.xy + vec2(0.0001));
+            float side = length(edge_outward) > 0.0 ? clamp(dot(normalize(edge_outward), toward), 0.0, 1.0) : 0.0;
+            float facing = clamp(dot(normalize(NORMAL), normalize(LIGHT_DIRECTION)), 0.0, 1.0);
+            LIGHT = vec4(takes * LIGHT_COLOR.rgb * facing * side, LIGHT_COLOR.a);
+        }
+        """;
+
+    /// <summary>The shader of <see cref="Code"/>, one for all such light.</summary>
+    private static readonly Shader Look = KeptShaders.Of(Code);
+
+    /// <summary>What it lights, drawn again on it: the thing's own drawing.</summary>
+    internal Action<CanvasItem>? Draws { get; init; }
+
+    /// <summary>Whether its picture goes on past its edge, read round from its other side (a tile's picture goes on into the next), or past its edge is clear.</summary>
+    internal bool PastEdgeCovered { get; init; }
+
+    /// <summary>Whether it draws a whole every update, as a thing that moves and changes does; a terrain's is redrawn when its tiles are.</summary>
+    internal bool RedrawsEveryUpdate { get; init; }
+
+    /// <summary>
+    /// Whether what it lights draws its picture mirrored left to right within itself, as a visual told to mirror does:
+    /// the outline then faces the other way across. A turn of the node itself needs no telling: it is read from where
+    /// the node lies.
+    /// </summary>
+    internal bool Mirrored { get; set; }
+
+    /// <summary>The ways across and down last handed to its look, so that they are handed again only when they change.</summary>
+    private (Vector2 Across, Vector2 Down)? _drawn;
+
+    /// <summary>
+    /// Where the pictures it lights lie in the texture they are drawn from, for pictures packed together
+    /// (<see cref="TileAtlas"/>): each picture's size, how far in from its cell's edge it lies, and the cell's size, in
+    /// pixels. None for a texture that is one picture. It may be told once it is known: a terrain's atlas is made as
+    /// its layout loads, which may be after its lights are.
+    /// </summary>
+    internal (int Picture, int Inset, int Cell)? Cells
+    {
+        get => _cells;
+        set
+        {
+            _cells = value;
+            if (Material is ShaderMaterial look)
+                ShowCells(look);
+        }
+    }
+
+    /// <summary>What <see cref="Cells"/> gives.</summary>
+    private (int Picture, int Inset, int Cell)? _cells;
+
+    /// <inheritdoc/>
+    public override void _EnterTree()
+    {
+        var look = new ShaderMaterial { Shader = Look };
+        look.SetShaderParameter(PastEdgeCoveredUniform, PastEdgeCovered);
+        ShowCells(look);
+        Material = look;
+        _drawn = null;
+        ShowWays();
+    }
+
+    /// <summary>
+    /// Hands its look the ways on the screen its picture's pixels run, from how the node lies (mirrored or turned by
+    /// whatever holds it) and whether its picture is drawn mirrored within it.
+    /// </summary>
+    private void ShowWays()
+    {
+        if (Material is not ShaderMaterial look)
+            return;
+        Transform2D lies = GetGlobalTransform();
+        Vector2 across = lies.X.Normalized() * (Mirrored ? -1 : 1);
+        Vector2 down = lies.Y.Normalized();
+        if (_drawn == (across, down))
+            return;
+        _drawn = (across, down);
+        look.SetShaderParameter(DrawnAcrossUniform, across);
+        look.SetShaderParameter(DrawnDownUniform, down);
+    }
+
+    /// <summary>Hands its look where its pictures lie, where it has been told.</summary>
+    /// <param name="look">The material it is drawn with.</param>
+    private void ShowCells(ShaderMaterial look)
+    {
+        if (_cells is not { } cells)
+            return;
+        look.SetShaderParameter(CellUniform, (float)cells.Cell);
+        look.SetShaderParameter(CellInsetUniform, (float)cells.Inset);
+        look.SetShaderParameter(PictureSizeUniform, (float)cells.Picture);
+    }
+
+    /// <inheritdoc/>
+    public override void _Process(double delta)
+    {
+        if (RedrawsEveryUpdate && Visible)
+        {
+            ShowWays();
+            QueueRedraw();
+        }
+    }
+
+    /// <inheritdoc/>
+    public override void _Draw() => Draws?.Invoke(this);
+}

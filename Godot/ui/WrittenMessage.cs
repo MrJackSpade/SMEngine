@@ -1,0 +1,68 @@
+using Godot;
+
+namespace Engine.Ui;
+
+/// <summary>
+/// A message the game writes, in place of a picture of it: a title, and lines of words and pictures under it, each line
+/// a paragraph that the box breaks where its width needs. A message box draws it in its style's lettering
+/// (<see cref="MessageLettering"/>), sized to it.
+/// </summary>
+/// <param name="Title">The title, in the title's lettering.</param>
+/// <param name="Lines">Each paragraph under the title: its pieces in order, words and pictures.</param>
+public sealed record WrittenMessage(string Title, IReadOnlyList<IReadOnlyList<WrittenPiece>> Lines);
+
+/// <summary>
+/// A piece of a written message's paragraph: words, in the lettering's; a picture laid among them (a button's glyph, an
+/// item's icon); or something the game draws itself, of its own size, as it draws it elsewhere (a button's name, as the
+/// game's page of buttons draws it).
+/// </summary>
+public sealed class WrittenPiece
+{
+    /// <summary>A piece that is one of the three: words, a picture, or something the game drew.</summary>
+    /// <param name="words">The words; empty for another.</param>
+    /// <param name="picture">The picture's path within the assets tree; empty for another.</param>
+    /// <param name="drawn">What the game drew; null for another.</param>
+    /// <param name="size">The size of what the game drew, in pixels; nothing for another.</param>
+    private WrittenPiece(string words, string picture, Control? drawn, Vector2I size)
+    {
+        Words = words;
+        Picture = picture;
+        Drawn = drawn;
+        Size = size;
+    }
+
+    /// <summary>The words; empty for a picture or something drawn.</summary>
+    public string Words { get; }
+
+    /// <summary>The picture's path within the assets tree; empty for words or something drawn.</summary>
+    public string Picture { get; }
+
+    /// <summary>What the game drew; null for words or a picture.</summary>
+    public Control? Drawn { get; }
+
+    /// <summary>The size of what the game drew.</summary>
+    public Vector2I Size { get; }
+
+    /// <summary>Words.</summary>
+    /// <param name="words">The words, which may be broken into lines at their spaces.</param>
+    public static WrittenPiece Of(string words) => new(words ?? throw new ArgumentNullException(nameof(words)), "", null, default);
+
+    /// <summary>A picture, by its path within the assets tree.</summary>
+    /// <param name="path">The path, not blank.</param>
+    public static WrittenPiece PictureAt(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return new("", path, null, default);
+    }
+
+    /// <summary>Something the game drew, <paramref name="size"/> big, its corner where the piece stands.</summary>
+    /// <param name="drawn">What draws it, which the message then keeps.</param>
+    /// <param name="size">How wide and how high it is, in pixels, more than nothing each way.</param>
+    public static WrittenPiece Of(Control drawn, Vector2I size)
+    {
+        ArgumentNullException.ThrowIfNull(drawn);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.X);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Y);
+        return new("", "", drawn, size);
+    }
+}

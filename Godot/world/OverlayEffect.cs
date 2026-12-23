@@ -1,0 +1,230 @@
+using Engine.Actors.Components;
+using Engine.Content;
+using Engine.Shared;
+using Godot;
+
+namespace Engine.World;
+
+/// <summary>
+/// A room-wide condition that may show as pictures laid over the whole view, tiled and drifting: fog, rain, falling
+/// spores. Like any room effect it may also do ongoing damage, and one given no look shows nothing: heat. It affects
+/// play in no other way.
+/// </summary>
+/// <remarks>
+/// Its look is a data file:
+/// <code>
+/// { "timeline": { "steps": [ { "picture": "effects/{graphics}/rain_0.png", "updates": 10 } ], "loops_to": 0 },
+///   "drift": { "x": 0, "y": 6 }, "winds": [ -6, 6, -4, 4 ], "winds_from": 2, "follows_room": 0, "blend": "add",
+///   "behind": false }
+/// </code>
+/// "timeline" gives its pictures in turn, each tiled across the view. "drift" is how far they move each update, across
+/// and down; "winds", when given, are drifts across, a power of two of them, of which one is added to the drift as
+/// the room is set up: the one counted by the binary digits of the number the room's chance last drew, starting
+/// "winds_from" digits up from its lowest. No number is drawn for it. "follows_room" is how much of the camera's movement moves the pictures on the screen, from none (they
+/// stay with the screen) to all (they stay with the room). "blend" is "add" for pictures that brighten what is under
+/// them, "subtract" for ones that darken it, and "mix" for ones that cover it. "behind" puts them behind the room's
+/// terrain and what stands in it, over only the backdrop.
+/// <para>
+/// One of the lighting experiment's looks may stand in for its pictures (#3999: fog, rain, spores drawn otherwise):
+/// a kind of overlay that has one (<see cref="Own"/>) draws it while that look is shown, and its pictures while it is
+/// switched off (<see cref="WorldLight.Shows"/>). Its pictures go on being stepped either way,
+/// so it can be switched at any update.
+/// </para>
+/// </remarks>
+public partial class OverlayEffect : RoomEffect
+{
+    /// <summary>The data file of its look; empty for an effect that shows nothing.</summary>
+    [Export(PropertyHint.File)]
+    public string LookFile { get; set; } = "";
+
+    /// <summary>Where its pictures are loaded from; null for an effect that shows nothing.</summary>
+    private ContentLibrary? _content;
+
+    /// <summary>What plays its pictures in turn; null for an effect that shows nothing.</summary>
+    private TimelinePlayer? _player;
+
+    /// <summary>The room it was set up in, whose session's light says whether its own look is shown.</summary>
+    private Room? _shownIn;
+
+    /// <summary>The material its pictures are drawn with, which blends them as its file says.</summary>
+    private CanvasItemMaterial? _tiled;
+
+    /// <summary>The depth its pictures are drawn at: over the room, or behind its terrain.</summary>
+    private int _tiledDepth;
+
+    /// <summary>How far its pictures move each update, across and down, in pixels, with the room's wind in it.</summary>
+    private Vector2 _drift;
+
+    /// <summary>How much of the camera's movement moves its pictures on the screen: none at 0, all of it at 1.</summary>
+    private float _followsRoom;
+
+    /// <summary>How far its pictures have drifted since the room was set up, in pixels.</summary>
+    private Vector2 _drifted;
+
+    /// <summary>The standard screen's place in the room, which its pictures are placed by (<see cref="Follow"/>).</summary>
+    private PixelRect _view;
+
+    /// <inheritdoc/>
+    protected override void OnSetup(Room room)
+    {
+        _shownIn = room;
+        _player = null;
+        _drifted = Vector2.Zero;
+        if (LookFile.Length == 0)
+            return;
+        OverlayLookData look = ReadLook(room.Content, LookFile);
+        _content = room.Content;
+        _player = new TimelinePlayer(FrameTimeline.From(look.Timeline));
+        _drift = new Vector2(look.Drift.X.ToDisplay(), look.Drift.Y.ToDisplay());
+        if (look.Winds is { } winds)
+        {
+            int digits = System.Numerics.BitOperations.Log2((uint)Math.Max(1, winds.Count));
+            if (winds.Count == 0 || 1 << digits != winds.Count)
+                throw new ContentException(LookFile, "names winds and lists none, or a number of them that is not a power of two.");
+            int windsFrom = look.WindsFrom ?? throw new ContentException(LookFile, "names winds and not the bit they are read from.");
+
+            // The wind is read from the number last drawn and draws none: what is only for show never moves the
+            // room's chance on.
+            _drift.X += winds[room.Session.Random.Last.Part(windsFrom, digits)].ToDisplay();
+        }
+
+        _followsRoom = look.FollowsRoom.ToDisplay();
+        _tiled = new CanvasItemMaterial { BlendMode = BlendOf(look.Blend) };
+        _tiledDepth = look.Behind ? RoomDepth.BehindRoom : RoomDepth.Overlay;
+        ShowAs(ShowsOwn);
+    }
+
+    /// <summary>
+    /// The lighting experiment's look that stands in for its pictures, drawn by <see cref="DrawOwn"/> while it is shown;
+    /// none for an overlay that shows only its pictures.
+    /// </summary>
+    protected virtual Look? Own => null;
+
+    /// <summary>How its own look is drawn: its material, its depth in the room, and the lights that fall on it.</summary>
+    protected virtual Material? OwnMaterial => null;
+
+    /// <inheritdoc cref="OwnMaterial"/>
+    protected virtual int OwnDepth => RoomDepth.Overlay;
+
+    /// <inheritdoc cref="OwnMaterial"/>
+    protected virtual int OwnLightMask => 0;
+
+    /// <summary>
+    /// Whether it shows its pictures while its own look is switched off: not where it has no pictures and
+    /// its own look is all there is of it, which then shows nothing.
+    /// </summary>
+    protected virtual bool ShowsPictures => true;
+
+    /// <summary>Whether it shows its own look now, in place of its pictures.</summary>
+    protected bool ShowsOwn => Own is { } own && _shownIn?.Session.Light.Shows(own) == true;
+
+    /// <summary>Draws its own look, where it has one, in place of its pictures.</summary>
+    protected virtual void DrawOwn()
+    {
+    }
+
+    /// <summary>Takes up the way of drawing of its own look, or of its pictures.</summary>
+    /// <param name="own">Whether it is its own look that is drawn, not its pictures.</param>
+    private void ShowAs(bool own)
+    {
+        Material = own ? OwnMaterial : _tiled;
+        // A picture laid over the view is the air's (haze, spores), not a surface: no light of the room falls on it (the
+        // experiment of #3999), as it lies over all, in front of what the light falls on.
+        LightMask = own ? OwnLightMask : 0;
+        (ZIndex, ZAsRelative) = own ? (OwnDepth, false) : (_tiledDepth, true);
+    }
+
+    /// <summary>The look the data file at <paramref name="path"/> writes.</summary>
+    /// <param name="content">The library the file is read through, with any mods laid over it.</param>
+    /// <param name="path">The file's path in the assets.</param>
+    /// <exception cref="ContentException">The file cannot be read.</exception>
+    public static OverlayLookData ReadLook(ContentLibrary content, string path)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        OverlayLookData look = content.Data<OverlayLookData>(path);
+        return look;
+    }
+
+    /// <summary>The way of drawing that <paramref name="blend"/> names.</summary>
+    /// <param name="blend">How a data file says pictures are laid over what is under them.</param>
+    internal static CanvasItemMaterial.BlendModeEnum BlendOf(OverlayBlend blend) => blend switch
+    {
+        OverlayBlend.Add => CanvasItemMaterial.BlendModeEnum.Add,
+        OverlayBlend.Subtract => CanvasItemMaterial.BlendModeEnum.Sub,
+        OverlayBlend.Mix => CanvasItemMaterial.BlendModeEnum.Mix,
+        _ => throw new ArgumentOutOfRangeException(nameof(blend), blend, "It is none of the blends."),
+    };
+
+    /// <inheritdoc/>
+    protected override void OnStep(Room room)
+    {
+        if (_player is null)
+            return;
+        _player.Step();
+        _drifted += _drift;
+    }
+
+    /// <summary>
+    /// Lays the overlay over <paramref name="onDisplay"/>, the part of the room's area now on the display, its pictures lying
+    /// as the standard screen's place in the room, <paramref name="view"/>, places them; a still picture fixed to the
+    /// screen lies on <paramref name="display"/>, the whole display, instead. The room does this whenever it shows itself,
+    /// so the overlay is there from the moment the room is, whether or not it has yet been stepped.
+    /// </summary>
+    /// <param name="view">The standard screen's place in the room, in the room's pixels as the others are.</param>
+    /// <param name="onDisplay">What it covers, past which nothing of it is drawn.</param>
+    /// <param name="display">The whole display, which may reach past the room.</param>
+    internal void Follow(PixelRect view, PixelRect onDisplay, PixelRect display)
+    {
+        ShowAs(ShowsOwn);
+        _view = view;
+        _onDisplay = onDisplay;
+        _display = display;
+        QueueRedraw();
+    }
+
+    /// <summary>The whole display, in the room's pixels.</summary>
+    private PixelRect _display;
+
+    /// <summary>The part of the room on the display, which the overlay covers.</summary>
+    private PixelRect _onDisplay;
+
+    /// <inheritdoc/>
+    public override void _Draw()
+    {
+        if (ShowsOwn)
+        {
+            DrawOwn();
+            return;
+        }
+
+        if (!ShowsPictures || _player is null || _content is null || !IsActive || _player.Shown.Picture.Length == 0)
+            return;
+        Texture2D texture = _content.LoadTexture(_player.Shown.Picture);
+        Vector2 size = texture.GetSize();
+
+        // Tiles cover the view from the first one that reaches into it. They are laid in the room's own pixels, which
+        // are the overlay's but for where it is put in the room: the room itself is moved against the screen.
+        float startX = Before(_view.Left - Wrap(_view.Left * _followsRoom - _drifted.X, size.X), _onDisplay.Left, size.X);
+        float startY = Before(_view.Top - Wrap(_view.Top * _followsRoom - _drifted.Y, size.Y), _onDisplay.Top, size.Y);
+        // A still picture fixed to the screen is a picture of the whole screen, as a haze growing toward its bottom:
+        // laid once down the display, its bottom at the display's, and repeated only across.
+        bool screenPicture = _followsRoom == 0 && _drift.Y == 0;
+        if (screenPicture)
+            startY = _display.Bottom - size.Y;
+        for (float y = startY; y < _onDisplay.Bottom && (!screenPicture || y == startY); y += size.Y)
+        {
+            for (float x = startX; x < _onDisplay.Right; x += size.X)
+            {
+                // Each picture is cut at the edges of what it is laid over, which never reaches past the room's area.
+                Rect2 tile = new Rect2(x, y, size.X, size.Y).Intersection(new Rect2(_onDisplay.Left, _onDisplay.Top, _onDisplay.Width, _onDisplay.Height));
+                if (tile.Size.X > 0 && tile.Size.Y > 0)
+                    DrawTextureRectRegion(texture, new Rect2(tile.Position - Position, tile.Size), new Rect2(tile.Position - new Vector2(x, y), tile.Size));
+            }
+        }
+
+        static float Wrap(float value, float period) => ((value % period) + period) % period;
+
+        // The first tile that reaches into the display, of those lying a whole tile apart from the one at the view.
+        static float Before(float atView, float edge, float period) => atView - Mathf.Ceil((atView - edge) / period) * period;
+    }
+}

@@ -1,0 +1,52 @@
+using Engine.Core;
+
+namespace Engine.Tests.Core;
+
+/// <summary>Checks of what the window shows of the game's picture: the filter it is shown through.</summary>
+public sealed class GamePictureChecks
+{
+    /// <summary>A picture whose filter was freed has none, and another set is the one it is shown through.</summary>
+    [Check]
+    public void AFilterFreedByItsMakerIsLetGoAndAnotherTakesItsPlace()
+    {
+        // #4724: the options menu's FILTER page freed the filter shown when a new preset was chosen, and the next
+        // update's setting of the new one crashed on the freed one.
+        var picture = new GamePicture();
+        TestRunner.Stage.AddChild(picture);
+        TestRunner.Stage.AddChild(picture.Shown);
+        var first = new StandInFilter();
+        picture.Filter = first;
+
+        first.Free();
+        Expect.Equal(null, picture.Filter);
+
+        var second = new StandInFilter();
+        picture.Filter = second;
+        Expect.True(ReferenceEquals(second, picture.Filter));
+        Expect.True(ReferenceEquals(picture.Shown, second.GetParent()));
+
+        picture.Shown.Free();
+        picture.Free();
+    }
+
+    /// <summary>A filter replaced by another is out of the tree and not freed, and freeing it then does nothing to the one in its place.</summary>
+    [Check]
+    public void AFilterSetAsideIsKeptByItsMakerAndNotLetGoAgain()
+    {
+        var picture = new GamePicture();
+        TestRunner.Stage.AddChild(picture);
+        TestRunner.Stage.AddChild(picture.Shown);
+        var first = new StandInFilter();
+        var second = new StandInFilter();
+        picture.Filter = first;
+        picture.Filter = second;
+
+        // The one set aside is its maker's still, out of the picture; freeing it leaves the one shown in place.
+        Expect.Equal(null, first.GetParent());
+        first.Free();
+        Expect.True(ReferenceEquals(second, picture.Filter));
+
+        picture.Shown.Free();
+        picture.Free();
+    }
+}

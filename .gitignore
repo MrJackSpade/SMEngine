@@ -1,0 +1,13 @@
+# What a build makes.
+bin/
+obj/
+*.dll
+*.exe
+*.pdb
+*.obj
+*.ilk
+*.csproj.user
+*.log
+# What Godot makes of a project.
+.godot/
+*.translation

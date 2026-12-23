@@ -1,0 +1,177 @@
+using Engine.Content;
+using Engine.Input;
+using Godot;
+using Engine.Values;
+
+namespace Engine.Ui;
+
+/// <summary>
+/// How a game shows its messages: where a message lies, the window about its middle line that opens before it is read
+/// and closes after, when a question reads the player's answer, and what a message the game writes is drawn with. A
+/// message the game does not write is the box its assets draw, with its words written over it (#4829).
+/// </summary>
+/// <remarks>
+/// The data file is a group of:
+/// <list type="bullet">
+/// <item><c>notices</c>: the messages the game does not write, by the name of each form: a message's name, with
+/// <c>_yes</c> or <c>_no</c> after it for the answer a question shows chosen. Each gives its box without its words
+/// (<c>picture</c>), its words by name (<c>words</c>, a line for each of <c>lines</c>, where each begins in the box) and
+/// their lettering (<c>lettering</c>, a font's data file), and a question its <c>answers</c>, each words by name, where
+/// they lie and their lettering with that answer chosen: yes first, then no.</item>
+/// <item><c>centre_y</c>: how far down the screen the window's middle line is, which the picture's own middle lies
+/// on.</item>
+/// <item><c>full_radius</c>, <c>radius_step</c>: how many lines above and below its middle the open window shows,
+/// and by how many it grows or shrinks an update.</item>
+/// <item><c>before_opening</c>, <c>after_closing</c>: the updates on which nothing shows before the window begins
+/// to open and after it has closed, one entry for each; play goes on after the last of the second. Each entry is
+/// a group saying what that update does while the message covers play: <c>music</c>, whether the music waiting
+/// gets a turn; <c>sound_turns</c>, how many turns the sounds waiting get; and <c>opens_room</c>, whether the room
+/// beneath opens an update of its own (its liquid, its sequences' and its projectiles' openings).</item>
+/// <item><c>silences_sounds</c>: whether every sound is asked to stop as a message is shown.</item>
+/// <item><c>first_read_updates</c>, <c>updates_between_reads</c>: for a question, how many updates pass between the
+/// window being open and the first look at what the player presses, and between one look and the next.</item>
+/// <item><c>move_actions</c>: the actions that move a question's choice to the other answer.</item>
+/// <item><c>move_sound</c>: the sound of the choice moving, heard the update after it moves.</item>
+/// <item><c>written</c>: the lettering of a message the game writes (<see cref="MessageLettering"/>).</item>
+/// </list>
+/// </remarks>
+public sealed class MessageBoxStyle
+{
+    /// <summary>A style to be filled from its data (<see cref="From"/>).</summary>
+    private MessageBoxStyle()
+    {
+    }
+
+    /// <summary>
+    /// The messages whose box and layout the assets give, by the name of each form: a message by its name, a question
+    /// by its name and the answer chosen (<see cref="Notice"/>).
+    /// </summary>
+    public IReadOnlyDictionary<string, NoticeData> Notices { get; private init; } = new Dictionary<string, NoticeData>();
+
+    /// <summary>How far down the screen the window's middle line is, in pixels.</summary>
+    public int CentreY { get; private init; }
+
+    /// <summary>How many lines above and below its middle the open window shows.</summary>
+    public int FullRadius { get; private init; }
+
+    /// <summary>By how many lines the window grows or shrinks an update.</summary>
+    public int RadiusStep { get; private init; }
+
+    /// <summary>What each update does on which nothing shows before the window begins to open, in order.</summary>
+    public IReadOnlyList<MessagePauseUpdate> BeforeOpening { get; private init; } = [];
+
+    /// <summary>What each update does on which nothing shows after the window has closed, in order; play goes on after the last.</summary>
+    public IReadOnlyList<MessagePauseUpdate> AfterClosing { get; private init; } = [];
+
+    /// <summary>Whether every sound is asked to stop as a message is shown.</summary>
+    public bool SilencesSounds { get; private init; }
+
+    /// <summary>
+    /// Whether every sound is asked to stop as a message that comes with a fanfare is shown, even where
+    /// <see cref="SilencesSounds"/> has none stopped, and even as it opens when another hands back.
+    /// </summary>
+    public bool FanfareSilencesSounds { get; private init; }
+
+    /// <summary>How many updates pass between a question's window being open and the first look at the player's presses.</summary>
+    public int FirstReadUpdates { get; private init; }
+
+    /// <summary>How many updates pass between one look at the player's presses and the next.</summary>
+    public int UpdatesBetweenReads { get; private init; }
+
+    /// <summary>The actions that move a question's choice to the other answer.</summary>
+    public IReadOnlyList<GameAction> MoveActions { get; private init; } = [];
+
+    /// <summary>The sound of a question's choice moving.</summary>
+    public string MoveSound { get; private init; } = "";
+
+    /// <summary>What a message the game writes is drawn with.</summary>
+    public MessageLettering Lettering { get; private init; } = null!;
+
+    /// <summary>The style of message box the data file at <paramref name="path"/> writes.</summary>
+    /// <param name="content">The library the file is read from.</param>
+    /// <param name="path">The data file's path within the assets tree.</param>
+    /// <exception cref="ContentException">The file cannot be read, or its values cannot make one.</exception>
+    public static MessageBoxStyle Read(ContentLibrary content, string path)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        MessageBoxStyleData data = content.Data<MessageBoxStyleData>(path);
+        return ContentLibrary.Made(path, () => From(data));
+    }
+
+    /// <summary>The style of message box <paramref name="data"/> writes.</summary>
+    /// <param name="data">The style as its data file writes it.</param>
+    /// <exception cref="InvalidDataException">Its window does not open in whole steps, or nothing follows its closing.</exception>
+    public static MessageBoxStyle From(MessageBoxStyleData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var style = new MessageBoxStyle
+        {
+            Notices = data.Notices,
+            CentreY = data.CentreY,
+            FullRadius = data.FullRadius,
+            RadiusStep = data.RadiusStep,
+            BeforeOpening = [.. data.BeforeOpening.Select(MessagePauseUpdate.From)],
+            AfterClosing = [.. data.AfterClosing.Select(MessagePauseUpdate.From)],
+            SilencesSounds = data.SilencesSounds,
+            FanfareSilencesSounds = data.FanfareSilencesSounds,
+            FirstReadUpdates = data.FirstReadUpdates,
+            UpdatesBetweenReads = data.UpdatesBetweenReads,
+            MoveActions = [.. data.MoveActions.Select(action => new GameAction(action))],
+            MoveSound = data.MoveSound,
+            Lettering = MessageLettering.From(data.Written),
+        };
+        if (style.FullRadius <= 0 || style.RadiusStep <= 0 || style.FullRadius % style.RadiusStep != 0)
+            throw new InvalidDataException("A message box has a window that does not open to its full height in whole steps.");
+        if (style.AfterClosing.Count == 0)
+            throw new InvalidDataException("A message box has no update after its window has closed for play to go on after.");
+        return style;
+    }
+
+    /// <summary>
+    /// <paramref name="message"/> as it shows now, of the answer chosen: its box, and its words written over it by text
+    /// nodes, each line at the place the assets give it, in its lettering (#4829).
+    /// </summary>
+    /// <param name="message">The message, by name.</param>
+    /// <param name="answer">For a question, the answer that shows chosen; null for a message that asks nothing.</param>
+    /// <param name="content">Where the box and the letterings are read from.</param>
+    /// <param name="text">The words, in the language set.</param>
+    /// <exception cref="InvalidOperationException">The box shows no such message.</exception>
+    /// <exception cref="ContentException">The message's words have not a line for each place it gives one.</exception>
+    public Control Notice(string message, bool? answer, ContentLibrary content, Engine.Shared.GameText text)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(text);
+        string form = message + answer switch { true => "_yes", false => "_no", null => "" };
+        NoticeData notice = Notices.TryGetValue(form, out NoticeData? found) ? found
+            : throw new InvalidOperationException($"The message box shows no message \"{form}\".");
+        Control shown = BoxedMessage.PictureOf(content.LoadTexture(notice.Picture));
+        string[] lines = text.Get(notice.Words).Split('\n');
+        if (lines.Length != notice.Lines.Count)
+            throw new ContentException(notice.Picture, $"is the box of {notice.Lines.Count} lines of words, and \"{notice.Words}\" is {lines.Length}.");
+        LetterFont lettering = LetterFont.Read(content, notice.Lettering);
+        for (int line = 0; line < lines.Length; line++)
+            shown.AddChild(new PixelText { Name = $"Line{line}", Font = lettering, Text = lines[line], Position = new Vector2(notice.Lines[line].X, notice.Lines[line].Y) });
+        PlacedWords.Lay(shown, notice.Answers, content, text);
+
+        return shown;
+    }
+
+    /// <summary>
+    /// Where the answer <paramref name="yes"/> of the question <paramref name="message"/> is written in
+    /// <paramref name="shown"/>, as <see cref="Notice"/> laid it out; none where it is not written there.
+    /// </summary>
+    /// <param name="message">The question, by name.</param>
+    /// <param name="shown">The question as it is laid out now, whichever answer it marks.</param>
+    /// <param name="yes">Whether the answer looked for is yes, not no.</param>
+    /// <returns>The answer's place and size within <paramref name="shown"/>, in pixels.</returns>
+    /// <exception cref="InvalidOperationException">The box shows no such question, or its notice has not two answers.</exception>
+    public Rect2? AnswerArea(string message, Control shown, bool yes)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        NoticeData notice = Notices.TryGetValue(message + "_yes", out NoticeData? found) ? found
+            : throw new InvalidOperationException($"The message box shows no question \"{message}\".");
+        if (notice.Answers.Count != 2)
+            throw new InvalidOperationException($"The question \"{message}\" has {notice.Answers.Count} answers, where it is yes and no.");
+        return shown.GetNodeOrNull<PixelText>(notice.Answers[yes ? 0 : 1].Words) is { } words ? new Rect2(words.Position, words.GetMinimumSize()) : null;
+    }
+}

@@ -1,0 +1,162 @@
+#!/bin/sh
+# The hooks are turned on once in a clone, by the main checkout's absolute path, so that its worktrees, on whatever
+# branch, use them too: git config core.hooksPath "$(pwd)/.githooks"
+set -eu
+. "$(dirname "$0")/attribution-guard.sh"
+
+pushed=$(cat)
+
+# Refuse to publish any commit that names an AI assistant vendor, including
+# commits created with --no-verify or before the commit-msg hook existed.
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$local_sha" ] && continue
+    [ "$local_sha" = "$zero" ] && continue
+    if [ "$remote_sha" = "$zero" ]; then
+        range="$local_sha --not --remotes"
+    else
+        range="$remote_sha..$local_sha"
+    fi
+    for commit in $(git rev-list $range); do
+        if ! git log -n1 --format='%an <%ae>%n%cn <%ce>%n%B' "$commit" | reject_blocked_names; then
+            echo "Push blocked: commit $commit carries AI vendor attribution." >&2
+            exit 1
+        fi
+    done
+done <<EOF
+$pushed
+EOF
+
+# Refuse a tag that is neither a full version (vX.Y.Z) nor an unstable build of one (vX.Y.Z-unstable.N): the owner's rule,
+# 2026-12-14, "Add a hook to force us to only tag with full versions or test tags, but the new test word is "unstable" and
+# not test, so like "*-unstable.1" or whatever". Agents/Tools/require-tag-name.cs refuses making one.
+# A name that is no version at all (not v and a number) is allowed on a branch that is neither main nor a release's: the
+# owner's rule, 2026-12-21, "Then allow non version tags from branches that arent release or main".
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$local_sha" ] && continue
+    [ "$local_sha" = "$zero" ] && continue
+    case "$remote_ref" in
+        refs/tags/*) ;;
+        *) continue ;;
+    esac
+    tag=${remote_ref#refs/tags/}
+    case "$tag" in
+        v[0-9]*) ;;
+        *)
+            commit=$(git rev-parse "$local_sha^{commit}")
+            for line in $(git for-each-ref --format='%(refname)' refs/heads/main refs/heads/release 'refs/remotes/*/main' 'refs/remotes/*/release/*'); do
+                if git rev-list --first-parent "$line" | grep -qx "$commit"; then
+                    echo "Push blocked: the tag $tag is no version, and is on $commit, a commit of $line. Only versions are tagged on main and the release branches; another branch may have a tag of any name." >&2
+                    exit 1
+                fi
+            done
+            continue
+            ;;
+    esac
+    if ! printf '%s\n' "$tag" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-unstable\.[1-9][0-9]*)?'; then
+        echo "Push blocked: the tag $tag is neither a full version (vX.Y.Z) nor an unstable build of one (vX.Y.Z-unstable.N); the word for a test build is \"unstable\", not \"test\"." >&2
+        exit 1
+    fi
+done <<EOF
+$pushed
+EOF
+
+# Refuse a tag that carries no release notes: the owner's rule, 2026-12-21, "I want the command that pushes a tag, to fail it
+# the tag push doesn't include some kind of release notes. It should just include any changes on that branch since the last
+# tag, summarized by you". The notes are the tag's own message; a tag made without one, or with its own name for one, has none.
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$local_sha" ] && continue
+    [ "$local_sha" = "$zero" ] && continue
+    case "$remote_ref" in
+        refs/tags/*) ;;
+        *) continue ;;
+    esac
+    tag=${remote_ref#refs/tags/}
+    notes=""
+    if [ "$(git cat-file -t "$local_sha")" = tag ]; then
+        notes=$(git cat-file tag "$local_sha" | sed '1,/^$/d' | tr -d '[:space:]')
+    fi
+    if [ -z "$notes" ] || [ "$notes" = "$tag" ]; then
+        last=$(git describe --tags --abbrev=0 --first-parent --match 'v*' --exclude "$tag" "$local_sha^{commit}")
+        cat >&2 <<NOTES
+Push blocked: the tag $tag carries no release notes. They are the tag's message: a summary of every change on its branch
+since the last tag there, $last.
+  1. Read the changes:     git log $last..$tag
+  2. Write them to a file: summarized in plain English for players, not a list of commits.
+  3. Tag again with them:  git tag -f -a --cleanup=whitespace -F FILE $tag "$tag^{commit}"
+     (without --cleanup=whitespace, git drops the lines that begin with #)
+NOTES
+        exit 1
+    fi
+done <<EOF
+$pushed
+EOF
+
+# Refuse a release tag on a commit of main: one made on main, on its first-parent line, not one of a release branch's
+# commits that its merge back into main brought in. A release is cut from its release branch (release/vX.Y.Z), never from
+# main: the owner's rule, 2026-12-10, "I want to start blocking pushing version tags to main because in every instance
+# I said to push from the branch". An unstable build's tag (vX.Y.Z-unstable.N, the test tag, 2026-12-14) is still tagged on main. Main is main as last fetched,
+# the local main, and main as this push leaves it.
+#
+# Refuse a release tag, too, until the commit it is on has been merged back into main and main pushed: the owner's
+# words, 2026-12-10, "Can you make the hook refuse to accept a tag push until the branch has been merged back into main
+# cleanly?" and "I'm trying to enforce a workflow here". The work is done on the release branch, merged into main, main
+# pushed, and only then the release branch tagged. Main published is main as last fetched from the remote, and main as
+# this push leaves it; a local main not yet pushed is not.
+remote=${1:-origin}
+mains=""
+published=""
+for known in "refs/remotes/$remote/main" refs/heads/main; do
+    sha=$(git rev-parse -q --verify "$known^{commit}" 2>/dev/null || true)
+    [ -n "$sha" ] && mains="$mains $sha"
+    [ -n "$sha" ] && [ "$known" = "refs/remotes/$remote/main" ] && published="$published $sha"
+done
+while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ "$remote_ref" = refs/heads/main ] && [ "$local_sha" != "$zero" ]; then
+        mains="$mains $local_sha"
+        published="$published $local_sha"
+    fi
+done <<EOF
+$pushed
+EOF
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [ -z "$local_sha" ] && continue
+    [ "$local_sha" = "$zero" ] && continue
+    case "$remote_ref" in
+        refs/tags/v*) ;;
+        *) continue ;;
+    esac
+    tag=${remote_ref#refs/tags/}
+    case "$tag" in
+        *-unstable.*) continue ;;
+    esac
+    commit=$(git rev-parse "$local_sha^{commit}")
+    for main in $mains; do
+        # A commit of main is one made on main: on its first-parent line. A release branch's commits merged back into
+        # main, as its work is, stay its own and may be tagged on it.
+        on_main=$(git rev-list --first-parent "$main")
+        if printf '%s\n' "$on_main" | grep -qx "$commit"; then
+            echo "Push blocked: the release tag $tag is on $commit, a commit of main. A release is tagged on its release branch (release/vX.Y.Z), never on main; only unstable builds' tags (vX.Y.Z-unstable.N) are tagged on main." >&2
+            exit 1
+        fi
+    done
+    merged=""
+    for main in $published; do
+        if git merge-base --is-ancestor "$commit" "$main"; then
+            merged=yes
+        fi
+    done
+    if [ -z "$merged" ]; then
+        echo "Push blocked: the release tag $tag is on $commit, which is not merged back into main yet. Merge its release branch into main and push main first (fetch $remote if main was pushed elsewhere); then push the tag." >&2
+        exit 1
+    fi
+done <<EOF
+$pushed
+EOF
+
+# Upload the Git LFS files (the test fixtures) the pushed commits refer to.
+if ! command -v git-lfs >/dev/null 2>&1; then
+    echo "Push blocked: this repository keeps its test fixtures in Git LFS, and git-lfs is not installed." >&2
+    exit 1
+fi
+printf '%s\n' "$pushed" | git lfs pre-push "$@"
