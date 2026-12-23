@@ -145,23 +145,15 @@ public sealed record HudItem(double X, double Y, double Width, double Height, bo
 [ModRecord("hud_station")]
 public sealed record HudStation(World.Objects.Station.Does Does, IReadOnlyList<string> Refills, double X, double Y, double Width, double Height);
 
-/// <summary>A figure the HUD writes, as a look that draws the energy in the game's place is handed it.</summary>
+/// <summary>A figure of her energy the HUD writes, as a look is told of it: the game writes the figures, at rest and as they roll.</summary>
 /// <param name="Shows">The figure, from 0 to 9.</param>
-/// <param name="X">How far across what lies within its picture's edge begins.</param>
+/// <param name="X">How far across the figure begins, its dark edge left out.</param>
 /// <param name="Y">How far down it begins.</param>
 /// <param name="Colour">The colour it is drawn in.</param>
 [ModRecord("hud_figure")]
 public sealed record HudFigure(int Shows, double X, double Y, LookColour Colour);
 
-/// <summary>A figure of the lettering the HUD writes figures in.</summary>
-/// <param name="Picture">Its picture, by its path, a pixel of dark edge all round it: the edge is drawn as it is, and what lies within in the figure's colour.</param>
-/// <param name="Width">How wide the picture is, its edge included.</param>
-/// <param name="Height">How high it is, its edge included.</param>
-/// <param name="Glow">The picture of the glow about it, by its path, which reaches two pixels past the figure's each way and is added to what lies beneath; nil where it brings none.</param>
-[ModRecord("hud_numeral")]
-public sealed record HudNumeral(string Picture, double Width, double Height, string? Glow);
-
-/// <summary>A tank of energy the HUD shows, as a look that draws the energy in the game's place is handed it.</summary>
+/// <summary>A tank of energy the HUD shows, as a look that draws her energy's tanks in the game's place is handed it.</summary>
 /// <param name="Full">Whether it is full, as the game would draw it now.</param>
 /// <param name="X">How far across what lies within its edge begins.</param>
 /// <param name="Y">How far down it begins.</param>

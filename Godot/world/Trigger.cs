@@ -5,7 +5,9 @@ namespace Engine.World;
 
 /// <summary>
 /// A region that tells one thing to do one thing when the player enters it, optionally only while a condition holds.
-/// One can instead fire as the room is entered at a named entry point. It holds no logic of its own.
+/// One can instead fire as the room is entered at a named entry point. It holds no logic of its own. The player's
+/// coming into it is a moment of the room (<see cref="RoomMoments.TriggerEntered"/>, #5386), and one placed for that
+/// alone names no target.
 /// </summary>
 [Tool]
 public partial class Trigger : Node2D, IPlaced
@@ -14,7 +16,7 @@ public partial class Trigger : Node2D, IPlaced
     [Export]
     public Vector2I Size { get; set; } = new(16, 16);
 
-    /// <summary>The thing told.</summary>
+    /// <summary>The thing told; none for a trigger placed only for the moment of the player's coming into it.</summary>
     [Export]
     public NodePath Target { get; set; } = new();
 
@@ -64,7 +66,7 @@ public partial class Trigger : Node2D, IPlaced
     [Export]
     public Condition? PresentWhen { get; set; }
 
-    /// <summary>Whether the player was inside the region in the update before.</summary>
+    /// <summary>Whether the player was inside the region in the update before: for one that fires while touched, whether they touched it and its condition held.</summary>
     private bool _playerWasInside;
 
     /// <summary>Whether it has fired since the room was set up.</summary>
@@ -131,17 +133,32 @@ public partial class Trigger : Node2D, IPlaced
                 ? Area.Overlaps(playerBody) || room.Terrain.ContinuingInto(Area).Any(cell => cell.Overlaps(playerBody))
                 : middleInside || player.MovesReached(Area) || room.Terrain.ContinuingInto(Area).Any(cell
                     => cell.Contains(player.Position.X.Whole, player.Position.Y.Whole) || player.MovesReached(cell));
-            if (touched && (OnlyWhen is null || OnlyWhen.IsTrue(room)))
+            bool holds = touched && (OnlyWhen is null || OnlyWhen.IsTrue(room));
+            if (holds)
                 FireByRoomObject(room, raised);
+            bool came = holds && !_playerWasInside;
+            _playerWasInside = holds;
+            if (came)
+                TellOfEntering(room);
             return;
         }
 
         bool inside = MeetsMiddle ? middleInside : Area.Overlaps(playerBody);
         bool entered = inside && !_playerWasInside;
         _playerWasInside = inside;
-        if (!entered || _fired || (OnlyWhen is not null && !OnlyWhen.IsTrue(room)))
+        if (!entered || (_fired && !room.AnswersMoments) || (OnlyWhen is not null && !OnlyWhen.IsTrue(room)))
             return;
-        FireByRoomObject(room, raised);
+        if (!_fired)
+            FireByRoomObject(room, raised);
+        TellOfEntering(room);
+    }
+
+    /// <summary>Has the room know the player has come into the region, where anything there answers moments.</summary>
+    /// <param name="room">The room being played.</param>
+    private void TellOfEntering(Room room)
+    {
+        if (room.AnswersMoments)
+            room.Happens(RoomMoments.TriggerEntered, Name.ToString());
     }
 
     /// <summary>
@@ -172,10 +189,12 @@ public partial class Trigger : Node2D, IPlaced
         Fire();
     }
 
-    /// <summary>Tells its target what it has to tell.</summary>
+    /// <summary>Tells its target what it has to tell, where it names one.</summary>
     private void Fire()
     {
         _fired = true;
+        if (Target.IsEmpty)
+            return;
         Node target = GetNodeOrNull(Target)
             ?? throw new InvalidOperationException($"The trigger \"{Name}\" names no target that exists.");
         if (target is not ITriggerTarget told)

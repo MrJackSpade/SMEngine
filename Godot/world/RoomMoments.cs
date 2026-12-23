@@ -19,6 +19,12 @@ public static class RoomMoments
     /// <summary>An enemy's timeline has reached a cue; by the cue, or the enemy's name in the room.</summary>
     public static Moment CueReached { get; } = new("cue_reached");
 
+    /// <summary>
+    /// The player has come into a trigger's region from outside it, while the trigger's condition holds (#5386); by the
+    /// trigger's name in the room. Once for each time they come in, however long they stay.
+    /// </summary>
+    public static Moment TriggerEntered { get; } = new("trigger_entered");
+
     /// <summary>Every one of them.</summary>
-    public static IReadOnlyList<Moment> All { get; } = [RoomEntered, EnemyDied, ItemCollected, PlayerHurt, CueReached];
+    public static IReadOnlyList<Moment> All { get; } = [RoomEntered, EnemyDied, ItemCollected, PlayerHurt, CueReached, TriggerEntered];
 }

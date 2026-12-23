@@ -1,6 +1,6 @@
 <Project>
-  <!-- What every Godot project of the repository builds with: the game (Game) and the projects beside it, each of which
-       names our Godot SDK (Godot.NET.Sdk/4.7.2-engine.N, from Game/packages: Docs/releases.md) and its target framework,
+  <!-- What every Godot project built on the engine builds with: a game's and the projects beside it, each of which
+       names our Godot SDK (Godot.NET.Sdk/4.7.2-engine.N, from this repository's packages folder) and its target framework,
        which Godot's editor rewrites a project file to have where the file itself does not, imports this, and imports
        GodotProject.targets at its end. A project lists the C# it compiles itself, the game all of its own and the others
        only what they need. -->
@@ -62,7 +62,7 @@
          bindings are not (#4817): it wraps an object of the engine through a table that names the constructor of every
          class's wrapper (Godot.Constructors), and calls a script's methods through the methods its source generator
          writes into the script, which the project being whole keeps. The one thing it read from them by reflection, the
-         NativeName of the class a script is made from, our GodotSharp names without reflection (Docs/releases.md). Each
+         NativeName of the class a script is made from, our GodotSharp names without reflection. Each
          wrapper's methods that nothing calls are left out. -->
     <TrimmerRootAssembly Include="$(TargetName)" />
   </ItemGroup>

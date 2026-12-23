@@ -61,7 +61,7 @@ public partial class GameLoop : Node
 
     /// <summary>
     /// The rendering server's signal that the rendering context was lost with everything in it, which the Android game's
-    /// engine, our own build of Godot's, has (Docs/releases.md, #4934).
+    /// engine, our own build of Godot's, has (#4934).
     /// </summary>
     private static readonly StringName ContextLostSignal = "context_lost";
 

@@ -29,6 +29,26 @@ internal sealed class ModFunctionOf
         return new(things, things.Code.Find(module, name) ?? throw new ModCodeException(things.Code.Mod, $"{file}:1: gives no function \"{name}\""));
     }
 
+    /// <summary>
+    /// The functions <paramref name="name"/> of the files of code that answer moments for the mods laid over
+    /// <paramref name="content"/> (<see cref="ContentLibrary.EventsFile"/>, #5386): one for each mod whose file gives it,
+    /// the mod laid over all the rest last.
+    /// </summary>
+    /// <param name="content">The library, with the mods laid over it.</param>
+    /// <param name="name">The function's name, as the files write it.</param>
+    /// <exception cref="ModCodeException">One of the files cannot be run.</exception>
+    public static IReadOnlyList<ModFunctionOf> OfEvents(ContentLibrary content, string name)
+    {
+        var all = new List<ModFunctionOf>();
+        foreach ((ModThings things, int module) in content.LoadEventCode())
+        {
+            if (things.Code.Find(module, name) is { } function)
+                all.Add(new(things, function));
+        }
+
+        return all;
+    }
+
     /// <summary>Calls it.</summary>
     /// <param name="arguments">What it is given.</param>
     /// <exception cref="ModCodeException">It failed.</exception>

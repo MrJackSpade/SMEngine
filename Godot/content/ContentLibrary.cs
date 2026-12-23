@@ -421,6 +421,33 @@ public sealed class ContentLibrary
         return _textures.Code.Load(path, folder, Path.GetFullPath(file), required => CodeOf(required, folder, forLooks), forLooks);
     }
 
+    /// <summary>
+    /// The file of a mod's code whose functions answer the moments of every room (#5386): its function <c>on_</c> and a
+    /// moment's name is called as the moment happens, given the room and what the moment is by. It is run because its mod
+    /// is on, with nothing naming it, and every mod's is called, not only that of the mod laid over the rest: each tells
+    /// by what it is given whether the moment is one of its own.
+    /// </summary>
+    public const string EventsFile = "code/events.luau";
+
+    /// <summary>
+    /// The code of each folder laid over the tree that holds <see cref="EventsFile"/>, with the file's number there: the
+    /// folder laid over all the rest last.
+    /// </summary>
+    /// <exception cref="Mods.ModCodeException">One of them cannot be run.</exception>
+    internal IReadOnlyList<(Mods.ModThings Mod, int Module)> LoadEventCode()
+    {
+        var all = new List<(Mods.ModThings Mod, int Module)>();
+        foreach (string folder in _textures.Layers.Reverse())
+        {
+            // The tree knows only the first folder's file at a path; each folder's own is read from the folder.
+            string file = Path.GetFullPath(Path.Combine(folder, EventsFile));
+            if (File.Exists(file))
+                all.Add(_textures.Code.Load(EventsFile, folder, file, required => CodeOf(required, folder, forLooks: false), forLooks: false));
+        }
+
+        return all;
+    }
+
     /// <summary>Whether <paramref name="path"/> is in the folder of looks, which a look's code alone is in and requires.</summary>
     /// <param name="path">The file's path in the mod.</param>
     private static bool IsLooksCode(string path) => path.StartsWith(Looks.LookFile.Folder + "/", StringComparison.Ordinal);
@@ -440,6 +467,10 @@ public sealed class ContentLibrary
             throw new ContentException(path, "is no file of code: a file of code ends in .luau.");
         if (IsLooksCode(path) != forLooks)
             throw new ContentException(path, forLooks ? "is no look's code, which a look's code cannot require." : "is a look's code, which only a look's code requires.");
+
+        // The code that answers moments is each folder's own, whichever folder the tree reads that path from (#5386).
+        if (path == EventsFile && Path.Combine(folder, EventsFile) is { } events && File.Exists(events))
+            return File.ReadAllText(events);
         if (Replacement(path) is not { } file || !string.Equals(LaidFolderOf(path), folder, StringComparison.OrdinalIgnoreCase))
             throw new ContentException(path, $"is a file of code that the mod laid from {folder} does not hold.");
         return File.ReadAllText(file);

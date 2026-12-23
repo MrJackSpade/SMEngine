@@ -48,8 +48,12 @@ try {
     $began = [DateTime]::UtcNow
     # Godot is a windowed program, which PowerShell would not wait for if it were called as a console one is.
     $errors = Join-Path $godotFolder 'import.err.log'
-    $process = Start-Process -FilePath $godot -ArgumentList @('--headless', '--path', "`"$folder`"", '--import') -NoNewWindow -Wait -PassThru `
+    # It runs at the lowest priority, so that an import takes nothing from whatever else the machine is doing.
+    $process = Start-Process -FilePath $godot -ArgumentList @('--headless', '--path', "`"$folder`"", '--import') -NoNewWindow -PassThru `
         -RedirectStandardOutput $log -RedirectStandardError $errors
+    $null = $process.Handle
+    $process.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::Idle
+    $process.WaitForExit()
     if ($process.ExitCode -ne 0) {
         Get-Content $log, $errors | Write-Output
         [Console]::Error.WriteLine("Import failed (exit $($process.ExitCode)). Full output: $log and $errors")

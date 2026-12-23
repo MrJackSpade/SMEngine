@@ -3,9 +3,11 @@ using Godot;
 namespace Engine.Ui;
 
 /// <summary>
-/// What the HUD draws in an update, in order: pictures, each at its place, and filled rectangles. One that is edged has a dark
-/// edge about it, so that it reads over a bright room; every edge lies under everything drawn. On the visor what is drawn
-/// while <see cref="Glows"/> is set brings its own glow (#5157): a picture its glow map, a rectangle its light about it.
+/// What the HUD draws in an update, in order: pictures, each at its place, filled rectangles, and words. One that is edged
+/// has a dark edge about it, so that it reads over a bright room; every edge lies under everything drawn. On the visor what
+/// is drawn while <see cref="Glows"/> is set brings its own glow (#5157): a picture its glow map, a rectangle its light about it.
+/// Words are written by text nodes the canvas keeps (#5395), over all it draws itself, their dark edge a lettering of its
+/// own under all of it.
 /// </summary>
 public sealed class HudDrawing
 {
@@ -22,8 +24,24 @@ public sealed class HudDrawing
     /// <param name="Glows">Whether it brings its own glow, drawn behind the whole HUD.</param>
     /// <param name="Glow">A picture's glow map; null for one with none, which then glows not at all, and for a rectangle.</param>
     /// <param name="Rows">Which of an edged picture's rows show, from one to before another; null for all of them.</param>
+    /// <param name="Text">The words written there, in place of a picture or a rectangle; null for those.</param>
     internal readonly record struct Drawn(
-        Texture2D? Picture, Rect2I Area, Color Colour, int Scale, bool Edged, bool Glows = false, Texture2D? Glow = null, (int From, int To)? Rows = null);
+        Texture2D? Picture, Rect2I Area, Color Colour, int Scale, bool Edged, bool Glows = false, Texture2D? Glow = null, (int From, int To)? Rows = null,
+        Written? Text = null);
+
+    /// <summary>
+    /// Words written: what they say, the lettering they are in and the lettering of the dark edge under them, whose cells
+    /// are a pixel larger all round; and, for a figure turning as a counter's wheel does, what comes into its place and how
+    /// many rows of the way it has come.
+    /// </summary>
+    /// <param name="Words">What is written, or the figure going.</param>
+    /// <param name="Lettering">The lettering it is written in.</param>
+    /// <param name="Dark">The lettering of its dark edge; null for none.</param>
+    /// <param name="Coming">The figure coming, while one turns; null at rest.</param>
+    /// <param name="Cut">How many rows the figure coming has risen into the place.</param>
+    /// <param name="ComingGlow">The light the figure coming brings; null for none.</param>
+    /// <param name="Share">How far a turning figure has turned, from 0 to 1: its light is the one going's less that share, and the one coming's at it.</param>
+    internal sealed record Written(string Words, LetterFont Lettering, LetterFont? Dark, string? Coming = null, int Cut = 0, Texture2D? ComingGlow = null, double Share = 0);
 
     /// <summary>Everything drawn so far, in the order it was, a later thing over an earlier.</summary>
     internal List<Drawn> All { get; } = [];
@@ -83,6 +101,64 @@ public sealed class HudDrawing
         void Rows(Texture2D picture, int down, (int, int) rows) => All.Add(new Drawn(
             picture, new Rect2I(at + new Vector2I(-1, down - 1) * scale, (Vector2I)picture.GetSize() * scale), tint, scale, Edged: true, Rows: rows));
     }
+
+    /// <summary>
+    /// Writes <paramref name="words"/> with the top left of their first cell at <paramref name="at"/>, <paramref name="scale"/>
+    /// times their size, in <paramref name="tint"/>; their dark edge in <paramref name="dark"/>, and their glow map
+    /// <paramref name="glow"/> with them, where they have one.
+    /// </summary>
+    /// <param name="words">What is written, on one line.</param>
+    /// <param name="lettering">The lettering it is written in.</param>
+    /// <param name="at">Where on the HUD the first letter's cell begins, in the game's pixels.</param>
+    /// <param name="tint">What the letters are coloured by, white for as the lettering has them.</param>
+    /// <param name="scale">How many times their size they are written; 1 when not given.</param>
+    /// <param name="dark">The lettering of the dark edge, its cells a pixel larger all round; null for none.</param>
+    /// <param name="glow">The light they bring, made for that size, used only while <see cref="Glows"/> is set; null for none.</param>
+    public void Words(string words, LetterFont lettering, Vector2I at, Color tint, int scale = 1, LetterFont? dark = null, Texture2D? glow = null)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+        ArgumentNullException.ThrowIfNull(lettering);
+        All.Add(new Drawn(null, AreaOf(words, lettering, at, scale), tint, scale, dark is not null, Glows, glow, Text: new Written(words, lettering, dark)));
+    }
+
+    /// <summary>
+    /// Writes a figure turning from <paramref name="going"/> to <paramref name="coming"/>, as a counter's wheel turns,
+    /// <paramref name="share"/> of the way: the one going risen out of its place as far as the one coming has risen into
+    /// it, both seen only within the place. While <see cref="Glows"/> is set each brings its light as much as it is in the
+    /// place: the one going's fading as the one coming's grows.
+    /// </summary>
+    /// <param name="going">The figure leaving.</param>
+    /// <param name="coming">The figure arriving.</param>
+    /// <param name="share">How far it has turned, from 0 to 1.</param>
+    /// <param name="lettering">The lettering both are written in.</param>
+    /// <param name="at">Where on the HUD the figure's cell begins, in the game's pixels.</param>
+    /// <param name="tint">What the figures are coloured by.</param>
+    /// <param name="scale">How many times their size they are written; 1 when not given.</param>
+    /// <param name="dark">The lettering of the dark edge; null for none.</param>
+    /// <param name="goingGlow">The light the figure going brings, used only while <see cref="Glows"/> is set; null for none.</param>
+    /// <param name="comingGlow">The light the figure coming brings; null for none.</param>
+    public void TurningWords(
+        string going, string coming, double share, LetterFont lettering, Vector2I at, Color tint, int scale = 1, LetterFont? dark = null,
+        Texture2D? goingGlow = null, Texture2D? comingGlow = null)
+    {
+        ArgumentNullException.ThrowIfNull(going);
+        ArgumentNullException.ThrowIfNull(coming);
+        ArgumentNullException.ThrowIfNull(lettering);
+        int within = lettering.Cell.Y, cut = (int)Math.Round(share * within, MidpointRounding.AwayFromZero);
+        if (cut <= 0 || cut >= within)
+        {
+            Words(cut >= within ? coming : going, lettering, at, tint, scale, dark, cut >= within ? comingGlow : goingGlow);
+            return;
+        }
+
+        All.Add(new Drawn(
+            null, AreaOf(going, lettering, at, scale), tint, scale, dark is not null, Glows, goingGlow,
+            Text: new Written(going, lettering, dark, coming, cut, comingGlow, share)));
+    }
+
+    /// <summary>The area words take on the HUD: as wide as the lettering lays them and a cell high, times the scale.</summary>
+    private static Rect2I AreaOf(string words, LetterFont lettering, Vector2I at, int scale) =>
+        new(at, new Vector2I(lettering.WidthOf(words), lettering.Cell.Y) * scale);
 
     /// <summary>Fills <paramref name="area"/>; <paramref name="edge"/> pixels of edge about it, if any.</summary>
     /// <param name="area">What is filled, on the HUD, in the game's pixels; its edge lies outside it.</param>

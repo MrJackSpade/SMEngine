@@ -60,7 +60,9 @@ public partial class Room : Node2D
     public Godot.Collections.Array<MomentRule> Rules { get; set; } = [];
 
     /// <summary>
-    /// Something has just happened in the room: what its rules, and then those of every room, say follows is done now.
+    /// Something has just happened in the room: what its rules, and then those of every room, say follows is done now,
+    /// and then each mod's own function for the moment is called (<see cref="Content.ContentLibrary.EventsFile"/>, #5386),
+    /// given the room and what the moment is by.
     /// </summary>
     /// <param name="moment">What has happened.</param>
     /// <param name="by">Who or what it is by, by each of the names a rule may name it by.</param>
@@ -71,10 +73,40 @@ public partial class Room : Node2D
             if (rule.On == moment.Name)
                 rule.Answer(this, by);
         }
+
+        if (!ModsAnswerMoments)
+            return;
+        if (!_eventFunctions!.Value.ByMoment.TryGetValue(moment.Name, out IReadOnlyList<Mods.ModFunctionOf>? functions))
+            _eventFunctions.Value.ByMoment[moment.Name] = functions = Mods.ModFunctionOf.OfEvents(Content, "on_" + moment.Name);
+        if (functions.Count == 0)
+            return;
+        string[] names = by.ToArray();
+        foreach (Mods.ModFunctionOf function in functions)
+            function.Call([function.Things.HandleOf(this), .. names.Select(Engine.Scripting.ModValue.Of)]);
     }
 
     /// <summary>Whether anything follows any moment here: what has none to name says nothing, as most rooms' cues have not.</summary>
-    internal bool AnswersMoments => _momentRules.Length > 0;
+    internal bool AnswersMoments => _momentRules.Length > 0 || ModsAnswerMoments;
+
+    /// <summary>
+    /// Whether a mod laid over the assets has code that answers moments, read again when what is laid has changed; the
+    /// functions found are kept beside it.
+    /// </summary>
+    private bool ModsAnswerMoments
+    {
+        get
+        {
+            if (_eventFunctions is not { } kept || kept.Laying != Content.Layings)
+                _eventFunctions = (Content.Layings, Content.LoadEventCode().Count > 0, []);
+            return _eventFunctions.Value.Any;
+        }
+    }
+
+    /// <summary>
+    /// Whether any mod has code that answers moments, and each moment's functions found so far by its name, with how many
+    /// times what is laid had changed as they were read; null until first asked.
+    /// </summary>
+    private (int Laying, bool Any, Dictionary<string, IReadOnlyList<Mods.ModFunctionOf>> ByMoment)? _eventFunctions;
 
     /// <summary>The room's rules and then every room's, as the room was set up.</summary>
     private MomentRule[] _momentRules = [];

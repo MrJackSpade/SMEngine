@@ -3,8 +3,7 @@
 Everything the game shows, plays or reads as a number is an asset: a plain file under `assets/`, made by the game's
 asset extractor and never committed. `ContentLibrary` loads them by their path in that tree. This says what kinds of
 file there are and where each kind's exact shape is written down. The files the project names, one by one, are listed
-in [asset-manifest.md](../../Docs/asset-manifest.md), which `Tests/Tools/GodotRooms` (asset-manifest) writes from the
-project's scenes and scripts.
+in a game's own asset manifest, which its tools write from the project's scenes and scripts.
 
 ## Kinds of file
 
@@ -119,7 +118,7 @@ every name that shows it and what an edit of it must keep.
 
 ## The project's own files
 
-Beneath the assets lie the files that are the project's own and no part of the assets made, in `godot/game/world/`, at the paths the assets
+Beneath the assets lie the files that are the project's own and no part of the assets made, in the game's own folder of them, at the paths the assets
 have (`OwnFiles`): what an asset's file gives is laid over them as a mod's is over it.
 
 - **A definition** (`enemies/`, `bosses/`, `objects/`, `items/`) names the `scene` of the kind the thing is made from; its values
