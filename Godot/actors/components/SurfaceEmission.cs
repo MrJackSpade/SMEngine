@@ -583,7 +583,11 @@ public partial class SurfaceEmission : Node2D
         light.Color = colour;
         light.Energy = strength;
         light.Enabled = strength > 0;
-        Vector2 middle = visual.Position + visual.ShownMiddle;
+        // Turned as the picture is, its shape and where what glows lies with it.
+        float angle = visual.ShownAngle;
+        glowAt = glowAt.Rotated(angle);
+        light.Rotation = angle;
+        Vector2 middle = visual.Position + visual.TurnedMiddle;
         // The light stands at the middle of what glows, and its shape, spread about the middle of the light's picture,
         // is laid so that what glows lies where it is drawn: spread about the picture's middle, a glow far from it (a
         // statue's eye) lit the wall twice as far off, at nothing (#4422). A light's offset is in the room's pixels,
@@ -591,7 +595,8 @@ public partial class SurfaceEmission : Node2D
         Vector2 source = middle + glowAt;
         Vector2 spreadFrom = source - glowAt * World.GlowLight.Reach;
         light.Position = source;
-        light.Offset = spreadFrom - source;
+        // An offset turns with its light.
+        light.Offset = (spreadFrom - source).Rotated(-angle);
 
         // A surface set in rock, as an elevator's pad over the blocks it rests on, casts its light from the open
         // nearest its middle, its light's picture still laid over it: from inside the rock, the rock's own shadow
@@ -599,7 +604,7 @@ public partial class SurfaceEmission : Node2D
         if (room is { Terrain.HasShadows: true } && room.Terrain.OpenNear(GetGlobalTransform(), source, GetParent().Name) is var open && open != source)
         {
             light.Position = open;
-            light.Offset = spreadFrom - open;
+            light.Offset = (spreadFrom - open).Rotated(-angle);
         }
 
         // A thing that blocks light, as a closed door, lights only what lies before its surface: the light stands
@@ -616,7 +621,7 @@ public partial class SurfaceEmission : Node2D
                 : new Vector2(surfaceMiddle.X, away.Y > 0 ? covers.Bottom + 1 : covers.Top - 1);
             light.Position = before;
             // The light's picture stays laid over the surface; its offset is in the room's pixels.
-            light.Offset = spreadFrom - before;
+            light.Offset = (spreadFrom - before).Rotated(-angle);
             light.ShadowItemCullMask |= BlocksLight.Mask;
         }
     }

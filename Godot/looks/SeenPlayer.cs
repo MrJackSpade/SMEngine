@@ -47,6 +47,10 @@ public sealed partial class SeenPlayer(Room room) : IViewOf
     [ForMods]
     private SeenPicture? ChargeShown => room.Player.ChargeShown is { } shown ? SeenPicture.Of(shown, room) : null;
 
+    /// <summary>The pictures of the player's body and of the charge at the weapon's muzzle shown now, in the order they are drawn; none while none shows.</summary>
+    [ForMods]
+    internal IReadOnlyList<SeenPicture> Pictures => [.. room.Player.Visuals.Select(visual => SeenPicture.Of(visual, room)).OfType<SeenPicture>()];
+
     /// <summary>Whether the player's feet are in the room's liquid.</summary>
     [ForMods]
     private bool FeetInLiquid => room.Player.FeetAreInLiquid;

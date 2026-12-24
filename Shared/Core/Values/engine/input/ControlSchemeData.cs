@@ -25,6 +25,12 @@ public sealed partial class ControlSchemeData
     /// </summary>
     public Dictionary<string, SchemeInputData> Inputs { get; set; } = [];
 
+    /// <summary>
+    /// The rules it plays by, each by its name: how its inputs are read and how the player is played under it, for as long as it is
+    /// in use. They are the game's to name. None where not given.
+    /// </summary>
+    public List<string>? Rules { get; set; }
+
     /// <summary>For a touch screen, where each of its inputs is laid over play, by the input's name.</summary>
     public Dictionary<string, ScreenControlData>? Screen { get; set; }
 }

@@ -148,6 +148,8 @@ public sealed class SoundRequests
         ArgumentNullException.ThrowIfNull(sound);
         ArgumentOutOfRangeException.ThrowIfNegative(from);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pitch);
+        if (!(gain >= 0 && float.IsFinite(gain)))
+            throw new ArgumentOutOfRangeException(nameof(gain), gain, "A sound is heard at a gain of 0 or more.");
         _madeGains.Remove(channel);
         Made((channel, sound, music, gain, from, pitch));
     }
@@ -187,6 +189,73 @@ public sealed class SoundRequests
         Made((channel, null, false, 1, 0, 1));
     }
 
+    /// <summary>How quiet the music is under a piece played over it (<see cref="PlayOverMusic"/>), and how many updates it takes to go down and to come back.</summary>
+    private const float Under = 0.2f;
+    private const int GoesDown = 12, ComesBack = 60;
+
+    /// <summary>The piece played over the music: its channel, the piece, and how many updates of it are left, of how many. It is kept once they are over, as a session that runs ahead of the sound still hears it; none while there is none to stop.</summary>
+    private (string Channel, Godot.AudioStream Piece, int Left, int Whole)? _over;
+
+    /// <summary>The music a piece is played over, until that music is as loud as it was; null while no music is turned down.</summary>
+    private string? _turnedDown;
+
+    /// <summary>
+    /// Plays <paramref name="piece"/>, once, on <paramref name="channel"/> as made music (<see cref="PlayMade"/>), over the
+    /// music there is, which goes on much quieter and comes back as the piece ends. As that music gives way to another, as a
+    /// boss's or an item's fanfare, the piece stops at once: play's own is heard. One is heard at a time, whichever channel's. Nothing of play waits on it.
+    /// </summary>
+    /// <param name="channel">The channel's name.</param>
+    /// <param name="piece">The piece, which does not loop.</param>
+    /// <param name="gain">How many times as loud as it is: 1 for as it is.</param>
+    public void PlayOverMusic(string channel, Godot.AudioStream piece, float gain = 1)
+    {
+        if (_over is { } last && last.Channel != channel)
+            StopMade(last.Channel);
+        PlayMade(channel, piece, music: true, gain: gain);
+        int updates = (int)Math.Ceiling(piece.GetLength() * 60);
+        (_over, _turnedDown) = ((channel, piece, updates, updates), Music);
+    }
+
+    /// <summary>Stops <paramref name="piece"/> if it is still what is played over the music (<see cref="PlayOverMusic"/>), and the music comes back as at its end.</summary>
+    /// <param name="piece">The piece, as it was given to be played.</param>
+    public void StopOverMusic(Godot.AudioStream piece)
+    {
+        if (_over is not { } over || !ReferenceEquals(over.Piece, piece))
+            return;
+        StopMade(over.Channel);
+        _over = null;
+    }
+
+    /// <summary>How loud the music is, a share of what it is set to: all of it but under a piece played over it (<see cref="PlayOverMusic"/>).</summary>
+    public float MusicGain { get; private set; } = 1;
+
+    /// <summary>One update on of the piece played over the music, and of the music's going down under it and coming back, never at once.</summary>
+    private void PassOverMusic()
+    {
+        GiveWayToNewMusic();
+        if (_turnedDown is null)
+            return;
+        if (_over is { } heard)
+            _over = heard with { Left = Math.Max(0, heard.Left - 1) };
+        // It begins to come back in the last second of the piece, or half of a short one, so that it is down under that too.
+        float toward = _over is { Left: > 0 } still ? float.Lerp(1, Under, Math.Min(1, still.Left / Math.Min(ComesBack, still.Whole / 2f))) : 1;
+        MusicGain = MusicGain > toward
+            ? Math.Max(toward, MusicGain - (1 - Under) / GoesDown)
+            : Math.Min(toward, MusicGain + (1 - Under) / ComesBack);
+        if (_over is null && MusicGain == 1)
+            _turnedDown = null;
+    }
+
+    /// <summary>Stops the piece played over the music once the music it turned down is no longer what plays, and the new music is heard whole.</summary>
+    private void GiveWayToNewMusic()
+    {
+        if (_turnedDown is null || _turnedDown == Music)
+            return;
+        if (_over is { } over)
+            StopMade(over.Channel);
+        (_over, _turnedDown, MusicGain) = (null, null, 1);
+    }
+
     /// <summary>
     /// Keeps <paramref name="made"/> to be taken, in place of what its channel was last asked to do and not yet taken:
     /// that would be undone by it as soon as heard, and where nothing takes them, as in a session with no audio
@@ -215,9 +284,15 @@ public sealed class SoundRequests
     {
         Flow.OpenUpdate(musicTurn);
         _rumbles.OpenUpdate();
+        PassOverMusic();
     }
 
     /// <summary>Closes an update, after the mode in control has played it.</summary>
     /// <param name="work">Whether the music waiting gets a turn here, and how many turns the sounds get.</param>
-    internal void CloseUpdate(ClosingSoundWork work) => Flow.CloseUpdate(work);
+    internal void CloseUpdate(ClosingSoundWork work)
+    {
+        Flow.CloseUpdate(work);
+        // Music may begin here, and is heard before the next update opens.
+        GiveWayToNewMusic();
+    }
 }

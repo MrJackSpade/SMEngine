@@ -80,6 +80,27 @@ public sealed class LookShadersChecks
         Expect.True(said.StartsWith("look:noise: is a part of the engine's", StringComparison.Ordinal), said);
     }
 
+    /// <summary>A shader made as the mods were laid is found again with no file read, its file gone from the disk; laid again changed, it is the changed one.</summary>
+    [Check]
+    public void AShaderMadeAsTheModsWereLaidIsFoundWithoutReadingItsFileUntilTheyAreLaidAgain()
+    {
+        const string Path = "looks/passes/waves.gdshader";
+        using var mod = new LookMod("passes", """{ "of": "rooms", "pens": {} }""", "return {}");
+        using var assets = new Content.TempAssets();
+        ContentLibrary library = assets.Library;
+        string file = System.IO.Path.Combine(mod.Look, "waves.gdshader");
+        library.LayOver([mod.Folder]);
+        LookShaders.Check(library, LookPieces.All);
+        Godot.Shader made = LookShaders.Kept(library, Path, LookPieces.All);
+        File.Delete(file);
+        Expect.True(ReferenceEquals(made, LookShaders.Kept(library, Path, LookPieces.All)), "it is the shader made as the mods were laid");
+
+        File.WriteAllText(file, "shader_type canvas_item;\nvoid fragment() { COLOR = vec4(1.0); }\n");
+        library.LayOverChanged([mod.Folder]);
+        LookShaders.Check(library, LookPieces.All);
+        Expect.True(LookShaders.Kept(library, Path, LookPieces.All).Code.Contains("COLOR", StringComparison.Ordinal), "laid again, it is the changed file's");
+    }
+
     /// <summary>How many times one text is in another.</summary>
     /// <param name="text">The text looked through.</param>
     /// <param name="part">What is looked for, not empty.</param>

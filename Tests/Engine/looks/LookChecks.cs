@@ -168,6 +168,41 @@ public sealed class LookChecks
     }
 
     /// <summary>
+    /// The picture beneath is copied only in a frame a pen that reads the copy draws in: not while each covers nothing, was asked
+    /// for nothing or is hidden, and for a copy pens share, where any one of them draws.
+    /// </summary>
+    [Check]
+    public void ThePictureBeneathIsCopiedOnlyInAFrameAPenThatReadsItDrawsIn()
+    {
+        using var mod = new LookFolder("""
+            { "of": "rooms", "code": "looks/counting/look.luau", "pens": {
+                "veil": { "depth": "tiles_in_front", "reads_beneath_at": "behind_tiles_in_front" },
+                "second_veil": { "depth": "overlay", "reads_beneath_at": "behind_tiles_in_front" },
+                "over": { "depth": "overlay", "reads_beneath": true },
+                "whole": { "depth": "overlay", "covers": "view", "reads_beneath": true } } }
+            """, """
+            local Look = {}
+            function Look.draw(self)
+                self.frames = (self.frames or 0) + 1
+                if self.frames == 2 then self:pen("second_veil"):rect(0, 0, 8, 8) end
+                if self.frames >= 3 then self:pen("over"):rect(0, 0, 8, 8) end
+                self:pen("over"):set_shown(self.frames ~= 4)
+                self:pen("whole"):set_shown(self.frames ~= 4)
+            end
+            return Look
+            """);
+        using var game = new StandInGame(static () => new PlayAfterLaying());
+        game.Session.Content.LayOver([mod.Folder]);
+        game.Step(1);
+        Godot.Node look = game.Session.RoomInPlay!.FindChild("looks_counting_look_json", recursive: true, owned: false) ?? throw new CheckFailedException("the look is made");
+        foreach (string copied in new[] { "wholeBeneath", "behind_tiles_in_frontBeneath wholeBeneath", "overBeneath wholeBeneath", "", "overBeneath wholeBeneath" })
+        {
+            game.Session.DrawLooks();
+            Expect.Equal(copied, string.Join(" ", look.GetChildren().OfType<Godot.BackBufferCopy>().Where(copy => copy.Visible).Select(copy => copy.Name.ToString())));
+        }
+    }
+
+    /// <summary>
     /// Another look's pen that copies the picture between the named copy and the pen that reads it stops the mod, naming both
     /// pens, their depths and looks: as it is loaded, or, for a look not shown then, on the first frame it is.
     /// </summary>

@@ -7,6 +7,7 @@ namespace Engine.Actors;
 /// what asks for a choice, are the game's.
 /// </summary>
 /// <param name="inventory">What the player carries.</param>
+/// <remarks>It is kept by whatever asks for the choice: a game's controls, not its player.</remarks>
 public sealed class ItemInHand(Inventory inventory)
 {
     /// <summary>What was in hand before something was taken only while its use is held; null while nothing is so taken.</summary>
@@ -17,6 +18,9 @@ public sealed class ItemInHand(Inventory inventory)
 
     /// <summary>Whether what is in hand is put away once it has been used, which is the game's to do (<see cref="PutAway"/>).</summary>
     public bool PutAwayOnceUsed { get; set; }
+
+    /// <summary>Another of the same player's, with the same in hand: what a choice would come to is asked of it, and this one is left as it is.</summary>
+    public ItemInHand Copy() => new(inventory) { _before = _before, Selected = Selected, PutAwayOnceUsed = PutAwayOnceUsed };
 
     /// <summary>Whether <paramref name="item"/> can be taken in hand: ammunition there is some of, or equipment that is switched on.</summary>
     /// <param name="item">Its name; empty, for nothing in hand, always can.</param>
@@ -79,11 +83,14 @@ public sealed class ItemInHand(Inventory inventory)
 
     /// <summary>
     /// Has <paramref name="held"/> in hand for as long as it is given, update by update, and what was there before back
-    /// as it no longer is, where that can still be taken. Returns whether what is in hand changed.
+    /// as it no longer is, where that can still be taken. What is in hand already is used from there, and stays. Returns
+    /// whether what is in hand changed.
     /// </summary>
     /// <param name="held">What is used while held; null for nothing held.</param>
     public bool HoldToUse(string? held)
     {
+        if (held is not null && held == Selected && _before is null)
+            return false;
         string before = Selected;
         if (held is not null)
         {

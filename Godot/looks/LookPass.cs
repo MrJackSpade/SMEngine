@@ -21,11 +21,16 @@ namespace Engine.Looks;
 /// first round reading the last picture of the frame before, which is never drawn before it. One more update in a frame than
 /// it has pictures for makes the pictures it lacks, kept from then on; its look then has its passes come into the tree again in
 /// its data's order (<see cref="Grew"/>), so that a pass that reads another still finds it drawn before it.
+/// A pass at rest (<see cref="Resting"/>) is not drawn: one that begins so has no pictures until it is first drawn.
+/// What reads it meanwhile, and its own first round after, reads a clear picture.
 /// </remarks>
 [ModKind("pass", ForLooks = true)]
 public sealed partial class LookPass : Node
 {
-    /// <summary>The pictures it is drawn into, one from another: two, or with rounds, one more than the most rounds a frame has asked for.</summary>
+    /// <summary>The clear pictures passes at rest are read as, by their size, each made once.</summary>
+    private static readonly Dictionary<Vector2I, Texture2D> Clear = [];
+
+    /// <summary>The pictures it is drawn into, one from another: two, or with rounds, one more than the most rounds a frame has asked for; none for one at rest from the first.</summary>
     private readonly List<SubViewport> _pictures = [];
 
     /// <summary>The material each picture is drawn with, in the same order, each given its own values.</summary>
@@ -55,6 +60,9 @@ public sealed partial class LookPass : Node
     /// <summary>Whether it has been drawn, so that there is a part of the room it lay over last.</summary>
     private bool _drawnOnce;
 
+    /// <summary>Whether it has rested since it was last drawn, so that it is read as clear until it is drawn again, and begins from that.</summary>
+    private bool _rested;
+
     /// <summary>The pass <paramref name="data"/> gives, its shader read through <paramref name="content"/>, taking in what it does of <paramref name="pieces"/>.</summary>
     /// <param name="data">Its size, its shader and what its shader reads, as the look's data gives them.</param>
     /// <param name="content">The library the shader is read through.</param>
@@ -71,6 +79,9 @@ public sealed partial class LookPass : Node
             throw new ArgumentException($"A pass is drawn {data.Rounds} rounds an update, and is drawn at least one.");
         _data = data;
         _shader = LookShaders.Kept(content, data.Shader, pieces);
+        Resting = _rested = data.AtRest == true;
+        if (Resting)
+            return;
         // Two pictures taken in turn; with rounds, one for each round of an update and one more.
         for (int at = 0; at < (data.Rounds ?? 1) + 1; at++)
             AddPicture();
@@ -82,8 +93,17 @@ public sealed partial class LookPass : Node
     /// <summary>What it covers of the room.</summary>
     internal PenCovers Covers => _data.Covers;
 
-    /// <summary>The picture it drew last, which a pen's shader reads.</summary>
-    internal Texture2D Picture => _pictures[_drawnLast].GetTexture();
+    /// <summary>The picture it drew last, which a pen's shader reads; a clear one while it rests.</summary>
+    internal Texture2D Picture => _rested ? ClearOf(new Vector2I(_data.Width, _data.Height)) : _pictures[_drawnLast].GetTexture();
+
+    /// <summary>The clear picture of <paramref name="cells"/>.</summary>
+    /// <param name="cells">How many cells across and down it is.</param>
+    private static Texture2D ClearOf(Vector2I cells)
+    {
+        if (!Clear.TryGetValue(cells, out Texture2D? clear))
+            Clear[cells] = clear = ImageTexture.CreateFromImage(Image.CreateEmpty(cells.X, cells.Y, false, Image.Format.Rgba8));
+        return clear;
+    }
 
     /// <summary>The part of the room it lies over as it was drawn last (x, y, width, height).</summary>
     internal Vector4 Area => _lastArea;
@@ -118,7 +138,7 @@ public sealed partial class LookPass : Node
     /// <paramref name="area"/> of the room, its shader given <paramref name="inputs"/>, where its data says it reads them, where the
     /// room is solid (<paramref name="solid"/>) and the room's tiles as they are drawn (<paramref name="tiles"/>), and the pictures
     /// of the passes of its look it reads, of <paramref name="passes"/>:
-    /// once, or with rounds, that many for each update.
+    /// once, or with rounds, that many for each update. One at rest is not drawn.
     /// </summary>
     /// <param name="steps">How many updates have passed since it was last drawn, one or more.</param>
     /// <param name="area">The part of the room, in the room's pixels.</param>
@@ -130,23 +150,26 @@ public sealed partial class LookPass : Node
     {
         var now = new Vector4(area.Position.X, area.Position.Y, area.Size.X, area.Size.Y);
         Grew = false;
+        if (Resting)
+        {
+            (_rested, _drawnOnce) = (true, false);
+            return;
+        }
+
+        Texture2D last = Picture;
+        _rested = false;
         if (_data.Rounds is not { } rounds)
         {
+            HavePictures(2);
             int next = 1 - _drawnLast;
-            Draw(next, _pictures[_drawnLast].GetTexture(), steps, now, _drawnOnce ? _lastArea : now, inputs, solid, tiles, passes);
+            Draw(next, last, steps, now, _drawnOnce ? _lastArea : now, inputs, solid, tiles, passes);
             (_drawnLast, _lastArea, _drawnOnce) = (next, now, true);
             return;
         }
 
         // Drawn into pictures one after another from the first, or from the second where the first holds the last drawn.
         int draws = rounds * steps, first = _drawnLast == 0 ? 1 : 0;
-        while (_pictures.Count < first + draws)
-        {
-            AddPicture();
-            Grew = true;
-        }
-
-        Texture2D last = _pictures[_drawnLast].GetTexture();
+        HavePictures(first + draws);
         Vector4 lastArea = _drawnOnce ? _lastArea : now;
         for (int round = 0; round < draws; round++)
         {
@@ -159,6 +182,17 @@ public sealed partial class LookPass : Node
         }
 
         (_drawnLast, _lastArea, _drawnOnce) = (first + draws - 1, now, true);
+    }
+
+    /// <summary>Makes the pictures it lacks of <paramref name="count"/>.</summary>
+    /// <param name="count">How many it needs.</param>
+    private void HavePictures(int count)
+    {
+        while (_pictures.Count < count)
+        {
+            AddPicture();
+            Grew = true;
+        }
     }
 
     /// <summary>Has the picture <paramref name="at"/> drawn this frame from <paramref name="last"/>, its shader given what a drawing of the pass is.</summary>
@@ -199,6 +233,15 @@ public sealed partial class LookPass : Node
         _pictures[at].RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
     }
 
+    /// <summary>
+    /// Whether it rests: it is not drawn, and what reads it reads a clear picture, from the next frame in which play has moved on. Set
+    /// to false it is drawn again from then on, beginning from a clear picture. A pass whose work shows only at times, as a blast's
+    /// gas, rests between them, as a pass is otherwise drawn all the while its room is in play. As the room is entered it is what the
+    /// look's data says (<c>at_rest</c>).
+    /// </summary>
+    [ForMods(Settable = true)]
+    private bool Resting { get; set; }
+
     /// <summary>Gives the pass's shader a value, until it is given another.</summary>
     /// <param name="name">The name of the shader's uniform.</param>
     /// <param name="first">The value, or its first number.</param>
@@ -209,8 +252,7 @@ public sealed partial class LookPass : Node
     private void Set(string name, double first, double? second = null, double? third = null, double? fourth = null)
     {
         Variant value = LookPen.ValueOf(name, LookPen.Numbers(first, second, third, fourth));
-        if (_data.Rounds is not null)
-            _given[name] = value;
+        _given[name] = value;
         foreach (ShaderMaterial shader in _shaders)
             shader.SetShaderParameter(name, value);
     }
@@ -225,8 +267,7 @@ public sealed partial class LookPass : Node
     private void SetPicture(string name, LookPicture picture)
     {
         ArgumentNullException.ThrowIfNull(picture);
-        if (_data.Rounds is not null)
-            _given[name] = picture.Texture;
+        _given[name] = picture.Texture;
         foreach (ShaderMaterial shader in _shaders)
             shader.SetShaderParameter(name, picture.Texture);
     }

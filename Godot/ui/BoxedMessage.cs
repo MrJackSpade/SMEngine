@@ -33,7 +33,7 @@ public partial class BoxedMessage : ShownMessage
     private bool _yes = true;
 
     /// <summary>The message named <paramref name="message"/> in <paramref name="style"/>: <paramref name="written"/>,
-    /// or the assets' box for none, its yes chosen where it <paramref name="asks"/>.</summary>
+    /// or the assets' box for none or where the style gives the message one, its yes chosen where it <paramref name="asks"/>.</summary>
     /// <param name="message">The message's name.</param>
     /// <param name="asks">Whether it asks yes or no.</param>
     /// <param name="written">What the game writes for it; null for the box the assets draw.</param>
@@ -44,8 +44,9 @@ public partial class BoxedMessage : ShownMessage
     {
         ArgumentNullException.ThrowIfNull(style);
         (Name, ClipContents, MouseFilter) = ("Window", true, MouseFilterEnum.Ignore);
-        (_message, _style, _content, _text, _isWritten) = (message, style, content, text, written is not null);
-        _laid = written is null ? style.Notice(message, asks ? true : null, content, text) : style.Lettering.Lay(written, content);
+        bool isWritten = written is not null && !style.Notices.ContainsKey(asks ? message + "_yes" : message);
+        (_message, _style, _content, _text, _isWritten) = (message, style, content, text, isWritten);
+        _laid = isWritten ? style.Lettering.Lay(written!, content) : style.Notice(message, asks ? true : null, content, text);
         AddChild(_laid);
     }
 

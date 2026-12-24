@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <vector>
 
 #if defined(_WIN32)
 #define BRIDGE extern "C" __declspec(dllexport)
@@ -59,6 +60,8 @@ struct Mod
     void* context;
     const volatile int* stop;
     unsigned turns;
+    int lent; // the lowest number a thing lent has had: theirs are below zero, those of things kept above
+    std::vector<int> dropped; // the numbers of things lent that Luau has collected, for the next lent
 };
 
 static Mod* modOf(lua_State* L) { return static_cast<Mod*>(lua_callbacks(L)->userdata); }
@@ -83,7 +86,15 @@ static void put(lua_State* L, const Value& value)
     case KindBoolean: lua_pushboolean(L, value.number != 0); break;
     case KindNumber: lua_pushnumber(L, value.number); break;
     case KindText: lua_pushlstring(L, value.text, size_t(value.length)); break;
-    case KindHandle: lua_rawgeti(L, LUA_REGISTRYINDEX, int(value.number)); break;
+    case KindHandle:
+        lua_rawgeti(L, LUA_REGISTRYINDEX, int(value.number));
+        if (value.number < 0)
+        {
+            // One lent is the script's alone from here on.
+            lua_pushnil(L);
+            lua_rawseti(L, LUA_REGISTRYINDEX, int(value.number));
+        }
+        break;
     default: lua_pushnil(L); break;
     }
 }
@@ -337,7 +348,12 @@ static int open(lua_State* L)
     drop(L, "math", "randomseed");
     for (const char* name : {"gcinfo", "collectgarbage", "getfenv", "setfenv", "newproxy", "print"})
         drop(L, nullptr, name);
+    // Each thing's number, by the thing, which this does not keep: the registry does, or for one lent the script.
     lua_newtable(L);
+    lua_newtable(L);
+    lua_pushstring(L, "k");
+    lua_setfield(L, -2, "__mode");
+    lua_setmetatable(L, -2);
     lua_setfield(L, LUA_REGISTRYINDEX, "things");
     lua_newtable(L);
     lua_setfield(L, LUA_REGISTRYINDEX, "kinds");
@@ -373,7 +389,7 @@ BRIDGE Mod* ModOpen(CallGame call, Goes goes, Source source, void* context, cons
         snprintf(error, size_t(errorSize), "no memory for a mod's code");
         return nullptr;
     }
-    Mod* mod = new Mod{L, call, goes, source, context, stop, 0};
+    Mod* mod = new Mod{L, call, goes, source, context, stop, 0, 0, {}};
     lua_callbacks(L)->userdata = mod;
     if (lua_cpcall(L, open, nullptr) != 0)
     {
@@ -490,7 +506,10 @@ BRIDGE int ModFind(Mod* mod, int module, const char* name, char* error, int erro
     return -1;
 }
 
-struct Thing { int module; const char* kind; int thing; };
+struct Thing { int module; const char* kind; bool lent; int thing; };
+
+// Luau has collected a thing lent, whose number is free again. Nothing of Luau's may be called from here.
+static void collected(lua_State* L, void* number) { modOf(L)->dropped.push_back(*static_cast<int*>(number)); }
 
 static int make(lua_State* L)
 {
@@ -528,8 +547,26 @@ static int make(lua_State* L)
     lua_setfield(L, -2, "__index");
     lua_pushstring(L, "closed");
     lua_setfield(L, -2, "__metatable");
+    if (made->lent)
+    {
+        // Held by the thing alone, so collected with it.
+        int* number = static_cast<int*>(lua_newuserdatadtor(L, sizeof(int), collected));
+        std::vector<int>& dropped = modOf(L)->dropped;
+        if (dropped.empty())
+            *number = --modOf(L)->lent;
+        else
+        {
+            *number = dropped.back();
+            dropped.pop_back();
+        }
+        made->thing = *number;
+        lua_setfield(L, -2, "lent");
+        lua_pushvalue(L, -2);
+        lua_rawseti(L, LUA_REGISTRYINDEX, made->thing);
+    }
+    else
+        made->thing = lua_ref(L, -2);
     lua_setmetatable(L, -2);
-    made->thing = lua_ref(L, -1);
     lua_getfield(L, LUA_REGISTRYINDEX, "things");
     lua_pushvalue(L, -2);
     lua_pushinteger(L, made->thing);
@@ -537,10 +574,11 @@ static int make(lua_State* L)
     return 0;
 }
 
-// Makes the script's side of one of the game's things, and gives its handle; 0 for an error.
-BRIDGE int ModMake(Mod* mod, int module, const char* kind, char* error, int errorSize)
+// Makes the script's side of one of the game's things, and gives its handle; 0 for an error. One lent is kept until it is
+// first given to the script, and then for as long as the script holds it; its handle is then given to another.
+BRIDGE int ModMake(Mod* mod, int module, const char* kind, int lent, char* error, int errorSize)
 {
-    Thing made{module, kind, 0};
+    Thing made{module, kind, lent != 0, 0};
     if (lua_cpcall(mod->L, make, &made) == 0)
         return made.thing;
     tell(mod->L, error, errorSize);

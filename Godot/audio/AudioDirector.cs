@@ -87,6 +87,7 @@ public partial class AudioDirector : Node
     {
         (float musicVolume, float soundVolume) = _session.Definition.Volumes(_session);
         _output.SetVolumes(musicVolume, soundVolume);
+        _output.SetMusicGain(_session.Sounds.MusicGain);
         foreach (string channel in _session.Sounds.TakeSilenced())
             _output.StopChannel(channel);
 

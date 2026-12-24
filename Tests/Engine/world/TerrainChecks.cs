@@ -69,6 +69,20 @@ public sealed class TerrainChecks
         Expect.False(room.Terrain.IsSolidIn(area, SlopeTreatment.Climb));
     }
 
+    /// <summary>The first block found in a rectangle is an intact one that matches; one broken is passed over.</summary>
+    [Check]
+    public void TheFirstBlockInARectangleIsIntactAndMatches()
+    {
+        using var room = new StandInRoom("SS", "##");
+        var both = new PixelRect(0, 0, 32, 16);
+        Block left = room.Terrain.Blocks[0], right = room.Terrain.Blocks[1];
+        Expect.Equal(left, room.Terrain.FirstBlockIn(both, static _ => true));
+        Expect.Equal(right, room.Terrain.FirstBlockIn(both, found => found == right), "that matches");
+        room.Terrain.TakeHit(Shot, left.Rect, atOnce: true);
+        Expect.Equal(right, room.Terrain.FirstBlockIn(both, static _ => true), "intact");
+        Expect.Equal(null, room.Terrain.FirstBlockIn(left.Rect, static _ => true), "where none is");
+    }
+
     /// <summary>The stand-in's regrowing block is still broken three steps after the shot, and whole and solid on the fourth.</summary>
     [Check]
     public void ABlockThatRegrowsComesBackWhenItsTimeIsUp()

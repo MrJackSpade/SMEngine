@@ -4,11 +4,12 @@ using Engine.Input;
 using Engine.Shared;
 using Engine.Tests.World;
 using Engine.World;
+using Godot;
 
 namespace Engine.Tests.Actors;
 
 /// <summary>Checks of hits landing: enemies and their reactions, projectiles and their settings, weapons, drops and body powers.</summary>
-public sealed class CombatChecks
+public sealed partial class CombatChecks
 {
     /// <summary>A room sixteen tiles by six with nothing in it but a floor, whose top is at pixel 80.</summary>
     private static readonly string[] OpenRoom =
@@ -472,6 +473,88 @@ public sealed class CombatChecks
         Expect.Equal(3, world.Player.Inventory.Amount("rockets"));
         // Two shots were fired, and those that were not are not counted.
         Expect.Equal((2, "launcher"), world.Player.Weapons.Firings);
+    }
+
+    /// <summary>A stand-in player who aims by an angle of its own.</summary>
+    private sealed partial class FreeAimingPlayer : Core.StandInPlayer
+    {
+        /// <summary>The heading it aims along.</summary>
+        public Heading Aimed { get; set; }
+
+        /// <inheritdoc/>
+        public override Heading? FreeHeading => Aimed;
+    }
+
+    /// <summary>
+    /// A player who aims by an angle has their shots leave along it at the weapon's speed, side by side across it, named and
+    /// drawn as the nearest of the eight ways turned the rest; one that gains speed keeps to its line, and one sent off
+    /// another way by its speeds across and down goes by those, turned no more.
+    /// </summary>
+    [Check]
+    public void AShotAimedByAnAngleFliesAlongItAndGainsSpeedAlongIt()
+    {
+        using var world = new StandInWorld(OpenRoom);
+        var aimed = Heading.FromTurn(-30, of: 360);
+        FreeAimingPlayer? player = null;
+        world.Definition.MakesPlayer = () => player = new FreeAimingPlayer { Name = "Player", Aimed = aimed };
+        world.Assets.With("weapons/twin.json", """
+            { "name": "twin", "damage": 1, "kinds": ["beam"], "speed": 4, "cooldown": 0, "max_live": 8,
+              "charge_updates": 60, "charged_shots": [
+                { "side": -8, "projectile": { "width": 2, "height": 2, "picture": "pictures/shot_{direction}.png", "motion": "accelerating", "acceleration": 1, "speed_limit": 6, "view_margin": -1, "meeting_terrain": "passes_through" } },
+                { "side": 8, "projectile": { "width": 2, "height": 2, "view_margin": -1, "meeting_terrain": "passes_through" } } ] }
+            """).WithBytes("pictures/shot_up_right.png", ShotPicture());
+        world.StartAt(40, 80).Setup();
+        world.Player.Weapons.Add(WeaponStats.Read(world.Assets.Library, "weapons/twin.json"));
+        Expect.True(ReferenceEquals(player, world.Player), "the player who aims by an angle is the one played");
+
+        PixelPosition muzzle = world.Player.MuzzlePoint;
+        Expect.True(world.Player.Weapons.Fire(world.Player, world.Player.Weapons.Named("twin"), charged: true), "the weapon fires");
+        Projectile[] shots = [.. world.Room.Projectiles];
+        Expect.Equal(2, shots.Length);
+        foreach ((Projectile shot, int side) in shots.Zip([-8, 8]))
+        {
+            Expect.Equal(muzzle + aimed.Turned(Heading.PerTurn / 4).OnCircle(Pixels.FromWhole(side)), shot.Position);
+            Expect.Equal(aimed.Velocity(Pixels.FromWhole(4)), shot.Velocity);
+            Expect.Equal(shot.Velocity.OverOneUpdate, shot.Hit.Direction);
+        }
+
+        var visual = shots[0].GetNode<Engine.Actors.Components.ActorVisual>("Visual");
+        visual.PictureOffset = new Vector2I(1, -1);
+        Expect.Equal("pictures/shot_up_right.png", visual.Picture);
+        Expect.True(Math.Abs(visual.Rotation - Mathf.DegToRad(15)) < 0.001f, $"drawn up and to the right, it is turned the 15 degrees on to its heading, not {visual.Rotation}");
+
+        world.Step(4);
+        Expect.Equal(aimed.Velocity(Pixels.FromWhole(6)), shots[0].Velocity, "it gains speed along its heading, up to its limit");
+        Expect.Equal(aimed.Velocity(Pixels.FromWhole(4)), shots[1].Velocity, "and one that gains none keeps its own");
+
+        // A look sees it turned so, its picture lying from its place on to the right and its middle turning about that place.
+        (double middleX, double middleY) = shots[0].ShownMiddle;
+        Vector2 off = new Vector2(4, 0).Rotated(Mathf.DegToRad(15));
+        PixelPosition flies = shots[0].Position;
+        Expect.True(Math.Abs(middleX - flies.X.ToNumber() - off.X) < 0.01 && Math.Abs(middleY - flies.Y.ToNumber() - off.Y) < 0.01, "its picture's middle turns about its place with it");
+        // A look sees what is on the screen alone.
+        Node played = world.Room.GetParent();
+        TestRunner.Stage.AddChild(played);
+        Engine.Looks.SeenPicture? shown = shots[0].ShownSeen;
+        TestRunner.Stage.RemoveChild(played);
+        Engine.Looks.SeenPicture seen = shown ?? throw new InvalidOperationException("The shot shows no picture.");
+        Engine.Content.ContentLibrary.ShownPicture turned = world.Room.Content.Shown("pictures/shot_up_right.png", [], mirrored: false, tilt: 15);
+        Expect.Equal(new Vector2(turned.Width, turned.Height), seen.Place.Size);
+        Expect.True(ReferenceEquals(turned, seen.Shown), "a look is handed it turned to its heading");
+        Expect.True(seen.Place.GetCenter().DistanceTo(new Vector2((float)middleX, (float)middleY)) <= 1.5f, $"and where it is drawn, not about {seen.Place.GetCenter()}");
+
+        shots[0].LaunchAnew(new PixelVelocity(Pixels.FromWhole(2), Pixels.FromWhole(-2)));
+        Expect.Equal(0f, visual.Rotation);
+        world.Step(1);
+        Expect.Equal(shots[0].Velocity.X, -shots[0].Velocity.Y, "sent off anew it goes by its speeds across and down");
+    }
+
+    /// <summary>A picture of a shot, six plain pixels by two.</summary>
+    private static byte[] ShotPicture()
+    {
+        using Image image = Image.CreateEmpty(6, 2, false, Image.Format.Rgba8);
+        image.Fill(Colors.White);
+        return image.SavePngToBuffer();
     }
 
     /// <summary>A beam's hit has the damage and kinds of the equipment held and on, and none of what is not held; charged, it does three times all of that and is of the charged kind too.</summary>

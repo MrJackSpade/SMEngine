@@ -155,12 +155,26 @@ public sealed class ModThings
         return handle;
     }
 
-    /// <summary>The value code is given for <paramref name="thing"/>, the same for as long as the thing is there; none for what code knows nothing of.</summary>
+    /// <summary>The value code is given for <paramref name="thing"/>, the same for as long as the thing is there, but for a picture another each time, to be given once; none for what code knows nothing of.</summary>
     /// <param name="thing">The thing; null for nothing.</param>
     /// <exception cref="InvalidOperationException">A look's code is given a thing of a kind that is not a look's, or other code one that is.</exception>
     public ModValue HandleOf(object? thing) =>
         thing is null || ModApi.KindOf(thing) is not { } kind ? ModValue.Nil
-            : ModValue.Of(_handles.TryGetValue(thing, out ModHandle known) ? known : Add(module: 0, Fitting(kind), thing));
+            : ModValue.Of(thing is Looks.SeenPicture or Looks.LookPicture ? Lend(Fitting(kind), thing)
+                : _handles.TryGetValue(thing, out ModHandle known) ? known : Add(module: 0, Fitting(kind), thing));
+
+    /// <summary>
+    /// The handle of a thing made as the code asks for it, as a picture is, which would otherwise be known for as long as the
+    /// code runs: it is the code's to keep, and its number is another's once the code holds it no more.
+    /// </summary>
+    /// <param name="kind">The thing's kind.</param>
+    /// <param name="thing">The thing.</param>
+    private ModHandle Lend(string kind, object thing)
+    {
+        ModHandle handle = Code.Make(module: 0, kind, lent: true);
+        _things[handle.Number] = thing;
+        return handle;
+    }
 
     /// <summary><paramref name="kind"/>, which this code knows: a look's code knows a look's kinds alone, and other code none of them.</summary>
     /// <param name="kind">The kind's name to code (<see cref="ModKindAttribute.Name"/>).</param>

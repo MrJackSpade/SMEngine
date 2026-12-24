@@ -19,6 +19,12 @@ public abstract class InstalledSchemes : ISessionService
     /// <summary>The count of the assets' layings when the mods' schemes were last read; null before they first are.</summary>
     private int? _readAt;
 
+    /// <summary>The intents the mods declare, and every intent there is with them, as the assets were laid when they were read.</summary>
+    private (IReadOnlyList<DeclaredIntent> Declared, IReadOnlyList<GameAction> All) _intents = ([], []);
+
+    /// <summary>The rules of the controls the mods give, as the assets were laid when they were read.</summary>
+    private ControlRules _rules = ControlRules.None;
+
     /// <summary>The mod's scheme the player's buttons go by, and what play goes by of it; null while they go by one of the game's own.</summary>
     private (ScriptedScheme Scheme, ControlScheme Played)? _play;
 
@@ -56,6 +62,36 @@ public abstract class InstalledSchemes : ISessionService
     /// <param name="session">The game, for its content.</param>
     /// <param name="file">The file of code, by its path within the content.</param>
     protected abstract SchemeCode CodeOf(GameSession session, string file);
+
+    /// <summary>The code of a rule of the controls that a mod gives, as the game has it run: of the kind its mods' code knows one as.</summary>
+    /// <param name="session">The game, for its content.</param>
+    /// <param name="file">The file of code, by its path within the content.</param>
+    /// <param name="intents">Every intent there is, the mods' among them.</param>
+    protected abstract ControlRuleCode RuleOf(GameSession session, string file, IReadOnlyList<GameAction> intents);
+
+    /// <summary>The intents the mods that are on declare (<see cref="DeclaredIntents"/>).</summary>
+    /// <param name="session">The game, by the mods laid over its content.</param>
+    public IReadOnlyList<DeclaredIntent> Declared(GameSession session)
+    {
+        Read(session);
+        return _intents.Declared;
+    }
+
+    /// <summary>Every intent there is: the engine's, the game's and those the mods that are on declare.</summary>
+    /// <param name="session">The game, by the mods laid over its content.</param>
+    public IReadOnlyList<GameAction> Intents(GameSession session)
+    {
+        Read(session);
+        return _intents.All;
+    }
+
+    /// <summary>The rules of the controls the mods that are on give (<see cref="ControlRules"/>).</summary>
+    /// <param name="session">The game, by the mods laid over its content.</param>
+    public ControlRules Rules(GameSession session)
+    {
+        Read(session);
+        return _rules;
+    }
 
     /// <summary>What play goes by of a mod's scheme for the player's buttons: the scheme itself, unless the game lays its own over it.</summary>
     /// <param name="session">The game.</param>
@@ -145,7 +181,7 @@ public abstract class InstalledSchemes : ISessionService
     /// <summary>The names of the game's own schemes, for either.</summary>
     private string[] OwnNames() => [.. Own(SchemeFor.Physical).Concat(Own(SchemeFor.Touch)).Select(scheme => scheme.Name).Distinct(StringComparer.Ordinal)];
 
-    /// <summary>Reads which schemes the mods give, where others have been laid since it last did, and lets go of those in use, whose code is gone.</summary>
+    /// <summary>Reads which schemes the mods give, where others have been laid since it last did, and lets go of those in use, whose code is gone; and their intents and their rules of the controls with them.</summary>
     /// <param name="session">The game, by how often its assets have been laid.</param>
     private void Read(GameSession session)
     {
@@ -156,6 +192,11 @@ public abstract class InstalledSchemes : ISessionService
         _play?.Scheme.LetGo();
         _touch?.LetGo();
         (_play, _touch) = (null, null);
+        _rules.LetGo();
+        _rules = ControlRules.None;
+        IReadOnlyList<DeclaredIntent> declared = DeclaredIntents.Read(session.Content, session.Definition.AllActions, session.Definition.Commands);
+        _intents = (declared, [.. session.Definition.AllActions, .. declared.Select(each => each.Intent)]);
+        _rules = ControlRules.Read(session.Content, file => RuleOf(session, file, _intents.All));
         string[] own = OwnNames();
         _ofMods = [.. NamesIn(session.Content).Select(name => (Data: ScriptedScheme.Read(session.Content, name, own), name)).Select(scheme => (scheme.Data.For, scheme.name, scheme.Data.Name))];
     }

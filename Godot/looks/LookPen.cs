@@ -148,6 +148,9 @@ public sealed partial class LookPen : Node2D
     /// <summary>The rectangle it covers this frame, in the room's pixels; none for a pen that covers nothing.</summary>
     private Rect2? _covered;
 
+    /// <summary>Whether it draws anything this frame, once its look's code has drawn: a pen that is hidden, or covers nothing and was asked for nothing, does not.</summary>
+    internal bool Draws => Visible && (_covered is not null || _drawn.Count > 0);
+
     /// <summary>
     /// Begins a frame, drawn at update <paramref name="update"/> of the look clock: what it drew last is gone, no light has been
     /// asked for, and it covers <paramref name="covered"/>, and is given <paramref name="inputs"/> and the look's
@@ -439,6 +442,23 @@ public sealed partial class LookPen : Node2D
         ArgumentNullException.ThrowIfNull(picture);
         Rect2 place = picture.Place;
         _drawn.Add(new DrawnPicture(picture.Shown.Texture, place, new Rect2(Vector2.Zero, place.Size), _tint) { Carried = TakeCarried() });
+    }
+
+    /// <summary>
+    /// Draws a part of a picture a thing of the game showed where that part was drawn, as the game showed it (<c>picture_seen</c>),
+    /// in the tint set (<c>tint</c>), this frame.
+    /// </summary>
+    /// <param name="picture">The picture, as a look is handed it.</param>
+    /// <param name="fromX">How far across the picture, as it was drawn, the part begins.</param>
+    /// <param name="fromY">How far down it the part begins.</param>
+    /// <param name="width">How wide the part is.</param>
+    /// <param name="height">How high it is.</param>
+    [ForMods]
+    private void PictureSeenPart(SeenPicture picture, double fromX, double fromY, double width, double height)
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        var part = new Rect2((float)fromX, (float)fromY, (float)width, (float)height);
+        _drawn.Add(new DrawnPicture(picture.Shown.Texture, new Rect2(picture.Place.Position + part.Position, part.Size), part, _tint) { Carried = TakeCarried() });
     }
 
     /// <summary>

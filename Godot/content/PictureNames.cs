@@ -107,7 +107,7 @@ public sealed class PictureNames
             throw new ArgumentException("A picture is laid from one piece at least.", nameof(pieces));
         string said = $"{size.X}x{size.Y}:" + string.Join(";", pieces.Select(piece =>
             $"{piece.Picture}@{piece.At.X},{piece.At.Y}~{(int)piece.Turn}" + (piece.From is { } from ? $"[{from.Position.X},{from.Position.Y},{from.Size.X},{from.Size.Y}]" : "")));
-        string stem = LaidFolder + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(said)))[..IdDigits].ToLowerInvariant();
+        string stem = LaidFolder + Convert.ToHexString(TextHash.Of(said))[..IdDigits].ToLowerInvariant();
         string name = stem + Ending;
         if (_laid.ContainsKey(name))
             return name;
@@ -438,7 +438,7 @@ public sealed class PictureNames
             }
 
             sizes[name] = new Godot.Vector2I(wide, high);
-            if (picture.Parts is { Count: > 0 } parts && stored?.GetValueOrDefault(name, false) != true)
+            if (picture.Parts is { } parts && stored?.GetValueOrDefault(name, false) != true)
             {
                 drawn[name] = [.. parts.Select(part => PartOf(name, part, source))];
                 continue;

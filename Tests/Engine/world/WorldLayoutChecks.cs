@@ -67,6 +67,15 @@ public sealed class WorldLayoutChecks
         Expect.True(authored.IsAuthored);
     }
 
+    /// <summary>The index says which room each place an item lies is in, by the name the place is remembered by.</summary>
+    [Check]
+    public void TheWorldsIndexSaysWhichRoomEachItemLiesIn()
+    {
+        using var world = new StandInWorld(OpenRoom);
+        world.Place(new Item { Name = "Tank", TypeFile = "items/tank.json", RememberedAs = "tank in open room" }, 100, 72);
+        Expect.Equal("tank in open room Room", string.Join(", ", world.Index.ItemRooms.Select(item => $"{item.Key} {item.Value}")));
+    }
+
     /// <summary>No index can be made of rooms one of whose exits names an exit that is not there.</summary>
     [Check]
     public void AnExitThatLeadsToNoExitOfTheWorldIsRefused()

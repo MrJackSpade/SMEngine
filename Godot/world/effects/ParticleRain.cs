@@ -116,6 +116,23 @@ public partial class ParticleRain : OverlayEffect, ISeenInItsPlace, ISteppedLook
     /// <summary>The display the drops were last laid over or fell across; none before the first lie over one.</summary>
     private PixelRect? _over;
 
+    /// <summary>
+    /// Each drop shown falling now, for whatever draws light the rain falls through to catch: where its tip is in the room,
+    /// the way it falls, one pixel long, and how many pixels long it is, drawn back from its tip. None while the overlay's own pictures of rain show
+    /// in its place, and none past the room's sides.
+    /// </summary>
+    public IEnumerable<(Vector2 Tip, Vector2 Falls, float Length)> FallingDrops()
+    {
+        if (!IsActive || _over is null || !ShowsOwn || _room is not { } room)
+            yield break;
+        Vector2 falls = new Vector2(_wind, 1).Normalized();
+        foreach (Drop drop in _drops)
+        {
+            if (AcrossRoom(room, drop.At.X))
+                yield return (drop.At, falls, drop.Near ? NearLength : FarLength);
+        }
+    }
+
     /// <summary>When it always falls, whatever the weather: the beginning of the game, say.</summary>
     [Export]
     public Condition? AlwaysWhen { get; set; }

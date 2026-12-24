@@ -45,6 +45,28 @@ public sealed class MixedSoundOutputChecks
         Expect.True(Mixed(music: false, musicVolume: 1, soundVolume: 0).All(sample => sample == 0));
     }
 
+    /// <summary>The music's gain turns down play's own music, and not a piece played on a channel.</summary>
+    [Check]
+    public void TheMusicsGainTurnsDownPlaysMusicAndNotMusicOnAChannel()
+    {
+        using var assets = new TempAssets().WithBytes("music/theme.ogg", LayeredSoundChecks.Fixture("tone.ogg"));
+        bool Heard(bool onChannel)
+        {
+            var output = new MixedSoundOutput();
+            output.SetMusicGain(0);
+            AudioStream theme = assets.Library.LoadMusic("music/theme.ogg", loops: false);
+            if (onChannel)
+                output.Play("over", theme, music: true);
+            else
+                output.PlayMusic(theme, null);
+            var mix = new short[200];
+            output.Mix(100, mix);
+            return mix.Any(sample => sample != 0);
+        }
+
+        Expect.Equal((false, true), (Heard(onChannel: false), Heard(onChannel: true)));
+    }
+
     /// <summary>A sound played at a gain of 2 is mixed twice as loud as at 1.</summary>
     [Check]
     public void ASoundGivenAGainIsHeardThatMuchLouder()

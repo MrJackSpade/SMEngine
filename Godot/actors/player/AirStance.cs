@@ -31,7 +31,7 @@ public readonly record struct AirStance(Aim Aim, AirArm Arm)
         if (owner.Aim != Aim.Forward)
             return new AirStance(owner.Aim);
         bool forward = owner.Intent != 0 && (owner.Intent > 0) == (owner.Facing == Facing.Right);
-        return new AirStance(Aim.Forward, forwardCounts && forward ? AirArm.Forward : owner.Input.IsHeld(GameAction.Attack) ? AirArm.Out : AirArm.AtRest);
+        return new AirStance(Aim.Forward, forwardCounts && forward ? AirArm.Forward : owner.IsShotHeld(owner.Input) ? AirArm.Out : AirArm.AtRest);
     }
 
     /// <summary>
@@ -63,7 +63,7 @@ public readonly record struct AirStance(Aim Aim, AirArm Arm)
     {
         GameInput input = owner.Input;
         bool direction = input.IsHeld(GameAction.Left) || input.IsHeld(GameAction.Right);
-        return !direction && !owner.AimIsHeld && !input.IsHeld(GameAction.Attack) && !(jumpCounts && input.IsHeld(GameAction.Jump));
+        return !direction && !owner.AimIsHeld && !owner.IsShotHeld(input) && !(jumpCounts && input.IsHeld(GameAction.Jump));
     }
 
     /// <summary>

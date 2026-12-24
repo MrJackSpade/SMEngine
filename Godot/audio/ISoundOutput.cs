@@ -53,4 +53,7 @@ public interface ISoundOutput
     /// <param name="music">The music's share of full, and that of a channel playing music.</param>
     /// <param name="sounds">The sounds' share of full, and that of the sound effects in the music.</param>
     void SetVolumes(float music, float sounds);
+
+    /// <summary>How loud play's own music (<see cref="PlayMusic"/>) is from now on, a share of the music's volume. Music on a channel is as loud as it was.</summary>
+    void SetMusicGain(float gain);
 }

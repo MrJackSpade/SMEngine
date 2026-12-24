@@ -34,16 +34,15 @@ public abstract partial class GameDefinition : Resource
     /// </summary>
     public virtual Dictionary<string, List<string>> StandardBindings => [];
 
-    /// <summary>
-    /// This game's intents that say how it is played and are pressed by no one, as that its player runs unasked: a scheme
-    /// may answer them held for as long as they hold. Play reads them as any other; they are not among what the player
-    /// holds or presses (<see cref="Engine.Input.GameInput.AnyHeld"/>, <see cref="Engine.Input.GameInput.AnyPressed"/>).
-    /// </summary>
-    public IReadOnlySet<Engine.Input.GameAction> Manners { get; protected init; } = new HashSet<Engine.Input.GameAction>();
-
     /// <summary>Every intent there is: the engine's own and this game's.</summary>
     public IReadOnlyList<Engine.Input.GameAction> AllActions =>
         [.. Engine.Input.GameAction.Standard, .. Actions.Select(name => new Engine.Input.GameAction(name))];
+
+    /// <summary>
+    /// What the game's schemes tell its player beside the intents, which only their settling gives (<see cref="Engine.Input.ControlScheme.Settle"/>):
+    /// no intent, so that a mod may declare none of the name, and its code is told of none. Plainly none.
+    /// </summary>
+    public virtual IReadOnlySet<Engine.Input.GameAction> Commands => new HashSet<Engine.Input.GameAction>();
 
     /// <summary>The plain control scheme: each of the game's intents answered by an input of its own name.</summary>
     private Engine.Input.ControlScheme PlainScheme => _plainScheme ??= new Engine.Input.DirectScheme(

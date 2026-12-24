@@ -200,7 +200,7 @@ public partial class PlayerVisual : Node2D
     protected virtual string HeldAs(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        return player.Aim != Aim.Forward ? player.Aim.Word() : player.Input.IsHeld(GameAction.Attack) ? "firing" : "";
+        return player.Aim != Aim.Forward ? player.Aim.Word() : player.IsShotHeld(player.Input) ? "firing" : "";
     }
 
     /// <summary>Called each update the player is shown, once the look shown is settled (<see cref="Look"/>, <see cref="IsPassing"/>).</summary>

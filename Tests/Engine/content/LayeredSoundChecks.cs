@@ -184,7 +184,7 @@ public sealed class LayeredSoundChecks
     /// </summary>
     /// <param name="frames">How many frames, four bytes each.</param>
     /// <param name="loopStart">The frame the marker loops from; null for no marker.</param>
-    private static byte[] Wav(int frames, int? loopStart)
+    internal static byte[] Wav(int frames, int? loopStart)
     {
         using var file = new MemoryStream();
         using var writer = new BinaryWriter(file);

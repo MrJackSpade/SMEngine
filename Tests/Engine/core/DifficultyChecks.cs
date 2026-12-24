@@ -70,6 +70,15 @@ public sealed class DifficultyChecks
         Expect.Equal("02", figures[Figures.PlayMinutes]);
         Expect.Equal("03", figures[Figures.PlaySeconds]);
         Expect.True(figures.ContainsKey(Figures.ItemsFoundPercent));
+    }
+
+    /// <summary>The share is written with its hundreds though there are none, and its tenths as the places found give them.</summary>
+    [Check]
+    public void TheShareOfItemsFoundIsWrittenInThreeFiguresAndATenth()
+    {
+        Expect.Equal("000.0", Figures.Share(0, 100));
+        Expect.Equal("007.0", Figures.Share(7, 100));
+        Expect.Equal("100.0", Figures.Share(100, 100));
         Expect.Equal("033.3", Figures.Share(1, 3));
     }
 

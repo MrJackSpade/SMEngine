@@ -14,6 +14,16 @@ namespace Engine.Input;
 public readonly record struct StickReading(float Deadzone, float Diagonal)
 {
     /// <summary>
+    /// How far a stick is pushed, across and down, each in 256ths of its reach (<see cref="Input.Sticks"/>); (0, 0) where the
+    /// push does not reach <see cref="Deadzone"/>.
+    /// </summary>
+    /// <param name="across">How far across it is pushed, from -1 to 1.</param>
+    /// <param name="down">How far down it is pushed, from -1 to 1.</param>
+    public (int X, int Y) Push(float across, float down) => MathF.Sqrt(across * across + down * down) < Deadzone
+        ? (0, 0)
+        : ((int)MathF.Round(Math.Clamp(across, -1f, 1f) * 256), (int)MathF.Round(Math.Clamp(down, -1f, 1f) * 256));
+
+    /// <summary>
     /// The stick read with Godot's own deadzone for an action, a fifth of the reach (<c>InputMap.AddAction</c>'s), and
     /// each diagonal as wide as each direction, an eighth of the round.
     /// </summary>
@@ -26,6 +36,20 @@ public readonly record struct StickReading(float Deadzone, float Diagonal)
     /// <summary>Whether <paramref name="axis"/> is one of a stick's, read by its stick and not by itself.</summary>
     /// <param name="axis">Godot's number for the axis.</param>
     public static bool IsStickAxis(int axis) => Sticks.Any(stick => (int)stick.Across == axis || (int)stick.Down == axis);
+
+    /// <summary>The number of the stick <paramref name="button"/> is one way of, as <see cref="Input.Sticks.Binding"/> counts them; none for a binding of anything else.</summary>
+    /// <param name="button">The binding, as the devices write it.</param>
+    public static int? StickOf(string button)
+    {
+        for (int stick = 0; stick < Sticks.Count; stick++)
+        {
+            (JoyAxis across, JoyAxis down) = Sticks[stick];
+            if (new[] { across, down }.Any(axis => button == Core.Options.AxisButton((int)axis, true) || button == Core.Options.AxisButton((int)axis, false)))
+                return stick;
+        }
+
+        return null;
+    }
 
     /// <summary>The ways a stick pushed to (<paramref name="across"/>, <paramref name="down"/>) reads as, each an axis's binding (<see cref="Core.Options.AxisButton"/>).</summary>
     /// <param name="acrossAxis">The stick's axis across.</param>

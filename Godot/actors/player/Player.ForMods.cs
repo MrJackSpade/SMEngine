@@ -65,13 +65,24 @@ public abstract partial class Player
     /// <param name="action">The action, by its name, as "jump".</param>
     /// <returns>Whether it is held on this update.</returns>
     [ForMods]
-    private bool Holds(string action) => Input.IsHeld(new GameAction(action));
+    private bool Holds(string action) => Input.IsHeld(IntentNamed(action));
 
     /// <summary>Whether the player began to hold <paramref name="action"/> on this update.</summary>
     /// <param name="action">The action, by its name, as "jump".</param>
     /// <returns>Whether it was pressed on this update and not before.</returns>
     [ForMods]
-    private bool Pressed(string action) => Input.WasPressed(new GameAction(action));
+    private bool Pressed(string action) => Input.WasPressed(IntentNamed(action));
+
+    /// <summary>The intent named <paramref name="action"/>, which code may ask after.</summary>
+    /// <param name="action">Its name.</param>
+    /// <exception cref="ArgumentException">It is a command the game's control schemes alone give, and no intent.</exception>
+    private GameAction IntentNamed(string action)
+    {
+        var intent = new GameAction(action);
+        return Room.Session.Definition.Commands.Contains(intent)
+            ? throw new ArgumentException($"\"{action}\" is a command of the game's control schemes, and no intent.", nameof(action))
+            : intent;
+    }
 
     /// <summary>The player's speed across and down, an update.</summary>
     [ForMods]
@@ -88,6 +99,10 @@ public abstract partial class Player
     /// <returns>Whether something stopped them short.</returns>
     [ForMods("move_down")]
     private Collision.MoveResult MoveDownFor(Pixels distance) => MoveBodyDown(distance, BodyMoves);
+
+    /// <summary>Whether the player is in control of themselves, one thrown up by their own bomb among them: not while a hit throws them, they are dying, or a move of theirs runs its course whatever they press. Held by something, whether they were as it took hold; a hit's throw is stopped by the hold, and does not count.</summary>
+    [ForMods]
+    private bool IsInControl => State is HeldState held ? held.Was is KnockedBackState || held.Was.InControl : Thrown is null && State.InControl;
 
     /// <summary>Puts the player in the state that is the code <paramref name="file"/>, a path in the mod, until it finishes.</summary>
     /// <param name="file">The file of code, by its path in the mod, as "code/lifted.luau".</param>

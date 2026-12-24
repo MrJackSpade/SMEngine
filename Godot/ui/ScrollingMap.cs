@@ -72,6 +72,7 @@ public partial class ScrollingMap : Node2D
 
     /// <summary>How far past the standard screen's the edges its bounds are kept to lie, in pixels: either side, and at the foot (<see cref="Fill"/>).</summary>
     private Vector2I _edgesOut;
+
     /// <summary>The bounds of what shows of the map, in its pixels, which say how far it can be moved; worked out once, as it is made.</summary>
     private Rect2I _bounds;
 
@@ -82,7 +83,70 @@ public partial class ScrollingMap : Node2D
     private int _updates;
 
     /// <summary>How far the screen's corner lies from the map's, in pixels: what the map has been moved by.</summary>
-    public Vector2I Scroll { get; private set; }
+    public Vector2I Scroll => new(Mathf.FloorToInt(_at.X), Mathf.FloorToInt(_at.Y));
+
+    /// <summary>
+    /// What the map has been moved by, in its pixels, with the part of one it lies past <see cref="Scroll"/>: whole while the
+    /// directions alone move it (<see cref="StepScroll"/>) at a zoom of one.
+    /// </summary>
+    public Vector2 At => _at;
+
+    /// <summary>What <see cref="At"/> gives.</summary>
+    private Vector2 _at;
+
+    /// <summary>How many of the screen's pixels one of the map's is, about the middle of the frame's opening (<see cref="Pivot"/>): one until <see cref="Look"/> says otherwise.</summary>
+    public float Zoom { get; private set; } = 1;
+
+    /// <summary>The middle of the frame's opening as its data gives it, on the screen, which the map is made larger and smaller about.</summary>
+    public Vector2 Pivot => _opening.GetCenter();
+
+    /// <summary>The opening the map shows through as it is now, widened or not (<see cref="Widen"/>), on the screen.</summary>
+    public Rect2 Opening => new(MarkersOpening().Position, MarkersOpening().Size);
+
+    /// <summary>The bounds of what shows of the map, in its pixels, from the corner of the first cell to that of the last: what it is moved within.</summary>
+    public Rect2I Bounds => _bounds;
+
+    /// <summary>The view that draws its cells, for whoever shows the map to ask what shows of it and to draw over it (<see cref="MapView.OverCells"/>).</summary>
+    public MapView CellView => Cells();
+
+    /// <summary>The view that draws its labels, for whoever shows the map to leave some out (<see cref="MapView.HidesLabel"/>).</summary>
+    public MapView LabelView => Labels();
+
+    /// <summary>
+    /// Has the map lie moved by <paramref name="at"/> and looked at from as near as <paramref name="zoom"/>, both at once and
+    /// as they are given: whoever drags, pinches or glides the map says how it moves, and holds it within its ends
+    /// (<see cref="EndsAt"/>) or not. It keeps whatever speed the directions have given it (<see cref="StopScrolling"/>).
+    /// </summary>
+    /// <param name="at">What it is moved by, in the map's pixels, as <see cref="At"/> gives it.</param>
+    /// <param name="zoom">How many of the screen's pixels one of the map's is, above none.</param>
+    public void Look(Vector2 at, float zoom)
+    {
+        if (!(zoom > 0 && float.IsFinite(zoom)))
+            throw new ArgumentOutOfRangeException(nameof(zoom), zoom, "A map is looked at at a zoom above none.");
+        (_at, Zoom) = (at, zoom);
+        Place();
+    }
+
+    /// <summary>Takes from the map whatever speed the directions have given it, as where something else is about to move it.</summary>
+    public void StopScrolling()
+    {
+        foreach (var way in Ways)
+            _speeds[way.Name] = 0;
+    }
+
+    /// <summary>
+    /// The least and the most the map may be moved by at <paramref name="zoom"/>, across and down: where what shows of it
+    /// comes in from each edge of the page. The least is past the most along a line all of it shows on.
+    /// </summary>
+    /// <param name="zoom">How many of the screen's pixels one of the map's is, above none.</param>
+    public (Vector2I Least, Vector2I Most) EndsAt(float zoom)
+    {
+        ScrollingMapData data = Data();
+        Vector2 pivot = Pivot - _plane;
+        Vector2 first = pivot + (new Vector2(data.LeftEdge - _edgesOut.X, data.TopEdge) - pivot) / zoom;
+        Vector2 last = pivot + (new Vector2(data.RightEdge + _edgesOut.X, data.BottomEdge + _edgesOut.Y) - pivot) / zoom;
+        return ((Vector2I)(_bounds.Position - first).Ceil(), (Vector2I)(_bounds.End - last).Floor() + Vector2I.One);
+    }
 
     /// <summary>
     /// A map of <paramref name="area"/> as <paramref name="progress"/> has it, laid out as <paramref name="data"/>
@@ -152,7 +216,7 @@ public partial class ScrollingMap : Node2D
         int hereDown = here.Y + lift;
         if (hereDown <= data.HereTop)
             down = Math.Max(down - (data.HereTop - hereDown), -data.LowestMapTop);
-        map.Scroll = new Vector2I(across, down);
+        map._at = new Vector2I(across, down);
         map.Place();
         return map;
     }
@@ -231,7 +295,10 @@ public partial class ScrollingMap : Node2D
         ((overMarkers ? _signsOver : _signsUnder) ?? throw NotMade()).AddChild(sign);
     }
 
-    /// <summary>Where a place of the map, in its pixels, lies on the screen as the map now lies.</summary>
+    /// <summary>
+    /// Where a place of the map, in its pixels, lies on the screen as the map now lies, at a zoom of one: where a sign on it
+    /// (<see cref="ShowSign"/>) is laid, which another zoom moves with the map.
+    /// </summary>
     /// <param name="place">The place, from the corner of the map's first cell.</param>
     public Vector2I OnScreen(Vector2I place) => place - Scroll;
 
@@ -239,13 +306,13 @@ public partial class ScrollingMap : Node2D
     /// <param name="way">One of <see cref="Ways"/>, by its name; any other throws.</param>
     public bool CanScroll(string way)
     {
-        ScrollingMapData at = Data();
+        (Vector2I least, Vector2I most) = EndsAt(Zoom);
         return way switch
         {
-            "left" => _bounds.Position.X - Scroll.X < at.LeftEdge - _edgesOut.X,
-            "right" => _bounds.End.X - Scroll.X >= at.RightEdge + _edgesOut.X,
-            "up" => _bounds.Position.Y - Scroll.Y < at.TopEdge,
-            "down" => _bounds.End.Y - Scroll.Y >= at.BottomEdge + _edgesOut.Y,
+            "left" => _at.X > least.X,
+            "right" => _at.X < most.X,
+            "up" => _at.Y > least.Y,
+            "down" => _at.Y < most.Y,
             _ => throw new InvalidOperationException($"The map cannot be moved \"{way}\"."),
         };
     }
@@ -281,7 +348,8 @@ public partial class ScrollingMap : Node2D
 
         if (moved != Vector2I.Zero)
         {
-            Scroll += moved;
+            // The speeds are the screen's, whatever the zoom.
+            _at += (Vector2)moved / Zoom;
             Place();
         }
 
@@ -317,20 +385,12 @@ public partial class ScrollingMap : Node2D
         ArgumentOutOfRangeException.ThrowIfNegative(rows);
         if (cells == _widened && rows == _deepened)
             return;
-        ScrollingMapData data = Data();
-        int baseAcross = data.ScreenWidth / _cell + 1;
         foreach (Control opening in new[] { Cells().GetParent<Control>(), MarkersOpening() })
         {
             opening.Position = new Vector2(_opening.Position.X - cells * _cell, _opening.Position.Y);
             opening.Size = new Vector2(_opening.Size.X + 2 * cells * _cell, _opening.Size.Y + rows * _cell);
         }
 
-        // The signs are laid in the screen's own pixels, which the opening's moving does not move.
-        foreach (Node2D signs in new[] { _signsUnder ?? throw NotMade(), _signsOver ?? throw NotMade() })
-            signs.Position = -MarkersOpening().Position;
-
-        foreach (MapView view in new[] { Cells(), Labels(), Markers() })
-            view.Window = new Vector2I(baseAcross + 2 * cells, view.Window.Y);
         (_widened, _deepened) = (cells, rows);
         Place();
     }
@@ -338,18 +398,31 @@ public partial class ScrollingMap : Node2D
     /// <summary>
     /// Has the map lie and stop by its opening as it has been widened (<see cref="Widen"/>), not by the standard screen's:
     /// each way, all of it shows where there is room, and otherwise all of it from the end nearer to
-    /// <paramref name="here"/>, a place of the map in its pixels, as far as that still shows.
+    /// <paramref name="here"/>, a place of the map in its pixels, as far as that still shows. At a zoom other than one it
+    /// stops so, and is only brought within its ends.
     /// </summary>
+    /// <param name="here">The place that stays in view, from the corner of the map's first cell.</param>
     public void Fill(Vector2I here)
     {
         ScrollingMapData at = Data();
         // One row more at the foot than it is deepened by: the standard screen's edge leaves two free there, and one is enough.
         _edgesOut = new Vector2I(_widened, _deepened + 1) * _cell;
+        if (Zoom != 1)
+        {
+            (Vector2I least, Vector2I most) = EndsAt(Zoom);
+            _at = new Vector2(Within(_at.X, least.X, most.X), Within(_at.Y, least.Y, most.Y));
+            Place();
+            return;
+        }
+
         // The edges are where a cell at them no longer lies past them: the last is as far on as one may begin.
         int right = at.RightEdge + _edgesOut.X - _cell, foot = (at.BottomEdge + _edgesOut.Y - 1) / _cell * _cell;
         Vector2I from = OnScreen(_bounds.Position), to = OnScreen(_bounds.End), lies = OnScreen(here / _cell * _cell);
-        Scroll -= new Vector2I(Come(from.X, to.X, lies.X, at.LeftEdge - _edgesOut.X, right), Come(from.Y, to.Y, lies.Y, at.TopEdge, foot));
+        _at = Scroll - new Vector2I(Come(from.X, to.X, lies.X, at.LeftEdge - _edgesOut.X, right), Come(from.Y, to.Y, lies.Y, at.TopEdge, foot));
         Place();
+
+        // Along a line all of it shows on, the least is past the most, and it lies between them.
+        static float Within(float at, int least, int most) => Math.Clamp(at, Math.Min(least, most), Math.Max(least, most));
 
         static int Come(int from, int to, int here, int first, int last)
         {
@@ -362,20 +435,44 @@ public partial class ScrollingMap : Node2D
     /// <summary>Puts the map where it has been moved to.</summary>
     private void Place()
     {
-        MapView cells = Cells(), labels = Labels(), markers = Markers();
+        ScrollingMapData data = Data();
         var first = new Vector2I(Mathf.FloorToInt((float)Scroll.X / _cell), Mathf.FloorToInt((float)Scroll.Y / _cell));
-        // A widened opening's cells begin as many cells before the screen's first as it reaches past either side.
-        Vector2I at = (first - new Vector2I(_widened, 0)) * _cell - Scroll + _plane;
-
-        // Both are drawn within the opening, whose corner their own place is measured from.
-        cells.Position = at - (Vector2I)cells.GetParent<Control>().Position;
-        labels.Position = cells.Position;
-        markers.Position = cells.Position;
-        foreach (MapView view in new[] { cells, labels, markers })
+        // A widened opening's cells begin as many cells before the screen's first as it reaches past either side, and those of
+        // a map looked at from farther as many more as show then.
+        Vector2I before = CellsBeyond() + new Vector2I(_widened, 0);
+        Vector2I at = (first - before) * _cell - Scroll + _plane;
+        foreach (MapView view in new[] { Cells(), Labels(), Markers() })
         {
-            view.Centre = first - new Vector2I(_widened, 0) + view.Window / 2;
+            // Each is drawn within an opening, whose corner its own place is measured from.
+            Lay(view, at, view.GetParent<Control>());
+            view.Window = new Vector2I(data.ScreenWidth / _cell + 1, data.ScreenHeight / _cell + 1) + 2 * before;
+            view.Centre = first - before + view.Window / 2;
             view.QueueRedraw();
         }
+
+        // The signs are laid in the screen's own pixels, which the opening's moving does not move.
+        foreach (Node2D signs in new[] { _signsUnder ?? throw NotMade(), _signsOver ?? throw NotMade() })
+            Lay(signs, Vector2.Zero, MarkersOpening());
+    }
+
+    /// <summary>How many cells past those of a zoom of one show each way from farther; none closer.</summary>
+    private Vector2I CellsBeyond()
+    {
+        if (Zoom >= 1)
+            return Vector2I.Zero;
+        Rect2 opening = Opening;
+        Vector2 reach = (Pivot - opening.Position).Max(opening.End - Pivot);
+        return (Vector2I)(reach * (1 / Zoom - 1) / _cell).Ceil();
+    }
+
+    /// <summary>Lays a part of the map within its opening, at the zoom the map is at.</summary>
+    /// <param name="part">What is laid.</param>
+    /// <param name="at">Where it lies on the screen at a zoom of one, the map moved by whole pixels.</param>
+    /// <param name="opening">The opening it is in.</param>
+    private void Lay(Node2D part, Vector2 at, Control opening)
+    {
+        part.Scale = new Vector2(Zoom, Zoom);
+        part.Position = Pivot + (at - (_at - Scroll) - Pivot) * Zoom - opening.Position;
     }
 
     /// <summary>Has the map show so much beyond what has been explored and revealed: its cells, and the labels and markers that show with them.</summary>

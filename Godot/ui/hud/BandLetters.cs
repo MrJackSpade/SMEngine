@@ -66,8 +66,10 @@ public sealed record BandLetters(LetterFont Font, LetterFont? Marks, int Space, 
                 pieces?.Add([]);
                 foreach (List<BandPiece> word in line)
                 {
-                    foreach (BandPiece piece in word)
+                    for (int index = 0; index < word.Count; index++)
                     {
+                        BandPiece piece = word[index];
+                        x += index > 0 ? GapBetween(word[index - 1], piece) : 0;
                         Control node = piece.Drawn ?? new BandWord(this, piece.Words, colour);
                         node.Position = new Vector2(x, piece.Drawn is null ? y + (tall - InkHeight) / 2 - InkTop : y + (tall - piece.Size.Y) / 2);
                         on.AddChild(node);
@@ -91,6 +93,15 @@ public sealed record BandLetters(LetterFont Font, LetterFont? Marks, int Space, 
     /// <summary>How wide a piece of a paragraph is: its letters', or that of what is drawn.</summary>
     /// <param name="piece">Something drawn, or words already parted, so that no space is among them.</param>
     private int WidthOf(BandPiece piece) => piece.Drawn is null ? WidthOf(piece.Words) : piece.Size.X;
+
+    /// <summary>How wide <paramref name="word"/>'s pieces are together, with the gaps between them.</summary>
+    private int WidthOf(List<BandPiece> word) => word.Sum(WidthOf) + word.Skip(1).Select((piece, at) => GapBetween(word[at], piece)).Sum();
+
+    /// <summary>
+    /// The gap between two pieces of a word: a pixel where something drawn meets words, so a key's edge and a letter's ink at
+    /// the edge of its cell (a full stop after a key) do not touch; none between words, or between two things drawn.
+    /// </summary>
+    internal static int GapBetween(BandPiece before, BandPiece after) => (before.Drawn is null) != (after.Drawn is null) ? 1 : 0;
 
     /// <summary>
     /// The row under the lowest its letters' ink can reach on <paramref name="line"/>, a line <see cref="Lay"/> gave: the foot
@@ -143,7 +154,7 @@ public sealed record BandLetters(LetterFont Font, LetterFont? Marks, int Space, 
         int x = 0;
         foreach (List<BandPiece> word in words)
         {
-            int wide = word.Sum(WidthOf);
+            int wide = WidthOf(word);
             if (wide > width)
                 throw new InvalidOperationException($"A word of a message on the visor is {wide} pixels wide, wider than its line of {width}.");
             if (lines.Count == 0 || x + Space + wide > width)

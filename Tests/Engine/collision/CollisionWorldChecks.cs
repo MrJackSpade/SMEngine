@@ -55,6 +55,23 @@ public sealed class CollisionWorldChecks
         Expect.True(found.SequenceEqual([other]));
     }
 
+    /// <summary>The first found is the first registered of those that match, of the role asked for, turned on, and not of the owner left out.</summary>
+    [Check]
+    public void TheFirstOverlappingIsTheFirstRegisteredThatMatches()
+    {
+        using var room = new StandInRoom("........", "........", "########");
+        var (owner, first) = AddHurtbox(room, 20);
+        var (_, second) = AddHurtbox(room, 22);
+        var (_, third) = AddHurtbox(room, 24);
+        var area = new PixelRect(0, 0, 128, 48);
+        Expect.Equal(first, room.World.FirstOverlapping(area, ColliderRole.Hurtbox, null, 0, static (_, _) => true));
+        Expect.Equal(second, room.World.FirstOverlapping(area, ColliderRole.Hurtbox, owner, 0, static (_, _) => true), "but its owner's");
+        Expect.Equal(third, room.World.FirstOverlapping(area, ColliderRole.Hurtbox, null, third, static (wanted, found) => found == wanted), "that matches");
+        first.Enabled = false;
+        Expect.Equal(second, room.World.FirstOverlapping(area, ColliderRole.Hurtbox, null, 0, static (_, _) => true), "turned on");
+        Expect.Equal(null, room.World.FirstOverlapping(new PixelRect(100, 0, 8, 8), ColliderRole.Hurtbox, null, 0, static (_, _) => true), "where none is");
+    }
+
     /// <summary>A collider's place in the room is told from where its owner stands as it is asked, with nothing said of the move.</summary>
     [Check]
     public void AColliderFollowsItsOwner()

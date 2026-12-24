@@ -251,17 +251,17 @@ public sealed class SavingChecks
         Expect.Equal(4, recording.Updates.Count);
 
         var source = new RecordedInputSource(recording);
-        GameInput first = source.Next();
-        Expect.True(first.WasPressed(GameAction.Right));
-        GameInput second = source.Next();
-        Expect.True(second.IsHeld(GameAction.Right));
-        Expect.False(second.WasPressed(GameAction.Right));
-        GameInput third = source.Next();
-        Expect.True(third.WasPressed(GameAction.Jump));
+        InputSample first = source.Next();
+        Expect.True(first.Pressed.Contains(GameAction.Right.Name));
+        InputSample second = source.Next();
+        Expect.True(second.Down.Contains(GameAction.Right.Name));
+        Expect.False(second.Pressed.Contains(GameAction.Right.Name));
+        InputSample third = source.Next();
+        Expect.True(third.Pressed.Contains(GameAction.Jump.Name));
         Expect.False(source.IsOver);
-        Expect.False(source.Next().IsHeld(GameAction.Right));
+        Expect.False(source.Next().Down.Contains(GameAction.Right.Name));
         Expect.True(source.IsOver);
-        Expect.False(source.Next().IsHeld(GameAction.Right));
+        Expect.False(source.Next().Down.Contains(GameAction.Right.Name));
     }
 
     /// <summary>A recording with a stretch that lasts no updates throws as it is read.</summary>

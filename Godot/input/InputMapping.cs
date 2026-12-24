@@ -59,7 +59,8 @@ public sealed class InputMapping(Options options, Func<ControlScheme> first)
             options.SchemeBindings[scheme.Name] = kept = [];
         SchemeInput[] missing = [.. scheme.Inputs.Where(input => !kept.ContainsKey(input.Name))];
         ControlScheme shared = first();
-        bool Shared(SchemeInput input) => options.Binds(shared.SharedNameOf(input.Name));
+        // The game's own controls are buttons: an input on a stick has its own standard one.
+        bool Shared(SchemeInput input) => input.Kind == Engine.Shared.SchemeInputKind.Button && options.Binds(shared.SharedNameOf(input.Name));
         foreach (SchemeInput input in missing.Where(Shared))
             kept[input.Name] = [.. OnGameControls(shared, input.Name)];
         foreach (SchemeInput input in missing.Where(input => !Shared(input)))
@@ -131,7 +132,7 @@ public sealed class InputMapping(Options options, Func<ControlScheme> first)
         return written;
     }
 
-    /// <summary>Reads a binding: a key by its name, or a controller's button, axis or face button.</summary>
+    /// <summary>Reads a binding: a key by its name, or a controller's button, axis, whole stick or face button.</summary>
     /// <param name="button">The binding (<see cref="Options.Bindings"/>), or one of the two printed buttons.</param>
     /// <returns>The binding as the devices write it: a key by the one name Godot gives it, any other as it is.</returns>
     /// <exception cref="InvalidDataException">It is none of them.</exception>
@@ -148,11 +149,12 @@ public sealed class InputMapping(Options options, Func<ControlScheme> first)
             case "raw" when Options.RawButtonOf(button) is not null:
             case "face" when Options.FacePlaceOf(button) is >= 0 and < FaceButtons.Count:
             case "axis" when parts.Length == 2 && parts[1].Length >= 2 && parts[1][^1] is '+' or '-' && int.TryParse(parts[1][..^1], out int axis) && axis >= 0:
+            case "stick" when Sticks.NumberOf(button) is not null:
             case "printed" when button is PrintedConfirm or PrintedCancel:
                 return button;
             default:
                 throw new InvalidDataException(
-                    $"The binding \"{button}\" is not \"key:\" and a key's name, \"face:\" and a face button's place, \"pad:\" or \"raw:\" and a button's number, \"axis:\", an axis's number and \"+\" or \"-\", or \"{PrintedConfirm}\" or \"{PrintedCancel}\".");
+                    $"The binding \"{button}\" is not \"key:\" and a key's name, \"face:\" and a face button's place, \"pad:\" or \"raw:\" and a button's number, \"axis:\", an axis's number and \"+\" or \"-\", \"stick:0\" or \"stick:1\", or \"{PrintedConfirm}\" or \"{PrintedCancel}\".");
         }
     }
 }

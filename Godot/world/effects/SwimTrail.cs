@@ -37,7 +37,7 @@ internal sealed class SwimTrail
     private double _swum;
 
     /// <summary>Forgets where the player was: they leave no point until they have been watched afresh.</summary>
-    public void Forget() => _feet = null;
+    public void Forget() => (_feet, _swum) = (null, 0);
 
     /// <summary>An update of the look clock has been played: the player is followed through <paramref name="water"/> in
     /// <paramref name="room"/>.</summary>

@@ -33,6 +33,13 @@ public interface IInputSource
     IReadOnlyList<Touch> TakeTouches() => [];
 
     /// <summary>
+    /// How far each input of <paramref name="schemes"/> that a whole stick is on is pushed now, by its name, one let go left out;
+    /// none for a source that gives no sticks.
+    /// </summary>
+    /// <param name="schemes">The schemes the session is played with; a source that holds the inputs by name already does not read them.</param>
+    IReadOnlyDictionary<string, Push> TakePushes(ControlSchemes schemes) => InputSample.NoPushes;
+
+    /// <summary>
     /// Has the player feel <paramref name="rumble"/> on the device their inputs come from, in place of whatever rumble
     /// is felt there; nothing for a source with no device in the player's hands, as a recording played has none.
     /// </summary>

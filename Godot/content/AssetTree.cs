@@ -259,31 +259,42 @@ internal sealed class AssetTree
     private ModPlace? WhereGiven(string path, string at)
     {
         (int Depth, ModPlace? Place) best = (-1, null);
-        string[] names = at.Split(['.', '['], StringSplitOptions.RemoveEmptyEntries);
         foreach (string folder in _holders.TryGetValue(path, out List<string>? held) ? held : [])
         {
-            JsonValue value = JsonValue.Parse(File.ReadAllText(Path.Combine(folder, path)));
-            int depth = 0;
-            foreach (string name in names)
-            {
-                JsonValue? next = value switch
-                {
-                    JsonObject members => members[name],
-                    JsonArray items when int.TryParse(name.TrimEnd(']'), out int index) && index < items.Items.Count => items.Items[index],
-                    _ => null,
-                };
-                if (next is null)
-                    break;
-                (value, depth) = (next, depth + 1);
-            }
-
+            (int depth, int line) = Reached(File.ReadAllText(Path.Combine(folder, path)), at);
             if (depth > best.Depth)
-                best = (depth, new ModPlace(folder, path, value.Line));
+                best = (depth, new ModPlace(folder, path, line));
         }
 
         // A value the mods leave out is the game's own, and wrong of itself, unless all of the file is a mod's.
-        return best.Depth == names.Length || !(_tree ?? this)._given.ContainsKey(path) ? best.Place : null;
+        return best.Depth == NamesOf(at).Length || !(_tree ?? this)._given.ContainsKey(path) ? best.Place : null;
     }
+
+    /// <summary>How far along the path <paramref name="at"/> the values of <paramref name="text"/> go, and the line of the last of them on it.</summary>
+    /// <param name="text">The text of a data file.</param>
+    /// <param name="at">A value's place in it, names and indexes, as "shots.spit.kinds[0]".</param>
+    internal static (int Depth, int Line) Reached(string text, string at)
+    {
+        JsonValue value = JsonValue.Parse(text);
+        int depth = 0;
+        foreach (string name in NamesOf(at))
+        {
+            JsonValue? next = value switch
+            {
+                JsonObject members => members[name],
+                JsonArray items when int.TryParse(name.TrimEnd(']'), out int index) && index < items.Items.Count => items.Items[index],
+                _ => null,
+            };
+            if (next is null)
+                break;
+            (value, depth) = (next, depth + 1);
+        }
+
+        return (depth, value.Line);
+    }
+
+    /// <summary>The names and indexes of the path <paramref name="at"/>, each index with the bracket that closes it.</summary>
+    private static string[] NamesOf(string at) => at.Split(['.', '['], StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>
     /// Whether the file at <paramref name="path"/> is a data file: one written as JSON, but the pictures' names, which are

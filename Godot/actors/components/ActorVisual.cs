@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Engine.Content;
 using Engine.Shared;
 using Godot;
@@ -82,6 +83,9 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
     /// <summary>How the step of a timeline being shown is turned about its origin, before <see cref="Turned"/>.</summary>
     private PictureTurn _stepTurn;
 
+    /// <summary>How far that step shows what it shows turned about its own middle, in degrees clockwise.</summary>
+    private int _tilt;
+
     /// <summary>The pieces the step of a timeline being shown shows together in place of one picture; null for one picture.</summary>
     private IReadOnlyList<TimelinePiece>? _stepPieces;
 
@@ -124,19 +128,20 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
 
     /// <summary>Shows the picture at <paramref name="path"/>; empty shows nothing.</summary>
     /// <param name="path">The picture's path within the assets tree.</param>
-    public void Show(string path) => ShowAt(path, Vector2I.Zero, PictureTurn.None, null);
+    public void Show(string path) => ShowAt(path, Vector2I.Zero, PictureTurn.None, tilt: 0, null);
 
     /// <summary>Shows the picture at <paramref name="path"/> where a timeline's step puts it, <paramref name="stepOffset"/> from its own offset.</summary>
     /// <param name="path">The picture's path within the assets tree; empty for none.</param>
     /// <param name="stepOffset">How far beyond <see cref="PictureOffset"/> it lies, in whole pixels.</param>
     /// <param name="turn">How the step is turned about the visual's origin.</param>
+    /// <param name="tilt">How far the step turns what it shows about its own middle, in degrees clockwise.</param>
     /// <param name="pieces">The pieces shown together in place of the one picture; null for the one picture.</param>
-    private void ShowAt(string path, Vector2I stepOffset, PictureTurn turn, IReadOnlyList<TimelinePiece>? pieces)
+    private void ShowAt(string path, Vector2I stepOffset, PictureTurn turn, int tilt, IReadOnlyList<TimelinePiece>? pieces)
     {
         ArgumentNullException.ThrowIfNull(path);
-        bool moved = stepOffset != _stepOffset;
+        bool moved = stepOffset != _stepOffset || tilt != _tilt;
         bool laidAnew = turn != _stepTurn || !ReferenceEquals(pieces, _stepPieces);
-        (Picture, _stepOffset, _stepTurn, _stepPieces) = (path, stepOffset, turn, pieces);
+        (Picture, _stepOffset, _stepTurn, _tilt, _stepPieces) = (path, stepOffset, turn, tilt, pieces);
         if (laidAnew || path != _loaded.Picture || !ReferenceEquals(_content, _loaded.From))
             Load();
         else if (moved)
@@ -197,7 +202,7 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
     public void Show(TimelineStep step)
     {
         ArgumentNullException.ThrowIfNull(step);
-        ShowAt(step.Picture, new Vector2I(step.Offset.X, step.Offset.Y), step.Turn, step.Pieces);
+        ShowAt(step.Picture, new Vector2I(step.Offset.X, step.Offset.Y), step.Turn, step.Tilt, step.Pieces);
     }
 
     /// <summary>Mirrors the picture left to right, or not.</summary>
@@ -323,6 +328,13 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
     [Export]
     public bool LitAsOneBody { get; set; }
 
+    /// <summary>
+    /// Whether its thing throws the light thrown from behind the front (<see cref="World.BehindFront"/>): that light does
+    /// not fall on it, as a lamp worn does not light its wearer (<see cref="World.BehindFront.Thrower"/>).
+    /// </summary>
+    [Export]
+    public bool ThrowsLight { get; set; }
+
     /// <inheritdoc/>
     public override void _Process(double delta)
     {
@@ -334,7 +346,8 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
         // its face as on the rock's.
         _partOfWall ??= GetParent()?.GetChildren().OfType<BlocksLight>().Any() == true;
         bool inFront = Depth() >= World.RoomDepth.InFrontOfThings && !_partOfWall.Value && !LitAsOneBody;
-        LightMask = GivesOwnLight || inFront ? 0 : GlowsInPart ? World.BehindFront.Lit & ~World.GlowLight.Mask : World.BehindFront.Lit;
+        int lit = ThrowsLight ? World.BehindFront.ThrowerLit : World.BehindFront.Lit;
+        LightMask = GivesOwnLight || inFront ? 0 : GlowsInPart ? lit & ~World.GlowLight.Mask : lit;
         bool edged = !GivesOwnLight && inFront;
         if (edged && _edges is null)
         {
@@ -366,6 +379,28 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
         return depth;
     }
 
+    /// <summary>
+    /// A limb of the picture drawn turned about its joint, on the picture's own pixels, as an arm turned to aim between
+    /// its pictures' ways is; none where the picture is drawn whole. A picture shown row by row is drawn whole.
+    /// </summary>
+    public PictureBend? Bend
+    {
+        get => _bend;
+        set
+        {
+            if (value == _bend)
+                return;
+            _bend = value;
+            Redraw();
+        }
+    }
+
+    /// <summary>What <see cref="Bend"/> says.</summary>
+    private PictureBend? _bend;
+
+    /// <summary>The limb its picture is drawn with turned now (<see cref="Bend"/>); none where it is drawn whole.</summary>
+    internal PictureBend? ShownBend => _rows is null ? _bend : null;
+
     /// <inheritdoc/>
     public override void _Draw() => DrawPicture(this, _texture, Transform2D.Identity);
 
@@ -387,6 +422,19 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
 
     /// <summary>Whether the picture it is showing is mirrored left to right.</summary>
     internal bool ShownMirrored => _mirrored;
+
+    /// <summary>How far the picture it is showing is turned about its own middle, in degrees clockwise before it is mirrored.</summary>
+    internal int ShownTilt => _tilt;
+
+    /// <summary>
+    /// Where a place in the picture it is showing is shown, from its own origin: turned and mirrored as the picture is.
+    /// </summary>
+    /// <param name="fromMiddle">The place as the picture is drawn, from the picture's middle, in pixels.</param>
+    internal Vector2 ShownPlace(Vector2 fromMiddle)
+    {
+        Vector2 turned = fromMiddle.Rotated(Mathf.DegToRad(_tilt));
+        return ShownMiddle + (_mirrored ? new Vector2(-turned.X, turned.Y) : turned);
+    }
 
     /// <summary>The turn of what it shows about its own origin: its step's, then its own.</summary>
     private PictureTurn About => PictureTurns.Then(_stepTurn, _turned);
@@ -413,6 +461,12 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
             return new Vector2(_mirrored ? -offset.X - size.X / 2 : offset.X + size.X / 2, offset.Y + size.Y / 2);
         }
     }
+
+    /// <summary>The middle of the picture it is showing, from its origin, turned about it as it is turned itself (its rotation).</summary>
+    internal Vector2 TurnedMiddle => ShownMiddle.Rotated(Rotation);
+
+    /// <summary>How far what it shows is turned on the screen, in radians clockwise: its picture's tilt, which goes the other way about where it is mirrored, and its own.</summary>
+    internal float ShownAngle => Mathf.DegToRad(_mirrored ? -_tilt : _tilt) + Rotation;
 
     /// <summary>
     /// Draws the picture it is showing on <paramref name="on"/> where it lies, <paramref name="placed"/> being where it
@@ -514,31 +568,64 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
             return;
         var size = texture.GetSize();
         Vector2I offset = ShownOffset;
-        DrawPictureAt(on, placed, texture, size, offset.X, offset.Y, turnedOver: false);
+        Texture2D? shown = _texture;
+        if (ShownBend is { } bend && shown is not null)
+        {
+            Texture2D? limb = bend.From is { } from && _content is { } content ? content.LoadTexture(from.Picture) : null;
+            texture = HeldFor(on, BentPictures.Of(texture, shown, bend, _mirrored, offset, limb));
+            shown = BentPictures.Of(shown, shown, bend, _mirrored, offset, limb);
+        }
+
+        DrawPictureAt(on, placed, texture, shown, size, offset.X, offset.Y, turnedOver: false);
         // Its own left and right are the screen's, unless it is shown mirrored.
         SidesBeyond beyond = _shownBeyond;
         if (beyond.HasFlag(_mirrored ? SidesBeyond.Right : SidesBeyond.Left))
-            DrawPictureAt(on, placed, texture, size, offset.X - size.X, offset.Y, turnedOver: _turnsOverBeyond);
+            DrawPictureAt(on, placed, texture, shown, size, offset.X - size.X, offset.Y, turnedOver: _turnsOverBeyond);
         if (beyond.HasFlag(_mirrored ? SidesBeyond.Left : SidesBeyond.Right))
-            DrawPictureAt(on, placed, texture, size, offset.X + size.X, offset.Y, turnedOver: _turnsOverBeyond);
+            DrawPictureAt(on, placed, texture, shown, size, offset.X + size.X, offset.Y, turnedOver: _turnsOverBeyond);
         on.DrawSetTransformMatrix(placed);
     }
+
+    /// <summary>What each thing drawn on was last drawn with that was made for the drawing, and the frame it was drawn in.</summary>
+    private static readonly ConditionalWeakTable<CanvasItem, StrongBox<(ulong Frame, List<Resource> Made)>> DrawnWith = new();
+
+    /// <summary>
+    /// Keeps <paramref name="made"/> for as long as <paramref name="on"/> shows it, which is until it is drawn again: what is
+    /// drawn holds nothing itself, so something let go of everywhere else would vanish from the screen.
+    /// </summary>
+    /// <param name="on">What is drawn on, which must be drawing itself.</param>
+    /// <param name="made">What it is drawn with.</param>
+    /// <returns><paramref name="made"/>.</returns>
+    private static T HeldFor<T>(CanvasItem on, T made) where T : Resource
+    {
+        StrongBox<(ulong Frame, List<Resource> Made)> held = DrawnWith.GetOrCreateValue(on);
+        // A thing is drawn whole within one frame, so what an earlier frame drew it with is shown no more.
+        if (held.Value.Made is null || held.Value.Frame != Godot.Engine.GetProcessFrames())
+            held.Value = (Godot.Engine.GetProcessFrames(), []);
+        held.Value.Made.Add(made);
+        return made;
+    }
+
+    /// <summary>What <paramref name="on"/> was last drawn with that was made for the drawing, and is kept while it shows (<see cref="HeldFor"/>).</summary>
+    /// <param name="on">What was drawn on.</param>
+    internal static IReadOnlyList<Resource> HeldBy(CanvasItem on) => DrawnWith.TryGetValue(on, out var held) ? held.Value.Made : [];
 
     /// <summary>
     /// Draws <paramref name="texture"/> of <paramref name="size"/> with its left edge at <paramref name="left"/> as the
     /// picture lies before it is mirrored, turned over in itself where <paramref name="turnedOver"/> says, and mirrored
-    /// and row by row as the picture is. Turned over, it is drawn through a turn about its own middle, so where it lies
+    /// and row by row (then never tilted) as the picture is, or tilted as its step says. Turned over, it is drawn through a turn about its own middle, so where it lies
     /// never hangs on where a rectangle of a width below nought is drawn, which put the turned-over copies beyond a
     /// picture's sides one picture's width off (#4299).
     /// </summary>
     /// <param name="on">What is drawn on.</param>
     /// <param name="placed">Where the visual's origin lies there, and how it is turned.</param>
     /// <param name="texture">What is drawn.</param>
+    /// <param name="picture">The picture shown, its limb turned where one is (<see cref="Bend"/>), whose pixels say what a tilt covers.</param>
     /// <param name="size">The texture's width and height, in pixels.</param>
     /// <param name="left">Its left edge from the visual's origin before any mirroring, in pixels.</param>
     /// <param name="top">Its top edge from the visual's origin, in pixels.</param>
     /// <param name="turnedOver">Whether it is turned left to right in itself, besides any mirroring of the visual.</param>
-    private void DrawPictureAt(CanvasItem on, Transform2D placed, Texture2D texture, Vector2 size, float left, float top, bool turnedOver)
+    private void DrawPictureAt(CanvasItem on, Transform2D placed, Texture2D texture, Texture2D? picture, Vector2 size, float left, float top, bool turnedOver)
     {
         if (_mirrored)
             (left, turnedOver) = (-(left + size.X), !turnedOver);
@@ -556,6 +643,9 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
             return;
         }
 
-        on.DrawTextureRect(texture, Across(top, size.Y), tile: false);
+        if (_tilt != 0 && picture is not null)
+            on.DrawMesh(HeldFor(on, TurnedPixels.Of(picture, _tilt)), texture, new Transform2D(0, new Vector2(left, top)));
+        else
+            on.DrawTextureRect(texture, Across(top, size.Y), tile: false);
     }
 }

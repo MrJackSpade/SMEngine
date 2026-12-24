@@ -467,6 +467,26 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     public GameInput InputBefore { get; private set; } = GameInput.None;
 
+    /// <summary>Whether <paramref name="input"/> holds a shot of any kind. Plainly the attack; a game with more than one intent that fires says which.</summary>
+    /// <param name="input">What the player is told on an update.</param>
+    public virtual bool IsShotHeld(GameInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return input.IsHeld(GameAction.Attack);
+    }
+
+    /// <summary>Whether a shot of any kind was pressed afresh in <paramref name="input"/>.</summary>
+    /// <param name="input">What the player is told on an update.</param>
+    public virtual bool IsShotPressed(GameInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return input.WasPressed(GameAction.Attack);
+    }
+
+    /// <summary>Whether a shot pressed on the update before, too soon for it, is asked for on this one. Plainly as <see cref="InputBefore"/> has it.</summary>
+    /// <param name="input">What the player is told on this update.</param>
+    public virtual bool IsShotKept(GameInput input) => IsShotPressed(InputBefore);
+
     /// <summary>
     /// Takes <paramref name="input"/> as the input of an update the player was to be seen in play on, once whatever
     /// of that update reads the one before has read it. The room does this on each of its updates; a mode that shows
@@ -875,6 +895,13 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <param name="state">The name of the move values, as <see cref="PlayerState.RunningMoves"/>.</param>
     public MoveValues Moves(string state) => Medium.MovesFor(state);
 
+    /// <summary>
+    /// The heading a weapon's shot leaves along, for a player who aims by any angle; none, as a plain player gives, for one
+    /// who aims the eight ways of <see cref="AimDirection"/>. A shot fired along it goes at its weapon's own straight speed,
+    /// with none of the player's movement added (<see cref="ShotVelocity"/>), so that it goes where it was aimed.
+    /// </summary>
+    public virtual Heading? FreeHeading => null;
+
     /// <summary>Which way a shot leaves: one step across and one step down, each -1, 0 or 1.</summary>
     public virtual (int Across, int Down) AimDirection
     {
@@ -1087,6 +1114,12 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     public abstract Components.ActorVisual? ChargeShown { get; }
 
+    /// <summary>
+    /// The visuals of the player's body and of the weapon's charge, in the order they are drawn, those hidden now among
+    /// them: what a mod's look is handed the pictures of. None for a player that does not say which are theirs.
+    /// </summary>
+    public virtual IEnumerable<Components.ActorVisual> Visuals => [];
+
     /// <summary>Puts the player where they arrive in a room, with the speed and facing they arrive with.</summary>
     /// <param name="place">The middle of their body, in the room.</param>
     /// <param name="velocity">Their speed across and down, in pixels an update.</param>
@@ -1106,6 +1139,11 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// and meets is counted afresh, as on any update, for whatever moves them on it.
     /// </summary>
     public void BeginUnplayedUpdate() => CountMovesAfresh();
+
+    /// <summary>An update of the player's has begun with what they are told in it (<see cref="Input"/>), before anything else of it is played. Plainly nothing.</summary>
+    protected virtual void OnUpdateBegun()
+    {
+    }
 
     /// <summary>Starts the update's count of what the player's body has reached and met: nothing yet.</summary>
     private void CountMovesAfresh()
@@ -1130,6 +1168,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
             ReadDataFile(Room.Content);
         _input = input;
         _playedNow = true;
+        OnUpdateBegun();
         AimAsUpdateBegan = Aim;
 
         // An interruption still waiting as an update begins has waited an update more: one a state held off, one
@@ -3253,6 +3292,9 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// before a landing or the end of a turn on the last update, where the game gives the player that.
     /// </summary>
     public bool JumpPressed => _input.WasPressed(GameAction.Jump) || _jumpBuffered;
+
+    /// <summary>Whether a jump held since before this update counts as pressed on it (<see cref="JumpPressed"/>).</summary>
+    public bool JumpIsKept => _jumpBuffered;
 
     /// <summary>
     /// Lets a jump already held count as pressed afresh on the next update, if it has not been held too long. Called

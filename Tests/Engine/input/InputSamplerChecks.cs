@@ -46,6 +46,6 @@ public sealed class InputSamplerChecks
         GameInput wanted = game.Session.Schemes.IntentsOf(second);
         Expect.True(wanted.IsHeld(GameAction.Left) && !wanted.WasPressed(GameAction.Left), "an input held is its intent held");
         Expect.True(wanted.WasPressed(GameAction.Attack), "and one pressed, pressed");
-        Expect.True(wanted.Answers(GameAction.Jump) && !wanted.IsHeld(GameAction.Jump), "one let go is answered, and not held");
+        Expect.False(wanted.IsHeld(GameAction.Jump), "and one let go is not");
     }
 }

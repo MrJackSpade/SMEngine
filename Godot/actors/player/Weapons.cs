@@ -151,11 +151,11 @@ public sealed class Weapons
     /// Plays one update: the cooldown moves on, and the selected weapon fires. One that charges fires a plain shot on
     /// the first update its attack is held, and as the attack is let go a charged one, or a plain one where it had not
     /// charged and the weapon says so. One that does not charge fires on a press, and while held as its data says;
-    /// where its data says a press carries over, one seen on the update before (<see cref="Player.InputBefore"/>)
+    /// where its data says a press carries over, one kept from the update before (<see cref="Player.IsShotKept"/>)
     /// is a press too.
     /// </summary>
     /// <param name="player">The player who fires.</param>
-    /// <param name="input">What they want on this update, of which only the attack is read.</param>
+    /// <param name="input">What they want on this update, of which only the shot is read.</param>
     public void Step(Player player, GameInput input)
     {
         StepCooldown();
@@ -164,7 +164,7 @@ public sealed class Weapons
         if (weapon is null || !CanUse(weapon, player.Inventory))
             return;
 
-        bool held = input.IsHeld(GameAction.Attack);
+        bool held = player.IsShotHeld(input);
         if (weapon.Charges(player.Inventory))
         {
             _heldFor = 0;
@@ -187,7 +187,7 @@ public sealed class Weapons
 
         // A weapon that does not charge leaves a charge already built as it stands. Its press is this update's, or
         // the one before's where its data says a press carries over.
-        bool pressed = input.WasPressed(GameAction.Attack) || (weapon.PressCarriesOver && player.InputBefore.WasPressed(GameAction.Attack));
+        bool pressed = player.IsShotPressed(input) || (weapon.PressCarriesOver && player.IsShotKept(input));
         int heldCooldown = weapon.HeldCooldownFor(player.Inventory);
         if (heldCooldown > 0)
         {
@@ -307,18 +307,23 @@ public sealed class Weapons
         }
 
         (int across, int down) = player.AimDirection;
-        PixelVelocity velocity = VelocityOf(player, weapon, across, down);
+        Heading? free = player.FreeHeading;
+        Pixels freeSpeed = weapon.SpeedFor(player.Inventory, diagonal: false);
+        PixelVelocity velocity = free is { } aimed ? aimed.Velocity(freeSpeed) : VelocityOf(player, weapon, across, down);
         Hit hit = weapon.HitFor(player.Inventory, charged) with { Direction = velocity.OverOneUpdate, Source = player };
 
         var launched = new List<Projectile>();
         foreach (WeaponShot shot in shots)
         {
             // A shot's projectiles start side by side across its line of travel.
-            PixelOffset side = across != 0 && down == 0
+            PixelOffset side = free is { } line ? line.Turned(Heading.PerTurn / 4).OnCircle(Pixels.FromWhole(shot.Side))
+                : across != 0 && down == 0
                 ? PixelOffset.FromWhole(0, shot.Side)
                 : down != 0 && across == 0 ? PixelOffset.FromWhole(shot.Side, 0) : PixelOffset.FromWhole(shot.Side * -across * down, shot.Side);
             Projectile projectile = Make(weapon, shot, player.Room.Content);
             projectile.Launch(hit, player.MuzzlePoint + side, velocity, shot.Projectile, player);
+            if (free is { } heading)
+                projectile.Head(heading, freeSpeed);
             player.Room.Spawn(projectile);
             live.Add(projectile);
             launched.Add(projectile);

@@ -192,6 +192,9 @@ public sealed class GameSession
 
         // A look's shader that does not compile is its mod's failure as it is laid, not as a room shows it (#5311).
         Engine.Looks.LookShaders.Check(Content, Definition.AllLookPieces);
+
+        // And so is music's, written as notes that cannot be played; what can is played into its frames now, not as it is first heard.
+        Content.PlayAllNotes(Definition.MusicFolder);
         if (_layout is { IsAuthored: true })
             _layout = null;
 

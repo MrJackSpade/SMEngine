@@ -1,4 +1,5 @@
 using System.Reflection;
+using Engine.Content;
 using Godot;
 
 namespace Engine.Tests;
@@ -7,8 +8,10 @@ namespace Engine.Tests;
 /// Runs the project's checks and ends the process: exit code 0 when every check passed, 1 otherwise. A check is a
 /// public, parameterless method marked <see cref="CheckAttribute"/> on a class with a parameterless constructor; each
 /// check gets a fresh instance. Names given after "--" on the command line limit the run to checks whose class or
-/// method name contains one of them. With "--shard=index/count" among them the process runs its share of those checks
-/// (<see cref="CheckShard"/>), as one of several run side by side.
+/// method name contains one of them. With "--mod=folder", the argument the game is started with to play a mod, only the
+/// checks kept in that mod's folder are run; each still lays the mod itself, with the options it is about. With
+/// "--shard=index/count" among them the process runs its share of those checks (<see cref="CheckShard"/>), as one of
+/// several run side by side.
 /// <para>
 /// One check is run each frame. The engine does at a frame's end what was put off until then: it frees the nodes that
 /// were to be freed and makes the calls that were put off. Run all in one frame, the checks left every such node and
@@ -89,11 +92,13 @@ public partial class TestRunner : Node
     /// Finds the checks this process runs: every one the filters admit, of which its share. With none that match, it
     /// says so and returns null; a share that holds no check is not that, and reports none run.
     /// </summary>
-    /// <param name="arguments">What followed "--" on the command line: names to limit the run to, and the share.</param>
+    /// <param name="arguments">What followed "--" on the command line: names to limit the run to, the mod whose checks to run, and the share.</param>
     private static List<(Type Type, MethodInfo Method)>? FindChecks(string[] arguments)
     {
         const string ShardArgument = "--shard=";
-        string[] filters = [.. arguments.Where(argument => !argument.StartsWith(ShardArgument, StringComparison.Ordinal))];
+        string[] filters = [.. arguments.Where(argument => !argument.StartsWith(ShardArgument, StringComparison.Ordinal)
+            && !argument.StartsWith(InstalledMods.FolderArgument, StringComparison.Ordinal))];
+        string? mod = InstalledMods.AskedFolder(arguments);
         if (arguments.FirstOrDefault(argument => argument.StartsWith(ShardArgument, StringComparison.Ordinal)) is { } shard)
         {
             string[] parts = shard[ShardArgument.Length..].Split('/');
@@ -106,6 +111,7 @@ public partial class TestRunner : Node
                 .Where(method => method.GetCustomAttribute<CheckAttribute>() is not null)
                 .OrderBy(method => method.Name, StringComparer.Ordinal)
                 .Select(method => (Type: type, Method: method)))
+            .Where(check => mod is null || check.Method.GetCustomAttribute<CheckAttribute>()!.IsKeptIn(mod))
             .Where(check => filters.Length == 0 || filters.Any(filter =>
                 check.Type.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
                 check.Method.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
@@ -113,9 +119,10 @@ public partial class TestRunner : Node
 
         if (checks.Count == 0)
         {
+            string where = mod is null ? "" : $" in {mod}";
             Console.Error.WriteLine(filters.Length == 0
-                ? "No checks were found."
-                : $"No check matches: {string.Join(", ", filters)}.");
+                ? $"No checks were found{where}."
+                : $"No check{where} matches: {string.Join(", ", filters)}.");
             return null;
         }
 

@@ -27,6 +27,6 @@ public sealed class InputSampler
         IReadOnlySet<string> down = _source.TakeInputsDown(schemes);
         var pressed = down.Where(input => !_downLastUpdate.Contains(input)).ToHashSet();
         _downLastUpdate = new HashSet<string>(down);
-        return new InputSample(down, pressed, _source.TakeButtonsPressed(), _source.TakePointer(), _source.TakeTouches());
+        return new InputSample(down, pressed, _source.TakeButtonsPressed(), _source.TakePointer(), _source.TakeTouches(), _source.TakePushes(schemes));
     }
 }

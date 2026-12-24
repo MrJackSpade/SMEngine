@@ -19,6 +19,9 @@ public sealed class WorldIndex
     /// <summary>The item type file authored at each place an item lies, by the name the place is remembered by.</summary>
     private readonly Dictionary<string, string> _itemTypes;
 
+    /// <summary>The scene of the room each place an item lies is in, by the name the place is remembered by.</summary>
+    private readonly Dictionary<string, string> _itemRooms;
+
     /// <summary>Where each room lies on the maps as authored, by its scene: every room of the world is in it.</summary>
     private readonly Dictionary<string, RoomPlace> _places;
 
@@ -34,11 +37,13 @@ public sealed class WorldIndex
     /// <param name="places">Where each room lies on the maps, by its scene.</param>
     /// <param name="shapes">The cells each room takes and their size in its pixels, by its scene.</param>
     /// <param name="entryRooms">The scene of the room of each entry point, by the entry point's name.</param>
+    /// <param name="itemRooms">The scene of the room each place an item lies is in, by the name the place is remembered by.</param>
     private WorldIndex(
         Dictionary<ExitRef, AuthoredExit> exits, Dictionary<string, string> itemTypes, Dictionary<string, RoomPlace> places,
-        Dictionary<string, (IReadOnlyList<Vector2I> Cells, Vector2I CellSize)> shapes, Dictionary<string, string> entryRooms)
+        Dictionary<string, (IReadOnlyList<Vector2I> Cells, Vector2I CellSize)> shapes, Dictionary<string, string> entryRooms,
+        Dictionary<string, string> itemRooms)
     {
-        (_exits, _itemTypes, _places, _shapes, _entryRooms) = (exits, itemTypes, places, shapes, entryRooms);
+        (_exits, _itemTypes, _places, _shapes, _entryRooms, _itemRooms) = (exits, itemTypes, places, shapes, entryRooms, itemRooms);
         Authored = new WorldLayout(
             exits.Values.ToDictionary(exit => exit.Ref, exit => exit.LeadsTo),
             new Dictionary<string, string>(itemTypes, StringComparer.Ordinal),
@@ -60,6 +65,12 @@ public sealed class WorldIndex
 
     /// <summary>The item type file authored at every place an item lies, by the name the place is remembered by.</summary>
     public IReadOnlyDictionary<string, string> ItemTypes => _itemTypes;
+
+    /// <summary>
+    /// The scene of the room every place an item lies is in, by the name the place is remembered by: a room a mod gives with
+    /// its items too, so that whatever counts the world's items counts a mod's.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> ItemRooms => _itemRooms;
 
     /// <summary>Every room of the world, by its scene.</summary>
     public IReadOnlyCollection<string> Rooms => _places.Keys;
@@ -274,7 +285,8 @@ public sealed class WorldIndex
 
         if (mistakes.Count > 0)
             throw Unfit(mistakes, content);
-        return new WorldIndex(exits, itemTypes, places, shapes, entryRooms);
+        return new WorldIndex(exits, itemTypes, places, shapes, entryRooms,
+            itemsAt.ToDictionary(item => item.Key, item => item.Value.Room, StringComparer.Ordinal));
     }
 
     /// <summary>Where a room's file writes the thing named <paramref name="name"/>.</summary>

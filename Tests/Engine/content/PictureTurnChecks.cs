@@ -89,4 +89,14 @@ public sealed class PictureTurnChecks
         Expect.False(ReferenceEquals(stored, flipped), "a turned name loads the texture of the name as stored");
         Expect.True(ReferenceEquals(stored, assets.Library.LoadTexture("pictures/stored.png")), "the picture asked for again is not the texture loaded");
     }
+
+    /// <summary>A picture listed as drawn from no parts is one of its size, clear all over: how a mod has a picture of the game's show nothing.</summary>
+    [Check]
+    public void APictureOfNoPartsIsClear()
+    {
+        using TempAssets assets = new TempAssets().With(PictureNames.File, """{ "pictures": { "pictures/none.png": { "size": [3, 2], "parts": [] } } }""");
+        Image none = assets.Library.ReadPicture("pictures/none.png");
+        Expect.Equal(new Vector2I(3, 2), none.GetSize(), "its size");
+        Expect.True(none.IsInvisible(), "it is clear");
+    }
 }

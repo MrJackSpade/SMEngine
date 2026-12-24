@@ -71,11 +71,20 @@ public sealed partial class RecordingLine
     /// <summary>The way a finger was swiped (<see cref="Input.Swipe"/>); with <see cref="Held"/>, in an update one was, none in one none was.</summary>
     public Swipe? Swipe { get; set; }
 
+    /// <summary>Whether the pointer was held down; with <see cref="Held"/>, true in an update it was, none in one it was not.</summary>
+    public bool? Down { get; set; }
+
     /// <summary>
     /// Where the fingers on a touch screen are (#4814, #4846), each across and down, and its number; with
     /// <see cref="Held"/>, in an update they are not as they were in the update before, and none in one they are.
     /// </summary>
     public List<List<int>>? Touches { get; set; }
+
+    /// <summary>
+    /// How far each input a whole stick is on is pushed (<see cref="InputSample.Pushes"/>), by its name, across and down in 256ths of
+    /// the stick's reach; with <see cref="Held"/>, in an update they are not as they were in the update before, and none in one they are.
+    /// </summary>
+    public Dictionary<string, List<int>>? Pushes { get; set; }
 
     /// <summary>The scene of the room the player came into.</summary>
     public string? Room { get; set; }

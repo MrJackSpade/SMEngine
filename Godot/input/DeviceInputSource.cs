@@ -89,6 +89,9 @@ public partial class DeviceInputSource : Node
     /// <summary>The way a finger was swiped since the pointer was last taken; none if none was.</summary>
     private Swipe _swiped;
 
+    /// <summary>Whether the mouse's left button is down.</summary>
+    private bool _pointerDown;
+
     /// <summary>
     /// The most a finger moves and still taps, in the game's pixels; the most updates a tap lasts, a finger held longer
     /// being a long press; and how far a finger moves the way it moves most for each step of a swipe.
@@ -294,11 +297,29 @@ public partial class DeviceInputSource : Node
         return down;
     }
 
+    /// <summary>
+    /// How far each stick is pushed now: on the controller played on, or, where that one's is let go, on the first other
+    /// read whose is not. Both are let go while Godot's own chooser is up.
+    /// </summary>
+    public Sticks TakeSticks()
+    {
+        if (FileChooser.GodotsIsUp)
+            return Sticks.None;
+        Sticks pushed = Sticks.None;
+        foreach (int controller in _controllers.OrderBy(controller => controller == _controllerPlayed ? 0 : 1))
+        {
+            Sticks given = Reading().PushOf(controller);
+            pushed = new Sticks(pushed.Left == default ? given.Left : pushed.Left, pushed.Right == default ? given.Right : pushed.Right);
+        }
+
+        return pushed;
+    }
+
     /// <summary>The pointer as it stands now, with what was asked of it since the last call.</summary>
     public Pointer TakePointer()
     {
         StepSwipes();
-        var pointer = new Pointer(_pointerAt, _pointerAt != _pointerTakenAt, _pointerPressed, _pointerBack, _wheel, _tapped, _swiped);
+        var pointer = new Pointer(_pointerAt, _pointerAt != _pointerTakenAt, _pointerPressed, _pointerBack, _wheel, _tapped, _swiped, _pointerDown);
         _pointerTakenAt = _pointerAt;
         (_pointerPressed, _pointerBack, _wheel, _tapped, _swiped) = (false, false, 0, false, Swipe.None);
         _pointerTakings++;
@@ -373,7 +394,7 @@ public partial class DeviceInputSource : Node
 
     /// <summary>
     /// Reads the mouse: where it stands, in the pixel of the game it is in, as every mouse event gives it in the window's
-    /// own coordinates, which are the game's pixels across the whole display; its left button pressed, its right, and
+    /// own coordinates, which are the game's pixels across the whole display; its left button pressed and held, its right, and
     /// each step of its wheel. Moving it shows the arrow again.
     /// </summary>
     /// <param name="mouse">The mouse's event, of its moving or of a button of it.</param>
@@ -383,9 +404,13 @@ public partial class DeviceInputSource : Node
         if (mouse is InputEventMouseMotion)
         {
             Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible;
+            // Let go where the window was not told of it, it is up as the mouse next moves.
+            _pointerDown &= mouse.ButtonMask.HasFlag(MouseButtonMask.Left);
             return;
         }
 
+        if (mouse is InputEventMouseButton { ButtonIndex: MouseButton.Left } left)
+            _pointerDown = left.Pressed;
         if (mouse is not InputEventMouseButton { Pressed: true } button)
             return;
         switch (button.ButtonIndex)

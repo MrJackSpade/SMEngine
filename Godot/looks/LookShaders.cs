@@ -110,6 +110,8 @@ public static partial class LookShaders
     public static Shader Kept(ContentLibrary content, string path, IReadOnlyDictionary<string, string> pieces)
     {
         ArgumentNullException.ThrowIfNull(content);
+        if (content.LookShaders.TryGetValue(path, out Shader? made))
+            return made;
         if (!KeptShaders.Holds(Expand(path, content.ReadText(path), pieces).Text))
             throw new InvalidOperationException($"The look's shader {path} was not made as the mods were laid, and would be first made in a room.");
         return Of(content, path, pieces);
@@ -123,7 +125,7 @@ public static partial class LookShaders
     {
         ArgumentNullException.ThrowIfNull(content);
         foreach (string file in content.FilesWithin(LookFile.Folder).Where(file => file.EndsWith(Ending, StringComparison.Ordinal)))
-            _ = Of(content, $"{LookFile.Folder}/{file}", pieces);
+            content.LookShaders[$"{LookFile.Folder}/{file}"] = Of(content, $"{LookFile.Folder}/{file}", pieces);
     }
 
     /// <summary>

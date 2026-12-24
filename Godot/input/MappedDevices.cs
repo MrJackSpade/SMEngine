@@ -21,5 +21,12 @@ public sealed class MappedDevices(DeviceInputSource devices) : IInputSource
     public IReadOnlyList<Touch> TakeTouches() => devices.TakeTouches();
 
     /// <inheritdoc/>
+    public IReadOnlyDictionary<string, Push> TakePushes(ControlSchemes schemes)
+    {
+        ArgumentNullException.ThrowIfNull(schemes);
+        return schemes.PushesGivenBy(devices.TakeSticks());
+    }
+
+    /// <inheritdoc/>
     public void Feel(Rumble rumble) => devices.Feel(rumble);
 }

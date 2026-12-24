@@ -3,7 +3,7 @@ using Engine.Shared;
 
 namespace Engine.Input;
 
-/// <summary>How a player stands, as the manners of a scheme go by it (<see cref="SchemeManners"/>).</summary>
+/// <summary>How a player stands, as the rules of a scheme go by it (<see cref="SchemeRules"/>).</summary>
 public enum SchemeStance
 {
     /// <summary>Doing anything else, in which the player is asked as ever.</summary>
@@ -31,12 +31,11 @@ public enum SchemeStance
 public readonly record struct AngleIntents(GameAction Up, GameAction Down);
 
 /// <summary>
-/// Manners of control any game may offer, each a part a scheme may use as it settles the player's intents
-/// (<see cref="ControlScheme.Settle"/>): running unasked, one button that uses a thing, standing still to aim, and
-/// keeping to an aim's diagonal. Each asks its question of what any player has (<see cref="SchemeSituation"/>); the
+/// Rules of control any game may offer, each a part a scheme may use as it settles the player's intents
+/// (<see cref="ControlScheme.Settle"/>): standing still to aim, and keeping to an aim's diagonal. Each asks its question of what any player has (<see cref="SchemeSituation"/>); the
 /// intents that are a game's own it is told.
 /// </summary>
-public static class SchemeManners
+public static class SchemeRules
 {
     /// <summary>How a player in <paramref name="state"/> stands, by the states every player has. A game with states of its own says how those stand before asking this.</summary>
     /// <param name="state">The player's state; none with no player.</param>
@@ -50,21 +49,11 @@ public static class SchemeManners
         _ => SchemeStance.Other,
     };
 
-    /// <summary>Whether the player runs without holding anything for it: as the scheme answered <paramref name="asks"/>, where it did, and else as the player has <paramref name="set"/> it.</summary>
-    /// <param name="input">The scheme's answer.</param>
-    /// <param name="asks">The intent a scheme says it by.</param>
-    /// <param name="set">What the player's settings say, where the scheme says nothing.</param>
-    public static bool RunsUnasked(GameInput input, GameAction asks, bool set)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        return input.Answers(asks) ? input.IsHeld(asks) : set;
-    }
-
-    /// <summary><paramref name="input"/> with <paramref name="means"/> held and pressed as <paramref name="intent"/> is: one button that uses a thing at once.</summary>
+    /// <summary><paramref name="input"/> with <paramref name="means"/> held and pressed as <paramref name="intent"/> is.</summary>
     /// <param name="input">The commands as settled so far.</param>
     /// <param name="intent">What is asked for, which stays in the input.</param>
     /// <param name="means">The command it comes to, added to the input.</param>
-    public static GameInput Meaning(GameInput input, GameAction intent, GameAction means)
+    private static GameInput Meaning(GameInput input, GameAction intent, GameAction means)
     {
         ArgumentNullException.ThrowIfNull(input);
         bool held = input.IsHeld(intent), pressed = input.WasPressed(intent);
@@ -117,7 +106,8 @@ public static class SchemeManners
     /// <param name="situation">The player as they stand.</param>
     /// <param name="stance">How they stand (<see cref="StanceOf"/>, or the game's own word on its own states).</param>
     /// <param name="angles">The intents a diagonal is aimed by.</param>
-    public static GameInput KeepingAngle(GameInput input, SchemeSituation situation, SchemeStance stance, AngleIntents angles)
+    /// <param name="shoots">Whether a shot of any kind was pressed on this update, which straightens a spin out.</param>
+    public static GameInput KeepingAngle(GameInput input, SchemeSituation situation, SchemeStance stance, AngleIntents angles, bool shoots)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(situation);
@@ -134,7 +124,7 @@ public static class SchemeManners
             case SchemeStance.Airborne:
                 return input.Without(GameAction.Up).Without(GameAction.Down);
             case SchemeStance.Spinning:
-                bool straightens = input.WasPressed(GameAction.Attack) || (!GoesAcross(input) && (input.IsHeld(GameAction.Up) || input.IsHeld(GameAction.Down)));
+                bool straightens = shoots || (!GoesAcross(input) && (input.IsHeld(GameAction.Up) || input.IsHeld(GameAction.Down)));
                 input = input.Without(GameAction.Up).Without(GameAction.Down);
                 return straightens ? input : input.Without(angles.Up).Without(angles.Down);
             default:

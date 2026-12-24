@@ -23,6 +23,15 @@ public static class BehindFront
     public const int Lit = 1 | Mask | GlowLight.Mask;
 
     /// <summary>
+    /// The light mask that stands for <see cref="Mask"/> on whoever throws the light: a lamp worn does not light its wearer.
+    /// A light given this mask as well reaches the thrower too, as one shining back on them from the lamp's glass does.
+    /// </summary>
+    public const int Thrower = 512;
+
+    /// <summary><see cref="Lit"/> for whoever throws light from behind the front (<see cref="Engine.Actors.Components.ActorVisual.ThrowsLight"/>): lit by every light but that.</summary>
+    public const int ThrowerLit = (Lit & ~Mask) | Thrower;
+
+    /// <summary>
     /// Has <paramref name="lamp"/> light only what stands behind the front, and show only in the air there
     /// (<see cref="AirLight"/>), not over the pieces of the room's tiles drawn in front.
     /// </summary>

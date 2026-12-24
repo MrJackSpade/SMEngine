@@ -13,7 +13,8 @@ namespace Engine.Ui;
 /// <remarks>
 /// The data file is a group of:
 /// <list type="bullet">
-/// <item><c>notices</c>: the messages the game does not write, by the name of each form: a message's name, with
+/// <item><c>notices</c>: the messages the game does not write, and those the game writes that are shown laid out as
+/// given here instead, by the name of each form: a message's name, with
 /// <c>_yes</c> or <c>_no</c> after it for the answer a question shows chosen. Each gives its box without its words
 /// (<c>picture</c>), its words by name (<c>words</c>, a line for each of <c>lines</c>, where each begins in the box) and
 /// their lettering (<c>lettering</c>, a font's data file), and a question its <c>answers</c>, each words by name, where

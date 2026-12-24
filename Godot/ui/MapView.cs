@@ -54,6 +54,16 @@ public partial class MapView : Node2D
     [Export]
     public bool DrawsMarkers { get; set; } = true;
 
+    /// <summary>
+    /// Draws on this view over the map's cells and under its labels, for whoever shows the map to add to it, as ways between
+    /// the areas of a joined map; null for nothing. It is called as the view draws itself with its cells, and draws with the
+    /// view's own drawing calls: a cell of the map lies at <see cref="PlaceOf"/>.
+    /// </summary>
+    public Action<MapView>? OverCells { get; set; }
+
+    /// <summary>Whether a label of the map is left out just now, for whoever shows the map to say; null leaves none out.</summary>
+    public Func<AreaLabel, bool>? HidesLabel { get; set; }
+
     /// <summary>The map shown; null until it is given one.</summary>
     private Area? _area;
 
@@ -138,6 +148,10 @@ public partial class MapView : Node2D
         return Windowed is not { } window || window.HasPoint(cell);
     }
 
+    /// <summary>Where the corner of a cell of the map lies on this view, in its pixels.</summary>
+    /// <param name="cell">The cell's column and row on the map, in the window or not.</param>
+    public Vector2I PlaceOf(Vector2I cell) => (cell - (Windowed?.Position ?? Vector2I.Zero)) * Shown().Area.TileSize;
+
     /// <summary>Whether the player has been in a cell: in it as its part of the map keeps it (<see cref="Area.PartAt"/>).</summary>
     /// <param name="cell">A cell of the map shown.</param>
     public bool IsExplored(AreaCell cell)
@@ -202,12 +216,12 @@ public partial class MapView : Node2D
         return marker.Facts.Count > 0 && marker.Facts.All(progress.Has) ? marker.ChangedPicture : marker.Picture;
     }
 
-    /// <summary>The labels drawn at the moment: those whose fact is held, whose hiding fact is not, and whose corner is in the window.</summary>
+    /// <summary>The labels drawn at the moment: those whose fact is held, whose hiding fact is not, whose corner is in the window, and which are not left out (<see cref="HidesLabel"/>).</summary>
     public IReadOnlyList<AreaLabel> LabelsDrawn()
     {
         (Area area, Progress progress) = Shown();
         return area.Labels
-            .Where(label => (label.When.Length == 0 || progress.Has(label.When)) && (label.Unless.Length == 0 || !progress.Has(label.Unless))
+            .Where(label => HidesLabel?.Invoke(label) != true && (label.When.Length == 0 || progress.Has(label.When)) && (label.Unless.Length == 0 || !progress.Has(label.Unless))
                 && IsInWindow(new Vector2I(Mathf.FloorToInt((float)label.Place.X / area.TileSize), Mathf.FloorToInt((float)label.Place.Y / area.TileSize))))
             .ToList();
     }
@@ -236,6 +250,8 @@ public partial class MapView : Node2D
                 else
                     DrawCell(cell, pictures.Explored, RevealedTint);
             }
+
+            OverCells?.Invoke(this);
         }
 
         // By kind: the labels lie over the cells, and the markers over the labels.

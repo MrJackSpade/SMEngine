@@ -170,12 +170,21 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
                 made.AddChild(new BackBufferCopy { Name = "Beneath", CopyMode = BackBufferCopy.CopyModeEnum.Viewport, ShowBehindParent = true });
             }
             else if (made.ReadsBeneath)
-                _copies.Add(CopyBeneath(name, name + "Beneath", made.Depth, made.ZIndex));
+            {
+                BeneathCopy own = CopyBeneath(name, name + "Beneath", made.Depth, made.ZIndex);
+                _copies.Add(own);
+                _readers[own] = [made];
+            }
             else if (made.ReadsBeneathAt is { } at)
             {
                 // The pens of the look that read one depth share its copy, made where the first of them is drawn among the look's own.
                 if (!copiedAt.TryGetValue(at, out BeneathCopy copy))
+                {
                     _copies.Add(copiedAt[at] = copy = CopyBeneath(name, at + "Beneath", at, LookDepths.Of(at)));
+                    _readers[copy] = [];
+                }
+
+                _readers[copy].Add(made);
                 _readsAt.Add(new BeneathRead(name, made.Depth, made.ZIndex, GetChildCount(), copy));
             }
 
@@ -252,6 +261,9 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
 
     /// <summary>What <see cref="Copies"/> gives, added to as its pens are made.</summary>
     private readonly List<BeneathCopy> _copies = [];
+
+    /// <summary>The pens that read each copy: it is made only in a frame one of them draws in (<see cref="SettleLook"/>).</summary>
+    private readonly Dictionary<BeneathCopy, List<LookPen>> _readers = [];
 
     /// <summary>What <see cref="ReadsAt"/> gives, added to as its pens are made.</summary>
     private readonly List<BeneathRead> _readsAt = [];
@@ -425,8 +437,9 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
     }
 
     /// <summary>
-    /// The frame is settled: shown, each pen's lights not asked for in it, by its code's drawing or by a function it gives in the
-    /// game's place, fade or go out; not shown as the display is now, nothing of it is drawn.
+    /// The frame is settled: shown, the picture beneath is copied only for the pens that draw in it, and each pen's lights not
+    /// asked for in it, by its code's drawing or by a function it gives in the game's place, fade or go out; not shown as
+    /// the display is now, nothing of it is drawn.
     /// </summary>
     /// <param name="shown">Whether it is shown as the display was as the frame began.</param>
     public void SettleLook(bool shown)
@@ -435,6 +448,15 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
         {
             foreach (LookPen pen in _pens.Values)
                 pen.Settle();
+
+            // Copying the picture beneath is the display's every pixel again, so a frame no pen reads it in does without.
+            foreach ((BeneathCopy copy, List<LookPen> readers) in _readers)
+            {
+                var node = GetChild<BackBufferCopy>(copy.Order);
+                bool read = readers.Exists(static pen => pen.Draws);
+                if (node.Visible != read)
+                    node.Visible = read;
+            }
         }
 
         if (Visible != shown)
@@ -782,6 +804,27 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
         message.Reaches(line - 1, right);
     }
 
+    /// <summary>
+    /// Has a piece of music heard once from its start, over play's own, which goes on much quieter and comes back as the piece ends, at the
+    /// volume the player set for music. One is heard at a time: it is in place of any a look played before it. Nothing of play waits on it
+    /// or is changed by it, and TAS SYNC leaves it on. It stops as the look goes, and where play's music changes, as for a boss or an item's
+    /// fanfare.
+    /// </summary>
+    /// <param name="music">The piece, [one of the game's](names.md#music) or of the mod's own, by its name: its file is <c>music/</c>, the name, and <c>.ogg</c>, or [<c>.notes.json</c>](world.md#musicnotesdata) for one written as its notes, or a player's own track of it.</param>
+    /// <param name="gain">How many times as loud as it is it is heard.</param>
+    [ForMods]
+    private void PlayMusic(string music, double gain = 1)
+    {
+        _music = _session.Content.LoadMusic($"{_session.Definition.MusicFolder}/{music}.ogg", loops: false);
+        _session.Sounds.PlayOverMusic(MusicChannel, _music, (float)gain);
+    }
+
+    /// <summary>The channel its music is heard on, its own.</summary>
+    private string MusicChannel => "look_music:" + File;
+
+    /// <summary>The music it last had heard; null while it has had none.</summary>
+    private AudioStream? _music;
+
     /// <summary>Some of the game's words, or of the mod's own from its <c>languages</c> folder, in the player's language.</summary>
     /// <param name="name">The words, by their name.</param>
     /// <returns>The words.</returns>
@@ -838,6 +881,8 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
         base._ExitTree();
         if (_sounded)
             _session.Sounds.StopMade(SoundChannel);
+        if (_music is not null)
+            _session.Sounds.StopOverMusic(_music);
         _code?.LetGo();
         _code = null;
         _pictures.Clear();

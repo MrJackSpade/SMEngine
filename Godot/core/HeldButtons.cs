@@ -8,12 +8,8 @@ namespace Engine.Core;
 /// and not one screen's: what was held when the screen was last left is still what it remembers when it is next
 /// brought up, and it starts afresh only when the game does.
 /// </summary>
-/// <param name="actions">The buttons it goes by.</param>
-public class HeldButtons(IEnumerable<GameAction> actions) : ISessionService
+public class HeldButtons : ISessionService
 {
-    /// <summary>The buttons it goes by.</summary>
-    private readonly GameAction[] _actions = [.. actions];
-
     /// <summary>What was held, and not newly pressed, on the last update taken.</summary>
     private HashSet<GameAction> _heldBefore = [];
 
@@ -33,7 +29,7 @@ public class HeldButtons(IEnumerable<GameAction> actions) : ISessionService
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentOutOfRangeException.ThrowIfNegative(delay);
-        HashSet<GameAction> held = [.. _actions.Where(action => input.IsHeld(action) && !input.WasPressed(action))];
+        HashSet<GameAction> held = [.. input.Held.Where(action => !input.WasPressed(action))];
         bool unchanged = held.SetEquals(_heldBefore);
         _heldBefore = held;
         if (!unchanged)

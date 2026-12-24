@@ -307,8 +307,14 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
     /// <summary>Forgets every body watched: none splashes until it has been watched afresh.</summary>
     public void Forget()
     {
-        _player = new Body();
+        ForgetPlayer();
         _enemies.Clear();
+    }
+
+    /// <summary>Forgets the player alone: they stir nothing until they have been watched afresh.</summary>
+    private void ForgetPlayer()
+    {
+        (_player, _waded) = (new Body(), 0);
         _playerSplashesDue.Clear();
         (_wentIn, _cameOut) = (null, null);
         way?.Forget();
@@ -325,7 +331,7 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
     }
 
     /// <summary>An update of the look clock has been played: the player and the enemies near the surface of <paramref
-    /// name="liquid"/> in <paramref name="room"/> are watched going through it.</summary>
+    /// name="liquid"/> in <paramref name="room"/> are watched going through it, the player only where they meet it.</summary>
     public void Watch(Liquid liquid, Engine.World.Room room)
     {
         double surface = liquid.Surface.ToNumber(), now = room.Session.PlaySeconds;
@@ -336,12 +342,21 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
             _wentIn = null;
         if (_cameOut + Lasts < now)
             _cameOut = null;
-        PixelRect body = room.Player.BodyRect;
-        PixelPosition at = room.Player.Position;
-        WatchPlayer(at.X.ToNumber(), at.Y.ToNumber() + body.Height / 2.0, body.Height, body.Width / 2.0, surface, now);
-        ThrowPlayerSplashes();
+        if (liquid.IsMet)
+        {
+            PixelRect body = room.Player.BodyRect;
+            PixelPosition at = room.Player.Position;
+            WatchPlayer(at.X.ToNumber(), at.Y.ToNumber() + body.Height / 2.0, body.Height, body.Width / 2.0, surface, now);
+            ThrowPlayerSplashes();
+            way?.Watch(liquid, room);
+        }
+        else
+        {
+            // Held back from the player, as behind glass, it is not stirred by them wherever they go.
+            ForgetPlayer();
+        }
+
         WatchEnemies(room, surface, now);
-        way?.Watch(liquid, room);
     }
 
     /// <summary>Watches the player, their feet at <paramref name="x"/> and <paramref name="feet"/>: their crossings,

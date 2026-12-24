@@ -21,4 +21,10 @@ public sealed partial class TimelineData
     /// (<see cref="TimelineStepData.Turn"/>), where the step gives none of its own; none, as it is.
     /// </summary>
     public int? Turn { get; set; }
+
+    /// <summary>
+    /// How far each picture is shown turned about its own middle, in degrees clockwise, by any amount, after any
+    /// <see cref="Turn"/>; none for not at all.
+    /// </summary>
+    public int? Tilt { get; set; }
 }

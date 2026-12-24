@@ -225,11 +225,11 @@ public partial class Effect : Node2D, IRoomEntity, Ui.IRecoloured, Core.ISoundSo
     public object Seen => _seen ??= new Engine.Looks.SeenEffect(this);
 
     /// <summary>
-    /// The middle of the picture it shows now, in the room, mirrored as the picture is; its own place where it shows none:
+    /// The middle of the picture it shows now, in the room, mirrored and turned as the picture is; its own place where it shows none:
     /// for a look drawn in its place.
     /// </summary>
     internal (double X, double Y) ShownMiddle => _visual is { } visual
-        ? (Position.X.ToNumber() + visual.ShownMiddle.X, Position.Y.ToNumber() + visual.ShownMiddle.Y)
+        ? (Position.X.ToNumber() + visual.TurnedMiddle.X, Position.Y.ToNumber() + visual.TurnedMiddle.Y)
         : (Position.X.ToNumber(), Position.Y.ToNumber());
 
     /// <summary>The colours of the picture it shows now, the most used first; none where it shows none: for a look drawn in its place.</summary>

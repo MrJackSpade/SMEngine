@@ -1,9 +1,12 @@
 # Builds a checks' Godot project (only where its C# has changed), then runs its checks headless through the one
 # test-runner scene, in processes side by side. The one way checks are run.
-# Usage: pwsh -File Tests/check.ps1 [--project <folder> [--sources <folder>;<folder>...]] [name ...]
+# Usage: pwsh -File Tests/check.ps1 [--project <folder> [--sources <folder>;<folder>...]] [--mod=<folder>] [name ...]
 #   With no project, the checks are the engine's alone, built and run in the project that holds the engine and nothing
 #   of any game (Tests/EngineOnly): that they pass there is what shows the engine stands without a game.
 #   A game gives its own checks' project, and the folders of code it is built from beside the engine's.
+#   With --mod= and a mod's folder, the checks are those the mod keeps with it. Each lays the mod itself, with the options
+#   it is about, so nothing is laid over the others. Give the folder without its drive: pwsh -File cuts an argument at its
+#   first colon.
 #   With no names, every check runs. With names, only checks whose class or method name contains one of them run.
 # The checks are shared among as many processes as half the machine's processors, each at idle priority: a check runs
 # whole in one of them, and one that splits its cases (CheckAttribute.SplitsCases) in all of them, each playing its
@@ -27,6 +30,8 @@ try {
         $sources = @($names[1].Split(';') | ForEach-Object { [IO.Path]::GetFullPath($_, (Get-Location).Path) })
         $names = @($names | Select-Object -Skip 2)
     }
+    # Godot runs from its project's folder, so the mod's is given it whole.
+    $names = @($names | ForEach-Object { if ($_ -like '--mod=?*') { "`"--mod=$([IO.Path]::TrimEndingDirectorySeparator((Resolve-Path -LiteralPath $_.Substring(6)).Path))`"" } else { $_ } })
     # Called here and not as a program of its own, which would take a list of folders as one word.
     & (Join-Path $PSScriptRoot '..\Tools\build-godot.ps1') -Project $project -Sources $sources
     if ($LASTEXITCODE -ne 0) { exit 1 }

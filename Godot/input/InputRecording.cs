@@ -18,8 +18,9 @@ namespace Engine.Input;
 /// or null, and "saves", the saves by name, alone. One of a form before 3 lacks the inputs the menus have had since, #5088.) Then, in the order they come, one line each:
 /// <code>
 /// { "update": 1, "held": ["right", "jump"], "buttons": ["pad:0"] }   the control schemes' inputs down in an update, and the buttons that went down
-/// { "update": 2, "held": [], "buttons": [], "pointer": [120, 64], "press": true, "back": true, "wheel": -1, "tap": true, "swipe": "Up" }   and what of the pointer changed
+/// { "update": 2, "held": [], "buttons": [], "pointer": [120, 64], "press": true, "down": true, "back": true, "wheel": -1, "tap": true, "swipe": "Up" }   and what of the pointer changed
 /// { "update": 3, "held": [], "buttons": [], "touches": [[40, 200, 0], [440, 210, 1]] }   and the fingers on a touch screen, each its place and number, as they change
+/// { "update": 4, "held": [], "buttons": [], "pushes": { "aim": [181, -181] } }   and how far each input on a whole stick is pushed, across and down, in 256ths, as they change
 /// { "update": 1, "screen": [256, 224] }                               the size of the picture, in the game's pixels, as it changes
 /// { "update": 812, "room": "rooms/surface/first_room.room", "entry": "AtShip" }   a room the player comes into, and by what ("" for a place given)
 /// </code>
@@ -54,6 +55,9 @@ public sealed class InputRecording : IDisposable
 
     /// <summary>The fingers on a touch screen last written: none at first.</summary>
     private IReadOnlyList<Touch> _touches = [];
+
+    /// <summary>How far the inputs on sticks were pushed as last written: none at first.</summary>
+    private IReadOnlyDictionary<string, Push> _pushes = InputSample.NoPushes;
 
     /// <summary>A recording to <paramref name="file"/>, its thread started and no line written yet.</summary>
     /// <param name="file">The file's path on disk, in a folder that is there; one there already is written over.</param>
@@ -150,7 +154,9 @@ public sealed class InputRecording : IDisposable
             Wheel = input.Pointer.Wheel != 0 ? input.Pointer.Wheel : null,
             Tap = input.Pointer.Tapped ? true : null,
             Swipe = input.Pointer.Swiped != Engine.Input.Swipe.None ? input.Pointer.Swiped : null,
+            Down = input.Pointer.Down ? true : null,
             Touches = TouchesChanged(input.Touches) ? [.. input.Touches.Select(touch => new List<int> { touch.At.X, touch.At.Y, touch.Finger })] : null,
+            Pushes = PushesChanged(input.Pushes) ? input.Pushes.OrderBy(push => push.Key, StringComparer.Ordinal).ToDictionary(push => push.Key, push => new List<int> { push.Value.X, push.Value.Y }) : null,
         }.Serialize());
     }
 
@@ -161,6 +167,16 @@ public sealed class InputRecording : IDisposable
         if (touches.SequenceEqual(_touches))
             return false;
         _touches = touches;
+        return true;
+    }
+
+    /// <summary>Whether the inputs on sticks are not pushed as last written; if not, they are taken as written.</summary>
+    /// <param name="pushes">How far each is pushed in the update being written.</param>
+    private bool PushesChanged(IReadOnlyDictionary<string, Push> pushes)
+    {
+        if (pushes.Count == _pushes.Count && pushes.All(push => _pushes.TryGetValue(push.Key, out Push before) && before == push.Value))
+            return false;
+        _pushes = pushes;
         return true;
     }
 

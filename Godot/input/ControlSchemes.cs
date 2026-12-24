@@ -36,30 +36,68 @@ public sealed class ControlSchemes(GameSession session)
     public IReadOnlySet<string> InputsGivenBy(IReadOnlySet<string> buttons)
     {
         ArgumentNullException.ThrowIfNull(buttons);
+        return Bound().Where(input => input.Buttons.Any(buttons.Contains)).Select(input => input.Name).ToHashSet();
+    }
+
+    /// <summary>
+    /// How far each of the schemes' inputs is pushed by <paramref name="sticks"/>, by its name: one on a whole stick
+    /// (<see cref="Sticks.Binding"/>) that is pushed, and no other.
+    /// </summary>
+    /// <param name="sticks">How far the sticks are pushed.</param>
+    public IReadOnlyDictionary<string, Push> PushesGivenBy(Sticks sticks)
+    {
+        var pushes = new Dictionary<string, Push>(StringComparer.Ordinal);
+        if (sticks == Sticks.None)
+            return pushes;
+        foreach ((string name, IReadOnlyList<string> buttons) in Bound())
+        {
+            (int x, int y) = buttons.Select(button => sticks[button]).FirstOrDefault(pushed => pushed != default);
+            if ((x, y) != default)
+                pushes[name] = Push.To(x, y);
+        }
+
+        return pushes;
+    }
+
+    /// <summary>The inputs of the scheme of play and the menus' beside it, each by its name with the buttons it is on.</summary>
+    private IEnumerable<(string Name, IReadOnlyList<string> Buttons)> Bound()
+    {
         ControlScheme play = Play;
-        HashSet<string> given =
-        [
-            .. play.Inputs.Where(input => Mapping.ButtonsOf(play, input.Name).Any(buttons.Contains)).Select(input => input.Name),
-            .. MenuInputs(play).Where(input => Mapping.MenuButtonsOf(play, Menus, input.Name).Any(buttons.Contains)).Select(input => input.Name),
-        ];
-        return given;
+        return play.Inputs.Select(input => (input.Name, Mapping.ButtonsOf(play, input.Name)))
+            .Concat(MenuInputs(play).Select(input => (input.Name, Mapping.MenuButtonsOf(play, Menus, input.Name))));
     }
 
     /// <summary>What the player wants in an update, by what they did in it (<paramref name="sample"/>). Called once an update.</summary>
-    /// <param name="sample">The schemes' inputs that are down and those newly pressed, the pointer and the fingers.</param>
-    public GameInput IntentsOf(InputSample sample)
+    /// <param name="sample">The schemes' inputs that are down and those newly pressed, the pointer, the fingers and how far the inputs on sticks are pushed.</param>
+    public GameInput IntentsOf(InputSample sample) => IntentsOf(sample, Play);
+
+    /// <summary>
+    /// What the player wants in an update that a recording plays for them, whose names are the inputs of the game's first
+    /// scheme: that scheme answers it, whichever the player has chosen, and settles its commands. Called once an update.
+    /// </summary>
+    /// <param name="recorded">What the recording holds and presses on the update (<see cref="RecordedInputSource.Next"/>).</param>
+    public GameInput IntentsOfRecorded(InputSample recorded) => IntentsOf(recorded, session.Definition.FirstScheme(session));
+
+    /// <summary>What is wanted in an update by what was done in it, as <paramref name="play"/> and the menus' scheme answer.</summary>
+    /// <param name="sample">The schemes' inputs that are down and those newly pressed, the pointer, the fingers and how far the inputs on sticks are pushed.</param>
+    /// <param name="play">The scheme play is in for the update, which settles its commands.</param>
+    private GameInput IntentsOf(InputSample sample, ControlScheme play)
     {
         ArgumentNullException.ThrowIfNull(sample);
-        var states = sample.Down.Union(sample.Pressed).ToDictionary(name => name, name => new InputState(sample.Down.Contains(name), sample.Pressed.Contains(name)));
+        var states = sample.Down.Union(sample.Pressed).ToDictionary(name => name, name =>
+        {
+            Push push = sample.Pushes.GetValueOrDefault(name);
+            return new InputState(sample.Down.Contains(name), sample.Pressed.Contains(name), push.X / (float)Push.Reach, push.Y / (float)Push.Reach);
+        });
         var inputs = new SchemeInputs(states);
         var intents = new SchemeIntents();
-        ControlScheme play = _playing = Play;
+        _playing = play;
         SchemeSituation situation = session.Definition.SituationOf(session);
         play.Step(inputs, situation, intents);
 
         // The menus' scheme is told nothing of an input the other has of the same name: the intent is that one's to answer.
         Menus.Step(new SchemeInputs(MenuInputs(play).ToDictionary(input => input.Name, input => inputs[input.Name])), situation, intents);
-        return new GameInput(intents, session.Definition.Manners, sample.ButtonsPressed, sample.Pointer, sample.Touches);
+        return new GameInput(intents, sample.ButtonsPressed, sample.Pointer, sample.Touches);
     }
 
     /// <summary>

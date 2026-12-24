@@ -113,6 +113,35 @@ public sealed class RecordingChecks
         Expect.Equal(new Pointer(new Godot.Vector2I(120, 64), false, false, false, 0), playback.TakePointer());
     }
 
+    /// <summary>How far the inputs on sticks are pushed is on an update's line only where it differs from the last's, by the inputs' names, and played back each update has them as they were then, none once it is over.</summary>
+    [Check]
+    public void ThePushesAreWrittenAsTheyChangeAndPlayBackAsTheyStand()
+    {
+        using var game = new Core.StandInGame();
+        using var folder = new Folder();
+        string player = System.IO.Path.Combine(folder.Path, "player");
+        Directory.CreateDirectory(player);
+        string file = System.IO.Path.Combine(folder.Path, "pushes.jsonl");
+        Push pushed = Push.To(181, -181);
+        InputSample aiming = InputSample.None with { Down = new HashSet<string> { "aim" }, Pushes = new Dictionary<string, Push> { ["aim"] = pushed } };
+
+        using (InputRecording recording = InputRecording.Begin(file, player, System.IO.Path.Combine(player, "options.json"), System.IO.Path.Combine(player, PlayerFiles.SavesFolder), "1.4.0", []))
+        {
+            recording.Played(1, aiming);
+            recording.Played(2, aiming);
+            recording.Played(3, InputSample.None);
+            recording.Played(4, aiming);
+        }
+
+        string[] lines = File.ReadAllLines(file);
+        Expect.Equal("{\"update\":1,\"held\":[\"aim\"],\"buttons\":[],\"pushes\":{\"aim\":[181,-181]}}", lines[1]);
+        Expect.Equal("{\"update\":2,\"held\":[\"aim\"],\"buttons\":[]}", lines[2]);
+        Expect.Equal("{\"update\":3,\"held\":[],\"buttons\":[],\"pushes\":{}}", lines[3]);
+        var sampler = new InputSampler(InputPlayback.Read(file));
+        foreach (Push stands in new[] { pushed, pushed, Push.None, pushed, Push.None })
+            Expect.Equal(stands, sampler.Sample(game.Session.Schemes).Pushes.GetValueOrDefault("aim"));
+    }
+
     /// <summary>The fingers on the screen are on an update's line only where they differ from the last's, and played back each update has those there then.</summary>
     [Check]
     public void TheFingersAreWrittenAsTheyChangeAndPlayBackAsTheyStand()
@@ -145,7 +174,7 @@ public sealed class RecordingChecks
 
     /// <summary>A pointer that tapped and one that swiped come back the same in every part.</summary>
     [Check]
-    public void ATapAndASwipePlayBackAsTheyWereRecorded()
+    public void ATapASwipeAndTheMouseHeldPlayBackAsTheyWereRecorded()
     {
         using var game = new Core.StandInGame();
         using var folder = new Folder();
@@ -154,11 +183,13 @@ public sealed class RecordingChecks
         string file = System.IO.Path.Combine(folder.Path, "gestures.jsonl");
         var tap = new Pointer(new Godot.Vector2I(40, 50), Moved: true, Pressed: true, Back: false, Wheel: 0, Tapped: true);
         var swipe = tap with { Moved = false, Pressed = false, Tapped = false, Swiped = Swipe.Left };
+        var held = swipe with { Swiped = Swipe.None, Down = true };
 
         using (InputRecording recording = InputRecording.Begin(file, player, System.IO.Path.Combine(player, "options.json"), System.IO.Path.Combine(player, PlayerFiles.SavesFolder), "1.4.0", []))
         {
             recording.Played(1, InputSample.None with { Pointer = tap });
             recording.Played(2, InputSample.None with { Pointer = swipe });
+            recording.Played(3, InputSample.None with { Pointer = held });
         }
 
         InputPlayback playback = InputPlayback.Read(file);
@@ -166,6 +197,10 @@ public sealed class RecordingChecks
         Expect.Equal(tap, playback.TakePointer());
         playback.TakeInputsDown(game.Session.Schemes);
         Expect.Equal(swipe, playback.TakePointer());
+        playback.TakeInputsDown(game.Session.Schemes);
+        Expect.Equal(held, playback.TakePointer());
+        playback.TakeInputsDown(game.Session.Schemes);
+        Expect.Equal(held with { Down = false }, playback.TakePointer(), "past its end nothing is held");
     }
 
     /// <summary>

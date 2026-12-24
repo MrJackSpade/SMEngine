@@ -202,12 +202,14 @@ internal sealed class ModReference
     private bool IsPlayed(INamedTypeSymbol type) => type.DeclaringSyntaxReferences.All(reference => IsPlayed(reference.SyntaxTree));
 
     /// <summary>
-    /// Whether a file is of the game as it is played: none of the editor's, and none of the checks', so that the checks' project,
-    /// which holds the reference to check it, holds the one the game's build writes.
+    /// Whether a file is of the game as it is played: none of the editor's, none of the checks', and none that lies outside every
+    /// folder of res://, as the game's never do, so that the checks' project, which holds the reference to check it, holds the
+    /// one the game's build writes.
     /// </summary>
     /// <param name="tree">The file's source; one with no path, as a generated one may be, is not.</param>
     private bool IsPlayed(SyntaxTree tree) =>
-        tree.FilePath.Length > 0 && !NotPlayed.Any(folder => Resource(tree.FilePath).StartsWith(folder, StringComparison.Ordinal));
+        tree.FilePath.Length > 0 && Resource(tree.FilePath) is var path && path.StartsWith("res://", StringComparison.Ordinal)
+        && !NotPlayed.Any(folder => path.StartsWith(folder, StringComparison.Ordinal));
 
     /// <summary>The folders of res:// whose files are not of the game as it is played: the editor's, and the checks' own.</summary>
     private static readonly string[] NotPlayed = ["res://engine/editor/", "res://engine_tests/", "res://game_tests/"];

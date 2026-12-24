@@ -1,8 +1,8 @@
 namespace Engine.Input;
 
 /// <summary>
-/// A recording being played: each update it gives the actions the recording holds for that update, and which of
-/// them are newly pressed.
+/// A recording being played: each update it gives the inputs the recording holds for that update, and which of them are
+/// newly pressed. Its names are the inputs of the game's first scheme (<see cref="ControlSchemes.IntentsOfRecorded"/>).
 /// </summary>
 public sealed class RecordedInputSource : IInputSource
 {
@@ -34,15 +34,19 @@ public sealed class RecordedInputSource : IInputSource
     public IReadOnlyList<string> TakeButtonsPressed() => [];
 
     /// <summary>
-    /// The input of the recording's next update: what it holds, and what it says is newly pressed, or, where it does
-    /// not say, whatever it holds that it did not hold the update before.
+    /// What is done in the recording's next update: the inputs it holds, and those it says are newly pressed, or, where it
+    /// does not say, whatever it holds that it did not hold the update before.
     /// </summary>
-    public GameInput Next()
+    public InputSample Next()
     {
         (IReadOnlyList<GameAction> held, IReadOnlyList<GameAction>? pressed) = Take();
         IReadOnlyList<GameAction> before = _heldBefore;
         _heldBefore = held;
-        return new GameInput(held, pressed ?? held.Where(action => !before.Contains(action)).ToList());
+        return InputSample.None with
+        {
+            Down = held.Select(action => action.Name).ToHashSet(),
+            Pressed = (pressed ?? held.Where(action => !before.Contains(action))).Select(action => action.Name).ToHashSet(),
+        };
     }
 
     /// <summary>Takes the recording's next update: nothing once it is over, its last actions for one that holds them.</summary>

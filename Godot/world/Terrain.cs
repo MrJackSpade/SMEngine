@@ -653,11 +653,12 @@ public partial class Terrain : Node2D, ITerrainShape, Ui.IRecoloured
     /// <param name="across">Whether the shot is moving across, its strip a column of pixels; otherwise down or up, its strip a row.</param>
     /// <param name="middleX">The column of the shot's middle.</param>
     /// <param name="middleY">The row of the shot's middle.</param>
+    /// <param name="state">What <paramref name="stopsToo"/> is given with each square it is asked of.</param>
     /// <param name="stopsToo">
     /// Says whether a tile's square that the terrain leaves open stops a shot all the same, as a way out of the room
     /// does: open to whoever leaves by it, it is a wall to a shot.
     /// </param>
-    public ShotEdgeMeeting MeetShotEdge(PixelRect edge, bool across, int middleX, int middleY, Func<PixelRect, bool> stopsToo)
+    public ShotEdgeMeeting MeetShotEdge<TState>(PixelRect edge, bool across, int middleX, int middleY, TState state, Func<TState, PixelRect, bool> stopsToo)
     {
         ArgumentNullException.ThrowIfNull(stopsToo);
         if (edge.IsEmpty || edge.Left < 0 || edge.Top < 0 || edge.Right > WidthInPixels || edge.Bottom > HeightInPixels)
@@ -685,7 +686,7 @@ public partial class Terrain : Node2D, ITerrainShape, Ui.IRecoloured
                     {
                         case TileKind.Empty:
                         case TileKind.Block:
-                            stops = stopsToo(new PixelRect(left, top, size, size));
+                            stops = stopsToo(state, new PixelRect(left, top, size, size));
                             break;
                         case TileKind.Solid:
                             stops = true;
@@ -917,6 +918,22 @@ public partial class Terrain : Node2D, ITerrainShape, Ui.IRecoloured
     /// <param name="rect">A part of the room, in its pixels.</param>
     public IReadOnlyList<Block> BlocksIn(PixelRect rect) =>
         _blocks.Where(block => !block.Broken && rect.Overlaps(block.Rect)).ToList();
+
+    /// <summary>
+    /// The first intact block <paramref name="rect"/> overlaps, in the order of <see cref="BlocksIn"/>, that
+    /// <paramref name="matches"/> says is one; none where none is. It makes nothing as it looks.
+    /// </summary>
+    public Block? FirstBlockIn(PixelRect rect, Func<Block, bool> matches)
+    {
+        ArgumentNullException.ThrowIfNull(matches);
+        foreach (Block block in _blocks)
+        {
+            if (!block.Broken && rect.Overlaps(block.Rect) && matches(block))
+                return block;
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Lands a hit on the terrain within <paramref name="area"/>. Each intact block there is revealed if the hit carries

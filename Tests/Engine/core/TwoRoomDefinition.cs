@@ -21,6 +21,12 @@ public partial class TwoRoomDefinition : StandInDefinition
     /// <inheritdoc/>
     public override GameMode CreateFirstMode() => First();
 
+    /// <summary>The scheme play is in, for a check of one of its own; the engine's plain one while none is set.</summary>
+    public Engine.Input.ControlScheme? Scheme { get; set; }
+
+    /// <inheritdoc/>
+    public override Engine.Input.ControlScheme SchemeOfPlay(GameSession session) => Scheme ?? base.SchemeOfPlay(session);
+
     /// <summary>The passage between the two rooms, where a check gives one; the engine's plain cut otherwise.</summary>
     public Func<PlayingMode, RoomExit, GameMode>? Passage { get; set; }
 

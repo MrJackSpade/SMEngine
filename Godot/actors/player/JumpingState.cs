@@ -168,7 +168,7 @@ public class JumpingState : PlayerState
             bool listens = GatheringListens && !owner.Decides(PlayerDecisions.JumpGathersUnheard);
             if (listens && jump && behind)
                 return new AirTurningState(fromJump: true);
-            if (!listens || !((jump && (owner.AimIsHeld || ahead)) || input.IsHeld(GameAction.Attack)))
+            if (!listens || !((jump && (owner.AimIsHeld || ahead)) || owner.IsShotHeld(input)))
             {
                 // It holds its stance; what of its speed a throw carrying it answers goes by whether the input asked
                 // anything of the jump at all (WhileMovedInItsPlace).

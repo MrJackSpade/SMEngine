@@ -82,6 +82,9 @@ public sealed class ContentLibrary
         /// <summary>The pictures asked for so far as things of the game showed them, by their files, colours and mirroring (<see cref="Shown"/>).</summary>
         public Dictionary<string, ShownPicture> Shown { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>Those shown with a limb turned, by the same, the limb and where the picture lay (<see cref="MostBent"/>).</summary>
+        public Dictionary<(string Shown, Actors.Components.PictureBend Limb, Vector2I Offset), ShownPicture> ShownBent { get; } = [];
+
         /// <summary>
         /// The tree with the folders laid over it flattened: the file every path reads and every data file's values,
         /// worked out whole before anything is read, so nothing is looked for on the disk while the game runs (#4883).
@@ -112,8 +115,14 @@ public sealed class ContentLibrary
         /// <summary>How many times <see cref="Layers"/> has changed, shared by every library drawn from the one it was laid on.</summary>
         public int Layings { get; set; }
 
+        /// <summary>The shaders of the looks laid, by their files' paths (<see cref="LookShaders"/>).</summary>
+        public System.Collections.Concurrent.ConcurrentDictionary<string, Shader> LookShaders { get; } = new(StringComparer.Ordinal);
+
         /// <summary>The scene each definition asked for so far names, by its path (<see cref="SceneOf"/>).</summary>
         public Dictionary<string, string> DefinedScenes { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The frames of the pieces of music played from their notes so far, by their files' paths (<see cref="PlayNotes"/>).</summary>
+        public Dictionary<string, byte[]> PlayedNotes { get; } = new(StringComparer.Ordinal);
 
         /// <summary>The code of the folders laid over the tree.</summary>
         public Mods.ModCode Code { get; set; } = new();
@@ -322,6 +331,7 @@ public sealed class ContentLibrary
         _textures.Palettes.Clear();
         _textures.Averages.Clear();
         _textures.Shown.Clear();
+        _textures.ShownBent.Clear();
         _textures.Fonts = null;
         _textures.Kept.Clear();
         _textures.Assets = assets;
@@ -332,9 +342,17 @@ public sealed class ContentLibrary
         _textures.Fronts.Clear();
         _textures.DefinedScenes.Clear();
         _textures.Parts.Clear();
+        _textures.LookShaders.Clear();
+        _textures.PlayedNotes.Clear();
         _textures.Layings++;
         return true;
     }
+
+    /// <summary>
+    /// The shaders of the looks laid over the tree, by their files' paths, made as they were laid
+    /// (<see cref="Looks.LookShaders.Check"/>) and forgotten as what is laid changes, so that no file is read again as a room is entered.
+    /// </summary>
+    internal System.Collections.Concurrent.ConcurrentDictionary<string, Shader> LookShaders => _textures.LookShaders;
 
     /// <summary>
     /// How many times what is laid over the tree has changed (<see cref="LayOver"/>), counted alike by every library drawn
@@ -595,15 +613,15 @@ public sealed class ContentLibrary
     /// takes the place of, what those beneath it give.
     /// </summary>
     /// <param name="path">The data file's path in the tree.</param>
-    /// <param name="read">Takes one layer's values in; called once for each, on top of what it took before.</param>
+    /// <param name="read">Takes one layer's values in, and the folder that gives them, null for the tree; called once for each, on top of what it took before.</param>
     /// <exception cref="ContentException">One of them cannot be read.</exception>
-    internal void ReadLayers(string path, Action<Engine.Json.JsonObject> read)
+    internal void ReadLayers(string path, Action<Engine.Json.JsonObject, string?> read)
     {
         foreach ((string text, string? folder) in _textures.Assets.LayersOf(path))
         {
             try
             {
-                read(Engine.Json.JsonValue.Parse(text) as Engine.Json.JsonObject ?? throw new Engine.Json.JsonReadException("", 1, "is not an object"));
+                read(Engine.Json.JsonValue.Parse(text) as Engine.Json.JsonObject ?? throw new Engine.Json.JsonReadException("", 1, "is not an object"), folder);
             }
             catch (Engine.Json.JsonReadException wrong)
             {
@@ -861,29 +879,35 @@ public sealed class ContentLibrary
     /// (#5311): each colour changed as <paramref name="swaps"/> change it, in the order a thing's change of colours looks
     /// through them (<see cref="Ui.Recolouring.Live"/>), region by region where the picture has a map of regions, the first
     /// change that holds for a pixel shown and its pixel drawn that much less opaque, as the shader that changes a thing's
-    /// colours shows it; and mirrored left to right where <paramref name="mirrored"/>. Worked out the first time it is asked
+    /// colours shows it; a limb of it turned as <paramref name="bend"/> says; turned about its middle by <paramref name="tilt"/> degrees, on the game's own pixels, over the
+    /// rectangle it then lies within; and mirrored left to right where <paramref name="mirrored"/>. Worked out the first time it is asked
     /// for, from the picture's file and its map of regions as the mods laid over the assets have them, never from the graphics
-    /// card; and kept by picture, changes and mirroring until the mods are laid again.
+    /// card; and kept by picture, changes, tilt and mirroring until the mods are laid again, but only the last
+    /// <see cref="MostBent"/> or fewer of those with a limb turned, which may turn a little more each update.
     /// </summary>
     /// <param name="path">The picture's path in the tree.</param>
     /// <param name="swaps">The changes of colours it was shown with; none for its own colours.</param>
     /// <param name="mirrored">Whether it was shown mirrored left to right.</param>
-    public ShownPicture Shown(string path, IReadOnlyList<Shared.ColourSwap> swaps, bool mirrored)
+    /// <param name="tilt">How far it was shown turned about its middle, in degrees clockwise before it was mirrored.</param>
+    /// <param name="bend">The limb of it that was shown turned, and where the picture's top left lay from its thing's own place before it was mirrored, which is where the limb's places are measured from; none where it was shown whole.</param>
+    public ShownPicture Shown(string path, IReadOnlyList<Shared.ColourSwap> swaps, bool mirrored, int tilt = 0, (Actors.Components.PictureBend Limb, Vector2I Offset)? bend = null)
     {
         ArgumentNullException.ThrowIfNull(swaps);
         path = ForSet(path);
-        string key = $"{TextureKey(path)}|{(mirrored ? "mirrored" : "")}|{string.Join(";", swaps.Select(swap => $"{swap.From.ToHtml(false)}>{swap.To.ToHtml(true)}@{swap.Region}"))}";
-        if (_textures.Shown.TryGetValue(key, out ShownPicture? known))
+        string key = $"{TextureKey(path)}|{(mirrored ? "mirrored" : "")}|{tilt}|{string.Join(";", swaps.Select(swap => $"{swap.From.ToHtml(false)}>{swap.To.ToHtml(true)}@{swap.Region}"))}";
+        if (bend is { } asked ? _textures.ShownBent.TryGetValue((key, asked.Limb, asked.Offset), out ShownPicture? known) : _textures.Shown.TryGetValue(key, out known))
             return known;
-        Image picture = ReadPicture(path);
-        int width = picture.GetWidth(), height = picture.GetHeight();
-        byte[] pixels = picture.GetData();
-        byte[]? regions = null;
-        if (RegionsOf(path) is { } map)
+        (byte[] pixels, byte[]? regions, Vector2I size) = PixelsAndRegionsOf(path);
+        if (bend is { } bent)
+            (pixels, regions) = Actors.Components.BentPictures.Of((pixels, regions), size, bent.Limb, mirrored, bent.Offset, bent.Limb.From is { } lent ? PixelsAndRegionsOf(ForSet(lent.Picture)) : null);
+        (int width, int height) = (size.X, size.Y);
+
+        Vector2I corner = Vector2I.Zero;
+        int?[]? turned = null;
+        if (tilt != 0)
         {
-            Image read = AtGameSize(ReadImage(map), new Vector2I(width, height));
-            read.Convert(Image.Format.Rgba8);
-            regions = read.GetData();
+            (Rect2I within, turned) = Actors.Components.TurnedPixels.Places(pixels, new Vector2I(width, height), tilt);
+            (corner, width, height) = (within.Position, within.Size.X, within.Size.Y);
         }
 
         var colours = new Color[width * height];
@@ -893,7 +917,10 @@ public sealed class ContentLibrary
         {
             for (int x = 0; x < width; x++)
             {
-                int from = (y * width + x) * 4, to = y * width + (mirrored ? width - 1 - x : x);
+                int at = y * width + x, to = y * width + (mirrored ? width - 1 - x : x);
+                if ((turned is null ? at : turned[at]) is not { } pixel)
+                    continue;
+                int from = pixel * 4;
                 var colour = Color.Color8(pixels[from], pixels[from + 1], pixels[from + 2], pixels[from + 3]);
                 int region = regions is null ? 0 : 255 - regions[from];
                 foreach (Shared.ColourSwap swap in swaps)
@@ -912,20 +939,41 @@ public sealed class ContentLibrary
         }
 
         Texture2D texture = ImageTexture.CreateFromImage(Image.CreateFromData(width, height, false, Image.Format.Rgba8, shown));
-        return _textures.Shown[key] = new ShownPicture(width, height, colours, drawn, texture);
+        var made = new ShownPicture(corner, width, height, colours, drawn, texture);
+        if (bend is not { } turnedLimb)
+            return _textures.Shown[key] = made;
+        if (_textures.ShownBent.Count >= MostBent)
+            _textures.ShownBent.Clear();
+        return _textures.ShownBent[(key, turnedLimb.Limb, turnedLimb.Offset)] = made;
+    }
+
+    /// <summary>The most pictures shown with a limb turned that are kept for looks at once.</summary>
+    private const int MostBent = 256;
+
+    /// <summary>The pixels of a picture's file and of its map of regions, four bytes each, none where it has no map, and the size of both.</summary>
+    /// <param name="path">The picture's path in the tree, its set of graphics put in.</param>
+    private (byte[] Pixels, byte[]? Regions, Vector2I Size) PixelsAndRegionsOf(string path)
+    {
+        Image picture = ReadPicture(path);
+        if (RegionsOf(path) is not { } map)
+            return (picture.GetData(), null, picture.GetSize());
+        Image regions = AtGameSize(ReadImage(map), picture.GetSize());
+        regions.Convert(Image.Format.Rgba8);
+        return (picture.GetData(), regions.GetData(), picture.GetSize());
     }
 
     /// <summary>
-    /// A picture as a thing of the game showed it (<see cref="Shown"/>): how wide and high it is, the colour of each of its
+    /// A picture as a thing of the game showed it (<see cref="Shown"/>): where it lies, how wide and high it is, the colour of each of its
     /// pixels as shown, row by row from its top left as it is drawn, whether each is drawn (at least half opaque in the
     /// picture's own file), and the texture a look draws it with.
     /// </summary>
+    /// <param name="From">Where its top left lies from the picture's own as it is drawn unturned; nought where it is not tilted.</param>
     /// <param name="Width">How wide it is, in the game's pixels.</param>
     /// <param name="Height">How high it is, in the game's pixels.</param>
     /// <param name="Colours">The colour of each pixel as shown, row by row from the top left.</param>
     /// <param name="Drawn">For each of the same pixels, whether the picture's file has it at least half opaque.</param>
     /// <param name="Texture">The picture as shown, to be drawn.</param>
-    public sealed record ShownPicture(int Width, int Height, IReadOnlyList<Color> Colours, IReadOnlyList<bool> Drawn, Texture2D Texture);
+    public sealed record ShownPicture(Vector2I From, int Width, int Height, IReadOnlyList<Color> Colours, IReadOnlyList<bool> Drawn, Texture2D Texture);
 
     /// <summary>
     /// The pixels of the picture at <paramref name="path"/> (kept by <paramref name="key"/>), four bytes each, red, green, blue and
@@ -1210,7 +1258,7 @@ public sealed class ContentLibrary
 
     /// <summary>
     /// The picture named <paramref name="path"/> drawn from its parts: each, or the piece of it that is the part, turned by
-    /// its turn and laid over those before it where it lies, clear where none is. It is drawn as many pixels to a game
+    /// its turn and laid over those before it where it lies, clear where none is: a picture of no parts is clear all over. It is drawn as many pixels to a game
     /// pixel as the largest of their files has, so that one a player has redrawn larger (#4812) is shown as large as it is.
     /// A map of regions is not clear outside its picture's shape but white, the region that is none: so each part of one
     /// is laid only where the picture it is the map of is drawn, and the whole is white where none is.
@@ -1221,7 +1269,7 @@ public sealed class ContentLibrary
     {
         Vector2I SizeOf(string name) => GameSizeOf(name) ?? throw new ContentException(name, "is drawn from parts, or one of them, but has no size.");
         (PicturePart Part, Image Read, Vector2I Size)[] drawn = [.. parts.Select(part => (part, PartRead(part.Picture), SizeOf(part.Picture)))];
-        int scale = drawn.Max(each => Mathf.CeilToInt(Math.Max(each.Read.GetWidth() / (float)each.Size.X, each.Read.GetHeight() / (float)each.Size.Y)));
+        int scale = drawn.Select(each => Mathf.CeilToInt(Math.Max(each.Read.GetWidth() / (float)each.Size.X, each.Read.GetHeight() / (float)each.Size.Y))).DefaultIfEmpty(1).Max();
         Vector2I size = SizeOf(path) * scale;
         Image whole = Image.CreateEmpty(size.X, size.Y, false, Image.Format.Rgba8);
         bool regions = path.EndsWith(RegionMapEnding, StringComparison.Ordinal);
@@ -1356,6 +1404,12 @@ public sealed class ContentLibrary
     /// <summary>What a list of a sound's layers' files is named: the sound's own name with this in place of its ending.</summary>
     public const string SoundLayersEnding = ".layers.json";
 
+    /// <summary>What a piece of music written as its notes is named: the piece's own name with this in place of its ending.</summary>
+    public const string MusicNotesEnding = ".notes.json";
+
+    /// <summary>The folder of the instruments music written as its notes is played on, each a WAV file by its name, with what else is told of it (<see cref="InstrumentData"/>) beside it.</summary>
+    public const string InstrumentFolder = "instruments";
+
     /// <summary>The ending of a player's own track for a piece of music given as a WAV file.</summary>
     public const string WavEnding = ".wav";
 
@@ -1366,7 +1420,7 @@ public sealed class ContentLibrary
     public IReadOnlyList<PlayersTrackForm> PlayersTrackForms { get; set; } = [];
 
     /// <summary>The endings a player's own track for a piece of music is found by, beside it (<see cref="LoadMusic"/>).</summary>
-    private IEnumerable<string> PlayersTrackEndings => [.. PlayersTrackForms.Select(form => form.Ending), WavEnding];
+    private IEnumerable<string> PlayersTrackEndings => [.. PlayersTrackForms.Select(form => form.Ending), WavEnding, MusicNotesEnding];
 
     /// <summary>Whether a player's own track lies beside the music at <paramref name="path"/>, played in its place (<see cref="LoadMusic"/>).</summary>
     /// <param name="path">The music's path in the tree, by its own file's name.</param>
@@ -1433,24 +1487,123 @@ public sealed class ContentLibrary
     /// start where they give none; played once, any loop its comments give is not read.
     /// <para>
     /// A player's own track for the piece, beside it and named as it is with another ending, is played in its place:
-    /// a WAV file (<see cref="WavEnding"/>) or a file of a form the game gives (<see cref="PlayersTrackForms"/>), never
-    /// more than one. Looping, a WAV file goes back to its loop marker, or its start where it has none; played once,
-    /// its loop is not read. A form of the game's reads its own.
+    /// a WAV file (<see cref="WavEnding"/>), the piece's notes (<see cref="MusicNotesEnding"/>) or a file of a form the
+    /// game gives (<see cref="PlayersTrackForms"/>), the one that lies over the rest where several mods give one. Looping,
+    /// a WAV file goes back to its loop marker, or its start where it has none, and notes to their start; played once, no
+    /// loop is read. A form of the game's reads its own.
     /// </para>
     /// </summary>
     /// <param name="path">The music's path in the tree, by its own file's name.</param>
     /// <param name="loops">Whether it goes back from its end.</param>
-    /// <returns>A new stream; the library keeps none.</returns>
+    /// <returns>A new stream. The library keeps none, only the frames of a piece played from its notes, until what is laid over the tree changes.</returns>
     public AudioStream LoadMusic(string path, bool loops)
     {
-        string[] tracks = [.. PlayersTrackEndings.Select(ending => Path.ChangeExtension(path, ending)).Where(Has)];
-        if (tracks.Length > 1)
-            throw new ContentException(path, $"has more than one player's track beside it: {string.Join(", ", tracks)}; it is played from one.");
-        if (tracks.Length == 1)
-            return PlayersTrackForms.FirstOrDefault(form => form.Ending == Path.GetExtension(tracks[0])) is { } form
-                ? form.Read(tracks[0], ReadFile(tracks[0]), loops)
-                : ReadWav(tracks[0], loops);
-        return ReadOggVorbis(path, loops ? OggLoop.Always : OggLoop.Never);
+        if (PlayersTrackOf(Path.ChangeExtension(path, null)) is not { } track)
+            return ReadOggVorbis(path, loops ? OggLoop.Always : OggLoop.Never);
+        if (track.EndsWith(MusicNotesEnding, StringComparison.Ordinal))
+            return PlayNotes(track, loops);
+        return PlayersTrackForms.FirstOrDefault(form => form.Ending == Path.GetExtension(track)) is { } form
+            ? form.Read(track, ReadFile(track), loops)
+            : ReadWav(track, loops);
+    }
+
+    /// <summary>
+    /// The player's own track for the piece at <paramref name="stem"/>, its path with no ending; null where there is none.
+    /// Where several mods give one, each of a form of its own, it is that of the one laid over the rest, as with any file.
+    /// </summary>
+    /// <param name="stem">The piece's path in the tree, with no ending.</param>
+    /// <exception cref="ContentException">One mod gives two, over any other's: its own file is the one said to be wrong.</exception>
+    private string? PlayersTrackOf(string stem)
+    {
+        string[] tracks = [.. PlayersTrackEndings.Select(ending => stem + ending).Where(Has).OrderBy(RankOf)];
+        return tracks.Length > 1 && RankOf(tracks[0]) == RankOf(tracks[1])
+            ? throw new ContentException(tracks[0], $"is one of two tracks its mod gives a piece of music, with {tracks[1]}; it is played from one.")
+            : tracks.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Plays every piece of music there is as its notes in the folder at <paramref name="folder"/> into its frames, which are
+    /// kept (<see cref="LoadMusic"/>): so none is waited for as it is first heard, and one that cannot be played fails now.
+    /// </summary>
+    /// <param name="folder">The folder of the music.</param>
+    /// <exception cref="ContentException">One cannot be played as it is written, or is one of two tracks its mod gives the piece.</exception>
+    internal void PlayAllNotes(string folder)
+    {
+        foreach (string file in FilesWithin(folder).Where(file => file.EndsWith(MusicNotesEnding, StringComparison.Ordinal)))
+        {
+            string notes = $"{folder}/{file}";
+            PlayersTrackOf(notes[..^MusicNotesEnding.Length]);
+            PlayNotes(notes, loops: false).Dispose();
+        }
+    }
+
+    /// <summary>
+    /// The piece of music whose notes the file at <paramref name="file"/> gives, played on its instruments (<see
+    /// cref="MusicNotes"/>): the file of the mod laid over the rest is read whole, as an audio file is, since one tune's notes
+    /// on another's voices are neither.
+    /// </summary>
+    /// <param name="file">The file's path in the tree.</param>
+    /// <param name="loops">Whether it goes back from its end to its start.</param>
+    private AudioStreamWav PlayNotes(string file, bool loops)
+    {
+        string set = ForSet(file);
+        if (!_textures.PlayedNotes.TryGetValue(set, out byte[]? heard))
+        {
+            (string text, string? folder) = _textures.Assets.LayersOf(set).Last();
+            ContentException Wrong(Exception wrong, int line) => new(set, wrong.Message, wrong) { InMod = folder is null ? null : new ModPlace(folder, set, line) };
+            try
+            {
+                var piece = new MusicNotesData();
+                piece.Deserialize(text);
+                heard = MusicNotes.Play(piece, ReadInstrument);
+            }
+            catch (Engine.Json.JsonReadException wrong)
+            {
+                throw Wrong(wrong, wrong.Line);
+            }
+            catch (MusicNotes.WrongException wrong)
+            {
+                throw Wrong(wrong, AssetTree.Reached(text, wrong.At).Line);
+            }
+
+            _textures.PlayedNotes[set] = heard;
+        }
+
+        return new AudioStreamWav
+        {
+            Format = AudioStreamWav.FormatEnum.Format16Bits,
+            MixRate = MusicNotes.Rate,
+            Stereo = true,
+            Data = heard,
+            LoopMode = loops ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled,
+            LoopEnd = heard.Length / (2 * sizeof(short)),
+        };
+    }
+
+    /// <summary>The sample of the instrument named <paramref name="name"/>, held by its loop marker where it has one; null where there is none.</summary>
+    /// <param name="name">The instrument's name, its file's in the folder of them.</param>
+    private MusicNotes.Sample? ReadInstrument(string name)
+    {
+        string file = $"{InstrumentFolder}/{name}{WavEnding}", told = $"{InstrumentFolder}/{name}.json";
+        if (!Has(file))
+            return null;
+        double decay = Has(told) ? Data<InstrumentData>(told).Decay ?? 0 : 0;
+        if (decay is not (>= 0 and <= MusicNotes.Longest))
+            throw _textures.Assets.Wrong(ForSet(told), "decay", $"has {decay} as \"decay\", which is from 0 to {MusicNotes.Longest}.");
+        AudioStreamWav sound = AudioStreamWav.LoadFromBuffer(ReadFile(file), WavAsItIs)
+            ?? throw new ContentException(file, "is not a WAV file the game can read.");
+        if (sound.Format != AudioStreamWav.FormatEnum.Format16Bits || sound.Stereo)
+            throw new ContentException(file, "is an instrument's sample, which is one channel of 16 bits.");
+        float[] frames = [.. System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(sound.Data).ToArray().Select(value => value / 32768f)];
+        if (sound.LoopMode == AudioStreamWav.LoopModeEnum.Disabled)
+            return new MusicNotes.Sample(frames, sound.MixRate, null, decay);
+        if (sound.LoopMode != AudioStreamWav.LoopModeEnum.Forward)
+            throw new ContentException(file, "loops backward or back and forth, where an instrument's sample is held by a loop that goes forward.");
+        // The marker names the loop's last frame, and Godot's loader gives it as the file does.
+        int end = Math.Min(sound.LoopEnd + 1, frames.Length);
+        if (sound.LoopBegin < 0 || sound.LoopBegin >= end)
+            throw new ContentException(file, $"loops from frame {sound.LoopBegin}, which is not before its loop's end, {end}.");
+        return new MusicNotes.Sample(frames[..end], sound.MixRate, sound.LoopBegin, decay);
     }
 
     /// <summary>

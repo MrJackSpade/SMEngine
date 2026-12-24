@@ -26,7 +26,8 @@ namespace Engine.Input;
 /// as it moves, a step an update for as far as it moves. A swipe is no press, and asks what the menus' direction that way
 /// asks (<see cref="GameInput.WasAsked"/>).
 /// </param>
-public sealed record Pointer(Vector2I? At, bool Moved, bool Pressed, bool Back, int Wheel, bool Tapped = false, Swipe Swiped = Swipe.None)
+/// <param name="Down">Whether it is held down: a mouse's left button. A finger held is among the fingers (<see cref="GameInput.Touches"/>), and never this.</param>
+public sealed record Pointer(Vector2I? At, bool Moved, bool Pressed, bool Back, int Wheel, bool Tapped = false, Swipe Swiped = Swipe.None, bool Down = false)
 {
     /// <summary>A pointer never seen, asked nothing.</summary>
     public static Pointer None { get; } = new(null, false, false, false, 0);

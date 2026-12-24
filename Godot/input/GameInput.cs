@@ -4,8 +4,8 @@ namespace Engine.Input;
 
 /// <summary>
 /// What the player is asking for in one update: the intents held, the intents newly pressed since the update before,
-/// the devices' buttons that went down since then, the pointer (<see cref="Pointer"/>) and the fingers on a touch screen
-/// (<see cref="Touches"/>). Made once per update by the control schemes (<see cref="ControlSchemes"/>), and the same for
+/// the devices' buttons that went down since then, the pointer (<see cref="Pointer"/>), the fingers on a touch screen
+/// (<see cref="Touches"/>), and how far each intent asked for by a stick is pushed (<see cref="PushOf"/>). Made once per update by the control schemes (<see cref="ControlSchemes"/>), and the same for
 /// everything that reads it.
 /// </summary>
 public sealed class GameInput
@@ -16,14 +16,8 @@ public sealed class GameInput
     /// <summary>The actions pressed since the update before.</summary>
     private readonly ImmutableHashSet<GameAction> _pressed;
 
-    /// <summary>The intents the control schemes answered, held or not.</summary>
-    private readonly ImmutableHashSet<GameAction> _answered;
-
-    /// <summary>The game's intents that say how it is played and are pressed by no one (<see cref="Core.GameDefinition.Manners"/>).</summary>
-    private readonly IReadOnlySet<GameAction> _manners;
-
-    /// <summary>The manners of input made by hand, none: every action of it counts as held by the player.</summary>
-    private static readonly IReadOnlySet<GameAction> NoManners = new HashSet<GameAction>();
+    /// <summary>How far each action is pushed that a stick asks for: none but those held.</summary>
+    private readonly ImmutableDictionary<GameAction, Push> _pushes;
 
     /// <summary>Input with the given actions held and newly pressed, the devices' buttons that went down, and the pointer.</summary>
     /// <param name="held">The actions held.</param>
@@ -31,45 +25,42 @@ public sealed class GameInput
     /// <param name="buttonsPressed">The devices' buttons that went down, in the order they went down (<see cref="ButtonsPressed"/>); none when not given.</param>
     /// <param name="pointer">The pointer (<see cref="Pointer"/>); one never seen when not given.</param>
     /// <param name="touches">The fingers on a touch screen (<see cref="Touches"/>); none when not given.</param>
+    /// <param name="pushes">How far each intent is pushed that a stick asks for (<see cref="PushOf"/>); none when not given.</param>
     public GameInput(
         IEnumerable<GameAction> held, IEnumerable<GameAction> pressed, IEnumerable<string>? buttonsPressed = null, Pointer? pointer = null,
-        IEnumerable<Touch>? touches = null)
+        IEnumerable<Touch>? touches = null, IEnumerable<KeyValuePair<GameAction, Push>>? pushes = null)
     {
         _held = [.. held];
         _pressed = [.. pressed];
-        _answered = _held.Union(_pressed);
-        _manners = NoManners;
         ButtonsPressed = [.. buttonsPressed ?? []];
         Pointer = pointer ?? Pointer.None;
         Touches = [.. touches ?? []];
+        _pushes = (pushes ?? []).ToImmutableDictionary();
     }
 
     /// <summary>
-    /// Input with what the control schemes answered, of which <paramref name="manners"/> say how the game is played,
-    /// the devices' buttons that went down, the pointer and the fingers.
+    /// Input with what the control schemes answered, the devices' buttons that went down, the pointer and the fingers.
     /// </summary>
-    /// <param name="intents">What the schemes answered: the intents held, those newly pressed, and every one answered.</param>
-    /// <param name="manners">The game's intents that say how it is played (<see cref="Core.GameDefinition.Manners"/>).</param>
+    /// <param name="intents">What the schemes answered: the intents held and those newly pressed.</param>
     /// <param name="buttonsPressed">The devices' buttons that went down, in the order they went down (<see cref="ButtonsPressed"/>).</param>
     /// <param name="pointer">The pointer (<see cref="Pointer"/>).</param>
     /// <param name="touches">The fingers on a touch screen (<see cref="Touches"/>).</param>
-    internal GameInput(SchemeIntents intents, IReadOnlySet<GameAction> manners, IReadOnlyList<string> buttonsPressed, Pointer pointer, IReadOnlyList<Touch> touches)
-        : this([.. intents.Held], [.. intents.Pressed], [.. intents.Answered], manners, buttonsPressed, pointer, touches)
+    internal GameInput(SchemeIntents intents, IReadOnlyList<string> buttonsPressed, Pointer pointer, IReadOnlyList<Touch> touches)
+        : this([.. intents.Held], [.. intents.Pressed], buttonsPressed, pointer, touches, intents.Pushes.ToImmutableDictionary())
     {
     }
 
     /// <summary>Input of exactly these parts, as the other ways to make one come to.</summary>
     /// <param name="held">The actions held.</param>
     /// <param name="pressed">The actions newly pressed.</param>
-    /// <param name="answered">The actions a scheme answered, held or not.</param>
-    /// <param name="manners">The actions that say how the game is played (<see cref="Core.GameDefinition.Manners"/>).</param>
     /// <param name="buttonsPressed">The devices' buttons that went down, in the order they went down (<see cref="ButtonsPressed"/>).</param>
     /// <param name="pointer">The pointer (<see cref="Pointer"/>).</param>
     /// <param name="touches">The fingers on a touch screen (<see cref="Touches"/>).</param>
+    /// <param name="pushes">How far each intent is pushed that a stick asks for (<see cref="PushOf"/>).</param>
     private GameInput(
-        ImmutableHashSet<GameAction> held, ImmutableHashSet<GameAction> pressed, ImmutableHashSet<GameAction> answered,
-        IReadOnlySet<GameAction> manners, IReadOnlyList<string> buttonsPressed, Pointer pointer, IReadOnlyList<Touch> touches) =>
-        (_held, _pressed, _answered, _manners, ButtonsPressed, Pointer, Touches) = (held, pressed, answered, manners, buttonsPressed, pointer, touches);
+        ImmutableHashSet<GameAction> held, ImmutableHashSet<GameAction> pressed,
+        IReadOnlyList<string> buttonsPressed, Pointer pointer, IReadOnlyList<Touch> touches, ImmutableDictionary<GameAction, Push> pushes) =>
+        (_held, _pressed, ButtonsPressed, Pointer, Touches, _pushes) = (held, pressed, buttonsPressed, pointer, touches, pushes);
 
     /// <summary>
     /// The fingers on a touch screen in this update (#4814, #4846): each by its number, which it keeps while it stays down,
@@ -77,6 +68,13 @@ public sealed class GameInput
     /// let go. Controls on the screen are held by them (<see cref="Ui.ScreenControl"/>).
     /// </summary>
     public IReadOnlyList<Touch> Touches { get; }
+
+    /// <summary>
+    /// How far and at what angle the player asks for <paramref name="action"/>, where a stick asks for it, as aiming any way round
+    /// does; <see cref="Push.None"/> for one asked for by a button alone, or not held.
+    /// </summary>
+    /// <param name="action">What the player may be asking for: an intent of play or one of the menus' actions.</param>
+    public Push PushOf(GameAction action) => _pushes.GetValueOrDefault(action);
 
     /// <summary>The pointer in this update: where it stands and what was asked of it since the update before.</summary>
     public Pointer Pointer { get; }
@@ -95,25 +93,21 @@ public sealed class GameInput
     /// <param name="action">What the player may be asking for: an intent of play or one of the menus' actions.</param>
     public bool IsHeld(GameAction action) => _held.Contains(action);
 
-    /// <summary>
-    /// Whether the player holds anything at all during this update: any intent but those that say how the game is
-    /// played (<see cref="Core.GameDefinition.Manners"/>), which a scheme may hold with nothing pressed (#5230).
-    /// </summary>
-    public bool AnyHeld => _held.Any(action => !_manners.Contains(action));
+    /// <summary>Every action held during this update.</summary>
+    public IReadOnlySet<GameAction> Held => _held;
 
-    /// <summary>Whether the player pressed anything at all this update, leaving out the manners as <see cref="AnyHeld"/> does.</summary>
-    public bool AnyPressed => _pressed.Any(action => !_manners.Contains(action));
+    /// <summary>Every action pressed since the update before.</summary>
+    public IReadOnlySet<GameAction> Pressed => _pressed;
+
+    /// <summary>Whether anything at all is held during this update.</summary>
+    public bool AnyHeld => _held.Count > 0;
+
+    /// <summary>Whether anything at all was pressed since the update before.</summary>
+    public bool AnyPressed => _pressed.Count > 0;
 
     /// <summary>Whether the action was pressed since the update before, even if it has been let go again.</summary>
     /// <param name="action">What the player may have asked for: an intent of play or one of the menus' actions.</param>
     public bool WasPressed(GameAction action) => _pressed.Contains(action);
-
-    /// <summary>
-    /// Whether a control scheme answers <paramref name="action"/> at all, held or not: so a scheme with a button for having
-    /// something out says, by that button let go, that it is put away.
-    /// </summary>
-    /// <param name="action">The intent asked after, which one scheme may have a button for and another not.</param>
-    public bool Answers(GameAction action) => _answered.Contains(action);
 
     /// <summary>
     /// Whether <paramref name="action"/> was asked for since the update before: pressed, or, for a direction of the menus,
@@ -129,34 +123,26 @@ public sealed class GameInput
     public bool AsksBack => WasPressed(GameAction.Cancel) || Pointer.Back;
 
     /// <summary>This input with <paramref name="action"/> neither held nor pressed, as for something that must not see it.</summary>
-    /// <param name="action">The action, which stays answered if it was (<see cref="Answers"/>).</param>
-    public GameInput Without(GameAction action) => new(_held.Remove(action), _pressed.Remove(action), _answered, _manners, ButtonsPressed, Pointer, Touches);
+    /// <param name="action">The action.</param>
+    public GameInput Without(GameAction action) => new(_held.Remove(action), _pressed.Remove(action), ButtonsPressed, Pointer, Touches, _pushes.Remove(action));
 
     /// <summary>This input with <paramref name="held"/> held as well, and <paramref name="pressed"/> pressed as well.</summary>
-    /// <param name="held">The actions held as well, which count as answered (<see cref="Answers"/>).</param>
+    /// <param name="held">The actions held as well.</param>
     /// <param name="pressed">The actions newly pressed as well.</param>
     public GameInput With(IEnumerable<GameAction> held, IEnumerable<GameAction> pressed) =>
-        new(_held.Union(held), _pressed.Union(pressed), _answered.Union(held), _manners, ButtonsPressed, Pointer, Touches);
+        new(_held.Union(held), _pressed.Union(pressed), ButtonsPressed, Pointer, Touches, _pushes);
 
-    /// <summary>This input with what another control scheme answered as well, as the touch controls' is beside the player's.</summary>
+    /// <summary>This input with <paramref name="held"/> held, pushed as <paramref name="push"/> says in place of any push it had: for a scheme that settles which way it is asked for.</summary>
+    /// <param name="held">The action.</param>
+    /// <param name="push">How far and at what angle it is asked for.</param>
+    public GameInput With(GameAction held, Push push) =>
+        new(_held.Add(held), _pressed, ButtonsPressed, Pointer, Touches, push == Push.None ? _pushes.Remove(held) : _pushes.SetItem(held, push));
+
+    /// <summary>This input with what another control scheme answered as well, as the touch controls' is beside the player's; an intent pushed in both is as it is pushed here.</summary>
     /// <param name="intents">What the other scheme answered.</param>
     public GameInput With(SchemeIntents intents)
     {
         ArgumentNullException.ThrowIfNull(intents);
-        return new(_held.Union(intents.Held), _pressed.Union(intents.Pressed), _answered.Union(intents.Answered), _manners, ButtonsPressed, Pointer, Touches);
-    }
-
-    /// <summary>
-    /// Whether exactly the same actions of play are held in this input as in <paramref name="other"/>. The menus' own
-    /// (<see cref="GameAction.IsOfMenus"/>) are left out: a button that gives one gives play's action beside it; and so are the
-    /// manners, which say how the player is played.
-    /// </summary>
-    /// <param name="other">The input compared with, whose manners are left out as this one's name them.</param>
-    public bool HoldsSameAs(GameInput other)
-    {
-        ArgumentNullException.ThrowIfNull(other);
-        // A manner says how the player is played and is not among what is held (#5254): a code held together goes by the rest.
-        return _held.Where(action => !action.IsOfMenus && !_manners.Contains(action)).ToHashSet()
-            .SetEquals(other._held.Where(action => !action.IsOfMenus && !_manners.Contains(action)));
+        return new(_held.Union(intents.Held), _pressed.Union(intents.Pressed), ButtonsPressed, Pointer, Touches, _pushes.AddRange(intents.Pushes.Where(push => !_pushes.ContainsKey(push.Key))));
     }
 }

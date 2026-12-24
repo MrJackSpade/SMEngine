@@ -109,7 +109,7 @@ public abstract partial class DemoMode : PlayingMode
                 if (_played == 0)
                     Session.Darkness.Show(0);
                 _played++;
-                GameMode next = base.Step(_recording.Next());
+                GameMode next = base.Step(Session.Schemes.IntentsOfRecorded(_recording.Next()));
 
                 // Nothing a demo leads to is followed but what the game says is still the demo.
                 if (!ReferenceEquals(next, this) && !StaysTheDemo(next))

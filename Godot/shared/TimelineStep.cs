@@ -19,6 +19,12 @@ public sealed record TimelineStep(string Picture, int Updates, IReadOnlyList<str
     public Engine.Content.PictureTurn Turn { get; init; }
 
     /// <summary>
+    /// How far what the step shows is turned about its own middle, in degrees clockwise, by any amount: the timeline's.
+    /// It is turned after any <see cref="Turn"/> and before the thing shown is mirrored.
+    /// </summary>
+    public int Tilt { get; init; }
+
+    /// <summary>
     /// The pieces shown together in place of one picture, the first the furthest beneath; null for a step of one
     /// picture. <see cref="Picture"/> is then the first of them.
     /// </summary>

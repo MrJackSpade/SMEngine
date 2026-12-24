@@ -50,7 +50,7 @@ public sealed class DecisionAnswers
         if (path.Length == 0 || !content.Has(path))
             return answers;
         HashSet<string> names = [.. asked.Select(decision => decision.Name)];
-        content.ReadLayers(path, given =>
+        content.ReadLayers(path, (given, _) =>
         {
             foreach ((string name, JsonValue answer) in given.Members)
             {

@@ -14,8 +14,8 @@ public sealed class InputPlayback : IInputSource
     /// <summary>The player's files the recording starts from, by their path within the player's folder, each its text.</summary>
     private readonly Dictionary<string, string> _files;
 
-    /// <summary>Each update's inputs down, by name, buttons pressed, pointer and fingers, the first update's first.</summary>
-    private readonly List<(string[] Held, string[] Buttons, Pointer Pointer, Touch[] Touches)> _updates;
+    /// <summary>Each update's inputs down, by name, buttons pressed, pointer, fingers and pushes, the first update's first.</summary>
+    private readonly List<(string[] Held, string[] Buttons, Pointer Pointer, Touch[] Touches, IReadOnlyDictionary<string, Push> Pushes)> _updates;
 
     /// <summary>The picture's size as of each update it changed on, in order.</summary>
     private readonly List<(long Update, int Width, int Height)> _screens;
@@ -30,9 +30,9 @@ public sealed class InputPlayback : IInputSource
     /// <param name="file">The recording's path on disk.</param>
     /// <param name="files">The player's files it starts from, by their path within the player's folder, each its text.</param>
     /// <param name="mods">The mods that change play its session started with.</param>
-    /// <param name="updates">Each update's inputs down, by name, buttons pressed, pointer and fingers, the first update's first.</param>
+    /// <param name="updates">Each update's inputs down, by name, buttons pressed, pointer, fingers and pushes, the first update's first.</param>
     /// <param name="screens">The picture's width and height as of each update it changed on, in order.</param>
-    private InputPlayback(string file, Dictionary<string, string> files, IReadOnlyList<Content.RecordedMod> mods, List<(string[], string[], Pointer, Touch[])> updates, List<(long, int, int)> screens)
+    private InputPlayback(string file, Dictionary<string, string> files, IReadOnlyList<Content.RecordedMod> mods, List<(string[], string[], Pointer, Touch[], IReadOnlyDictionary<string, Push>)> updates, List<(long, int, int)> screens)
     {
         File = file;
         _files = files;
@@ -96,7 +96,7 @@ public sealed class InputPlayback : IInputSource
                 throw new InvalidDataException($"{file} is no recording of a form this game plays: its first line is {lines[0]}.");
         }
 
-        var updates = new List<(string[], string[], Pointer, Touch[])>();
+        var updates = new List<(string[], string[], Pointer, Touch[], IReadOnlyDictionary<string, Push>)>();
         var screens = new List<(long, int, int)>();
 
         // The pointer stays where it last moved to, as the recording writes where it stands only as it moves.
@@ -104,6 +104,9 @@ public sealed class InputPlayback : IInputSource
 
         // The fingers stay as they were last written, as the recording writes them only as they change.
         Touch[] touches = [];
+
+        // And the inputs on sticks stay pushed as they were last written.
+        IReadOnlyDictionary<string, Push> pushes = InputSample.NoPushes;
         for (int index = 1; index < lines.Length; index++)
         {
             var line = new RecordingLine();
@@ -120,7 +123,7 @@ public sealed class InputPlayback : IInputSource
                     pointerAt = new Godot.Vector2I(moved[0], moved[1]);
                 }
 
-                var pointer = new Pointer(pointerAt, line.Pointer is not null, line.Press == true, line.Back == true, line.Wheel ?? 0, line.Tap == true, line.Swipe ?? Swipe.None);
+                var pointer = new Pointer(pointerAt, line.Pointer is not null, line.Press == true, line.Back == true, line.Wheel ?? 0, line.Tap == true, line.Swipe ?? Swipe.None, line.Down == true);
                 if (line.Touches is { } fingers)
                 {
                     if (fingers.Any(finger => finger.Count != 3))
@@ -128,7 +131,14 @@ public sealed class InputPlayback : IInputSource
                     touches = [.. fingers.Select(finger => new Touch(finger[2], new Godot.Vector2I(finger[0], finger[1])))];
                 }
 
-                updates.Add(([.. held], [.. Required(file, index, line.Buttons, "buttons")], pointer, touches));
+                if (line.Pushes is { } pushed)
+                {
+                    if (pushed.Values.Any(place => place.Count != 2 || place.Any(part => part is < -Push.Reach or > Push.Reach)))
+                        throw new InvalidDataException($"{file}, line {index + 1}: {lines[index]} gives an input's push other than as how far across and down it is.");
+                    pushes = pushed.ToDictionary(push => push.Key, push => Push.To(push.Value[0], push.Value[1]));
+                }
+
+                updates.Add(([.. held], [.. Required(file, index, line.Buttons, "buttons")], pointer, touches, pushes));
             }
             else if (line.Screen is { } screen)
             {
@@ -209,11 +219,15 @@ public sealed class InputPlayback : IInputSource
     /// last stood, asked nothing.
     /// </remarks>
     public Pointer TakePointer() => _given >= 1 && _given <= _updates.Count ? _updates[_given - 1].Pointer
-        : _updates.Count > 0 ? _updates[^1].Pointer with { Moved = false, Pressed = false, Back = false, Wheel = 0, Tapped = false, Swiped = Swipe.None } : Pointer.None;
+        : _updates.Count > 0 ? _updates[^1].Pointer with { Moved = false, Pressed = false, Back = false, Wheel = 0, Tapped = false, Swiped = Swipe.None, Down = false } : Pointer.None;
 
     /// <inheritdoc/>
     /// <remarks>The fingers the recording has in the update whose inputs were last given; once the recording is over, none.</remarks>
     public IReadOnlyList<Touch> TakeTouches() => _given >= 1 && _given <= _updates.Count ? _updates[_given - 1].Touches : [];
+
+    /// <inheritdoc/>
+    /// <remarks>How far the recording has each input pushed in the update whose inputs were last given; once the recording is over, none.</remarks>
+    public IReadOnlyDictionary<string, Push> TakePushes(ControlSchemes schemes) => _given >= 1 && _given <= _updates.Count ? _updates[_given - 1].Pushes : InputSample.NoPushes;
 
     /// <summary>Fills a line's class from line <paramref name="index"/> of the recording.</summary>
     /// <param name="file">The recording's path, for what is said where the line cannot be read.</param>

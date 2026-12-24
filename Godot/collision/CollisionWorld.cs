@@ -107,4 +107,30 @@ public sealed class CollisionWorld
 
         return found;
     }
+
+    /// <summary>
+    /// The first enabled collider of <paramref name="role"/> that <paramref name="rect"/> overlaps, in registration order,
+    /// that <paramref name="matches"/> says is one, given <paramref name="state"/>; none where none is. It makes nothing
+    /// as it looks, for what asks over and over within an update.
+    /// </summary>
+    /// <param name="rect">The rectangle, in room pixels.</param>
+    /// <param name="role">The role of collider looked for.</param>
+    /// <param name="except">An owner whose own colliders are left out.</param>
+    /// <param name="state">What <paramref name="matches"/> is given with each collider.</param>
+    /// <param name="matches">Whether a collider overlapped is the one looked for.</param>
+    public Collider? FirstOverlapping<TState>(PixelRect rect, ColliderRole role, ICollisionOwner? except, TState state, Func<TState, Collider, bool> matches)
+    {
+        ArgumentNullException.ThrowIfNull(matches);
+        foreach (Collider collider in _colliders)
+        {
+            if (!collider.Enabled || collider.Role != role)
+                continue;
+            if (except is not null && ReferenceEquals(collider.CollisionOwner, except))
+                continue;
+            if (rect.Overlaps(collider.RoomRect) && matches(state, collider))
+                return collider;
+        }
+
+        return null;
+    }
 }

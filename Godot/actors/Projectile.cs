@@ -102,10 +102,49 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, Ui.IRecoloured
         Velocity = velocity;
         _settings = settings;
         _launcher = launcher;
-        Direction = DirectionName(velocity);
-        (_launchedAcross, _launchedDown) = (velocity.X.IsZero ? 0 : velocity.X.IsNegative ? -1 : 1, velocity.Y.IsZero ? 0 : velocity.Y.IsNegative ? -1 : 1);
+        SetWay(velocity);
         (_width, _height) = (settings.Width, settings.Height);
         (_launchedAt, _launchedWith, _flown) = (at, velocity, 0);
+        _heading = null;
+        ShowHeading();
+    }
+
+    /// <summary>
+    /// The heading it was sent along (<see cref="Head"/>) and its speed along that, which an accelerating motion gains on;
+    /// null for one launched by its speeds across and down.
+    /// </summary>
+    private (Heading Along, Pixels Speed)? _heading;
+
+    /// <summary>
+    /// Sends a projectile just launched (<see cref="Launch"/>) along any heading, not one of the eight ways alone. Its data
+    /// files are named for the nearest of the eight, its picture is turned the rest of the way, and it meets the terrain as
+    /// one launched that nearest way does. A motion that gains speed gains it along the heading, so its line stays straight.
+    /// </summary>
+    /// <param name="heading">The way it goes.</param>
+    /// <param name="speed">How far it goes along that in an update.</param>
+    public void Head(Heading heading, Pixels speed)
+    {
+        _heading = (heading, speed);
+        Velocity = heading.Velocity(speed);
+        _launchedWith = Velocity;
+        _hit = Hit with { Direction = Velocity.OverOneUpdate };
+        SetWay(Heading.Of(heading.NearestOfEight).Velocity(Pixels.FromWhole(1)));
+        ShowHeading();
+    }
+
+    /// <summary>Has it be named for, and meet the terrain as, one launched at <paramref name="velocity"/>.</summary>
+    /// <param name="velocity">A speed across and down, of which only the signs count.</param>
+    private void SetWay(PixelVelocity velocity)
+    {
+        Direction = DirectionName(velocity);
+        (_launchedAcross, _launchedDown) = (velocity.X.IsZero ? 0 : velocity.X.IsNegative ? -1 : 1, velocity.Y.IsZero ? 0 : velocity.Y.IsNegative ? -1 : 1);
+    }
+
+    /// <summary>Turns its picture from the nearest of the eight ways, which it is drawn as, to its heading; one with no heading is as it is drawn.</summary>
+    private void ShowHeading()
+    {
+        if (_visual is not null)
+            _visual.Rotation = _heading is { } sent ? Heading.Of(sent.Along.NearestOfEight).StepsTo(sent.Along) * MathF.Tau / Heading.PerTurn : 0;
     }
 
     /// <summary>
@@ -226,6 +265,7 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, Ui.IRecoloured
             _visual = new ActorVisual { Name = "Visual", Picture = picture, PictureOffset = new Vector2I(x, y) };
             AddChild(_visual);
             _visual.Bind(room.Content);
+            ShowHeading();
             if (_timeline is not null)
                 _visual.Show(_timeline.Current);
 
@@ -296,11 +336,11 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, Ui.IRecoloured
     public object Seen => _seen ??= new Engine.Looks.SeenShot(this);
 
     /// <summary>
-    /// The middle of the picture it shows now, in the room, mirrored as the picture is; its own place where it shows none:
+    /// The middle of the picture it shows now, in the room, mirrored and turned as the picture is; its own place where it shows none:
     /// for a look drawn in its place.
     /// </summary>
     internal (double X, double Y) ShownMiddle => _visual is { } visual
-        ? (Position.X.ToNumber() + visual.ShownMiddle.X, Position.Y.ToNumber() + visual.ShownMiddle.Y)
+        ? (Position.X.ToNumber() + visual.TurnedMiddle.X, Position.Y.ToNumber() + visual.TurnedMiddle.Y)
         : (Position.X.ToNumber(), Position.Y.ToNumber());
 
     /// <summary>Which step of its timeline it shows now, counted from nought; none where it plays none: for a look drawn in its place.</summary>
@@ -862,6 +902,11 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, Ui.IRecoloured
     {
         switch (_settings.Motion)
         {
+            // One given another speed since goes on by that, not back to its heading.
+            case ProjectileMoves.Accelerating when _heading is { } sent && Velocity == sent.Along.Velocity(sent.Speed):
+                _heading = (sent.Along, Limit(sent.Speed + _settings.Acceleration));
+                Velocity = sent.Along.Velocity(_heading.Value.Speed);
+                break;
             case ProjectileMoves.Accelerating:
                 Velocity = new PixelVelocity(Faster(Velocity.X), Faster(Velocity.Y));
                 break;
@@ -1146,8 +1191,7 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, Ui.IRecoloured
         PixelRect edge = LeadingStrip(across, backward);
         // A square of the room a way out lies over stops the edge, and so does one that something standing as part
         // of the room lies in, a door's cap or a gate: such a thing is blocks to the shot, like any others.
-        ShotEdgeMeeting met = room.Terrain.MeetShotEdge(
-            edge, across, Position.X.Whole, Position.Y.Whole, square => room.HasExitOver(square) || room.HasStandingSolidOver(square, _launcher));
+        ShotEdgeMeeting met = room.MeetShotEdge(edge, across, Position.X.Whole, Position.Y.Whole, _launcher);
         bool passes = _settings.MeetingTerrain is ProjectileTerrain.PassesThrough or ProjectileTerrain.PassesThroughAndHits;
         StrikeWithEdge(room, edge, across, met.Reached);
         if (passes || !met.Stops)

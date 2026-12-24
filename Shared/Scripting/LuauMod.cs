@@ -158,11 +158,12 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <summary>Makes the code's side of one of the game's things, whose functions are a file's, or none's where that is 0, and those offered its kind.</summary>
     /// <param name="module">The number of the file's table of functions; 0 for a thing whose own functions no file gives.</param>
     /// <param name="kind">What kind of thing it is, one the code has been offered or told of.</param>
+    /// <param name="lent">Whether it is given to the code once and is the code's from then on: never forgotten (<see cref="Forget"/>), but gone once the code holds it no more, its handle then given to the next one lent.</param>
     /// <returns>What the code knows it by from now on, until it is forgotten.</returns>
-    public ModHandle Make(int module, string kind)
+    public ModHandle Make(int module, string kind, bool lent = false)
     {
         byte* error = stackalloc byte[ErrorSize];
-        int thing = ModMake(_native, module, kind, error, ErrorSize);
+        int thing = ModMake(_native, module, kind, lent ? 1 : 0, error, ErrorSize);
         return thing != 0 ? new(thing) : throw Failed(error);
     }
 
@@ -541,12 +542,13 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <param name="mod">The code that is to know it.</param>
     /// <param name="module">The number of the table whose functions are its own; 0 for none.</param>
     /// <param name="kind">Its kind, whose offered functions it has too.</param>
+    /// <param name="lent">1 for one kept only for as long as the code holds it once given it; 0 for one kept until it is forgotten.</param>
     /// <param name="error">Where what went wrong is written, in UTF-8, ended by a zero.</param>
     /// <param name="errorSize">How many bytes there is room for there.</param>
     /// <returns>The thing's handle; 0 for an error.</returns>
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial int ModMake(nint mod, int module, string kind, byte* error, int errorSize);
+    private static partial int ModMake(nint mod, int module, string kind, int lent, byte* error, int errorSize);
 
     /// <summary>Forgets a thing that is gone: code that kept it is told so when it next gives it to the game.</summary>
     /// <param name="mod">The code that knows it.</param>

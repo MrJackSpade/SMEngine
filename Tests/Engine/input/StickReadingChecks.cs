@@ -43,4 +43,21 @@ public sealed class StickReadingChecks
         Expect.Equal(0, Read(StickReading.Standard with { Deadzone = 0 }, 0, 0).Length, "a stick at rest is nothing");
         Expect.True(Read(StickReading.Standard with { Deadzone = 0.5f }, 0.4f, 0).Length == 0, "nor a push short of a deadzone set higher");
     }
+
+    /// <summary>A push is given in 256ths of the stick's reach, no further than all of it, and as nothing short of the deadzone, measured round the middle.</summary>
+    [Check]
+    public void APushIsGivenInPartsOfTheSticksReach()
+    {
+        var reading = new StickReading(0.5f, 1);
+        Expect.Equal((128, -256), reading.Push(0.5f, -1.2f));
+        Expect.Equal((102, 102), reading.Push(0.4f, 0.4f), "neither way alone reaches the deadzone, and both together do");
+        Expect.Equal((0, 0), reading.Push(0.3f, 0.3f));
+    }
+
+    /// <summary>A way of a stick says which stick it is of, and what is no stick's says none.</summary>
+    [Check]
+    public void AWayOfAStickIsOfThatStick()
+    {
+        Expect.Equal("0 0 1 1 none none", string.Join(" ", new[] { "axis:0-", "axis:1+", "axis:2+", "axis:3-", "axis:5+", "pad:1" }.Select(button => StickReading.StickOf(button)?.ToString() ?? "none")));
+    }
 }

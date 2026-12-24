@@ -110,10 +110,22 @@ public sealed class ControllerInput(Options options)
         return held;
     }
 
-    /// <summary>The ways the sticks of <paramref name="device"/> are pushed, each as an axis's binding.</summary>
+    /// <summary>The ways the sticks of <paramref name="device"/> are pushed, each as an axis's binding, and each stick pushed at all, as the whole stick's (<see cref="Sticks.Binding"/>).</summary>
     /// <param name="device">Godot's number for the controller.</param>
-    public IEnumerable<string> SticksOf(int device) =>
-        StickReading.Sticks.SelectMany(stick => options.Stick.Ways(stick.Across, stick.Down, GetJoyAxis(device, (int)stick.Across), GetJoyAxis(device, (int)stick.Down)));
+    public IEnumerable<string> SticksOf(int device)
+    {
+        Sticks pushed = PushOf(device);
+        return StickReading.Sticks.SelectMany(stick => options.Stick.Ways(stick.Across, stick.Down, GetJoyAxis(device, (int)stick.Across), GetJoyAxis(device, (int)stick.Down)))
+            .Concat(Enumerable.Range(0, StickReading.Sticks.Count).Select(Sticks.Binding).Where(stick => pushed[stick] != default));
+    }
+
+    /// <summary>How far the two sticks of <paramref name="device"/> are pushed.</summary>
+    /// <param name="device">Godot's number for the controller.</param>
+    public Sticks PushOf(int device)
+    {
+        (int X, int Y) Of(JoyAxis across, JoyAxis down) => options.Stick.Push(GetJoyAxis(device, (int)across), GetJoyAxis(device, (int)down));
+        return new Sticks(Of(JoyAxis.LeftX, JoyAxis.LeftY), Of(JoyAxis.RightX, JoyAxis.RightY));
+    }
 
     /// <summary>Whether a binding is of a stick pushed one way, not of another axis, as a trigger is, or of a button.</summary>
     /// <param name="button">The binding (<see cref="Options.Bindings"/>).</param>

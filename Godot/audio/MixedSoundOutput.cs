@@ -27,6 +27,9 @@ public sealed class MixedSoundOutput : ISoundOutput
     /// <summary>How loud the music and the sounds are mixed, each a share of full.</summary>
     private float _musicVolume = 1, _soundVolume = 1;
 
+    /// <summary>How many times as loud as that the music is, while a piece is heard over it.</summary>
+    private float _musicGain = 1;
+
     /// <summary>
     /// The speed each playback is mixed at so that it steps through a sound made at <see cref="SampleRate"/> one frame
     /// for each frame it gives. Godot's resampler steps by <c>stream rate × speed ÷ mix rate</c> in fixed point of 16
@@ -73,6 +76,9 @@ public sealed class MixedSoundOutput : ISoundOutput
     /// <inheritdoc/>
     public void SetVolumes(float music, float sounds) => (_musicVolume, _soundVolume) = (music, sounds);
 
+    /// <inheritdoc/>
+    public void SetMusicGain(float gain) => _musicGain = gain;
+
     /// <summary>
     /// Mixes the next <paramref name="frames"/> frames of everything playing into <paramref name="into"/>, left then
     /// right for each frame, as sixteen-bit samples held within their range. A sound that ends stops playing.
@@ -92,7 +98,7 @@ public sealed class MixedSoundOutput : ISoundOutput
                 _channels.Remove(channel);
         }
 
-        if (_music is not null && !AddInto(_music, frames, sum, _musicVolume, pan: 0))
+        if (_music is not null && !AddInto(_music, frames, sum, _musicVolume * _musicGain, pan: 0))
             _music = null;
         if (_musicSoundEffects is not null && !AddInto(_musicSoundEffects, frames, sum, _soundVolume, pan: 0))
             _musicSoundEffects = null;

@@ -51,6 +51,67 @@ public sealed class LookPassChecks
         Expect.Equal(0, Drawn(trail).Count);
     }
 
+    /// <summary>
+    /// A pass at rest from the first makes no picture and is not drawn, and is read as clear; its code has it drawn, beginning from a
+    /// clear picture with the values given it before, after the passes before it; and at rest again it is not drawn and is read as clear.
+    /// </summary>
+    [Check]
+    public void APassAtRestIsNeitherMadeNorDrawnUntilItsCodeHasItDrawnAndThenBeginsFromAClearPictureEachTime()
+    {
+        using var mod = new LookMod("passes", """
+            { "of": "rooms", "code": "looks/passes/look.luau",
+              "pens": { "over": { "depth": "overlay", "shader": "looks/passes/waves.gdshader" } },
+              "passes": { "settle": { "shader": "looks/passes/waves.gdshader", "width": 8, "height": 6, "covers": "view", "rounds": 3, "at_rest": true },
+                          "colour": { "shader": "looks/passes/waves.gdshader", "width": 8, "height": 8, "covers": "view", "reads": ["settle"] } } }
+            """, """
+            local Look = {}
+            function Look.draw(self)
+                self.frames = (self.frames or 0) + 1
+                local settle = self:pass("settle")
+                if self.frames == 1 then settle:set("level", 0.25) end
+                settle:set_resting(self.frames ~= 2 and self.frames ~= 3 and self.frames ~= 5)
+            end
+            return Look
+            """);
+        using var world = Begun(mod);
+        LookPass settle = PassOf(world, "settle"), colour = PassOf(world, "colour");
+        Expect.Equal(0, PicturesOf(settle).Count());
+
+        for (int frame = 1; frame <= 2; frame++)
+        {
+            Frame(world, updates: 1);
+            Expect.Equal(0, PicturesOf(settle).Count());
+            Clear(Drawn(colour).Single().GetShaderParameter("pass_settle"));
+        }
+
+        // Its code had it drawn in the second frame: from the third it is, from a clear picture, its own pictures before those of the pass that reads it.
+        Frame(world, updates: 1);
+        Rounds(settle, 3, steps: 1);
+        Clear(Drawn(settle)[0].GetShaderParameter("last"));
+        Expect.Equal(0.25f, (float)Drawn(settle)[0].GetShaderParameter("level"));
+        Expect.True(PicturesOf(settle).All(own => Order(world, own) < PicturesOf(colour).Min(read => Order(world, read))), "it is drawn before the pass that reads it");
+        Expect.True(Drawn(colour).Single().GetShaderParameter("pass_settle").Obj is ViewportTexture, "what reads it reads what it drew");
+
+        // Going on, it begins from what it drew, not from clear.
+        Frame(world, updates: 1);
+        Expect.True(Drawn(settle)[0].GetShaderParameter("last").Obj is ViewportTexture, "it goes on from what it drew");
+
+        // At rest from the frame before, and then drawn again: from clear.
+        Frame(world, updates: 1);
+        Expect.Equal(0, Drawn(settle).Count);
+        Clear(Drawn(colour).Single().GetShaderParameter("pass_settle"));
+        Frame(world, updates: 1);
+        Rounds(settle, 3, steps: 1);
+        Clear(Drawn(settle)[0].GetShaderParameter("last"));
+
+        static void Clear(Variant read)
+        {
+            Image image = (read.Obj as ImageTexture ?? throw new CheckFailedException("a clear picture is read")).GetImage();
+            Expect.Equal(new Vector2I(8, 6), image.GetSize());
+            Expect.True(image.IsInvisible(), "nothing is in it");
+        }
+    }
+
     /// <summary>A pass that names another is handed the picture that one drew last this frame and the area it covers, and is drawn after all of its pictures, those made later too.</summary>
     [Check]
     public void APassReadsThePictureOfAnotherPassOfItsLookAsDrawnBeforeItThisFrameAndStillAfterItMakesPictures()

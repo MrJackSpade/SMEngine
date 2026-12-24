@@ -10,7 +10,7 @@ namespace Engine.Looks;
 /// A picture a thing of the game showed, as a look sees it (#5311): one of an enemy's as it died, fixed as it was then, since
 /// the thing is gone by the time a look is told, or one a thing shows as a look asks. A pen draws it as the game showed it (<c>pen:picture_seen</c>), and it says
 /// the colour of each of its pixels as shown (<c>pixels</c>), both worked out on the computer from the picture's file, its
-/// colours changed as the game changed them and mirrored as it was, never read from the
+/// colours changed as the game changed them, and turned and mirrored as it was, never read from the
 /// graphics card.
 /// </summary>
 [ModKind("seen_picture", ForLooks = true)]
@@ -28,6 +28,12 @@ public sealed partial class SeenPicture
     /// <summary>Whether it was drawn mirrored left to right.</summary>
     private readonly bool _mirrored;
 
+    /// <summary>How far it was drawn turned about its middle, in degrees clockwise before it was mirrored.</summary>
+    private readonly int _tilt;
+
+    /// <summary>The limb of it that was drawn turned, and where its top left lay from its thing's own place then, before it was mirrored; none where it was drawn whole.</summary>
+    private readonly (PictureBend Limb, Vector2I Offset)? _bend;
+
     /// <summary>Where its top left pixel was drawn in the room, and its size, in pixels.</summary>
     private readonly int _x, _y, _width, _height;
     private readonly double _solidity;
@@ -37,15 +43,20 @@ public sealed partial class SeenPicture
     /// <param name="picture">The picture, by its path within the assets tree.</param>
     /// <param name="swaps">How the game had changed its colours.</param>
     /// <param name="mirrored">Whether it was drawn mirrored left to right.</param>
-    /// <param name="x">How far across the room its left edge was drawn.</param>
-    /// <param name="y">How far down the room its top edge was drawn.</param>
+    /// <param name="tilt">How far it was drawn turned about its middle, in degrees clockwise.</param>
+    /// <param name="bend">The limb of it that was drawn turned, and where its top left lay from its thing's own place, before it was mirrored; none where it was drawn whole.</param>
+    /// <param name="x">How far across the room its left edge was drawn, before any tilt.</param>
+    /// <param name="y">How far down the room its top edge was drawn, before any tilt.</param>
     /// <param name="width">How wide it is, in pixels.</param>
     /// <param name="height">How high it is, in pixels.</param>
     /// <param name="solidity">How solid it was shown, from 0, not at all, to 1, wholly.</param>
-    private SeenPicture(ContentLibrary content, string picture, IReadOnlyList<ColourSwap> swaps, bool mirrored, int x, int y, int width, int height, double solidity)
+    private SeenPicture(ContentLibrary content, string picture, IReadOnlyList<ColourSwap> swaps, bool mirrored, int tilt, (PictureBend Limb, Vector2I Offset)? bend, int x, int y, int width, int height, double solidity)
     {
-        (_content, _picture, _swaps, _mirrored) = (content, picture, swaps, mirrored);
+        (_content, _picture, _swaps, _mirrored, _tilt, _bend) = (content, picture, swaps, mirrored, tilt, bend);
         (_x, _y, _width, _height, _solidity) = (x, y, width, height, solidity);
+        // Tilted, it is as large as what it lies within then, about the same middle, so mirrored or not it begins as far out.
+        if (tilt != 0)
+            (_x, _y, _width, _height) = (x + Shown.From.X, y + Shown.From.Y, Shown.Width, Shown.Height);
     }
 
     /// <summary>
@@ -61,11 +72,12 @@ public sealed partial class SeenPicture
         if (visual.ShownPicture is not { } texture || visual.Picture.Length == 0 || !visual.IsVisibleInTree())
             return null;
         Vector2 size = texture.GetSize();
-        Vector2I offset = visual.ShownOffset;
-        Vector2 place = room.ToLocal(visual.GlobalPosition);
-        float left = visual.ShownMirrored ? -(offset.X + size.X) : offset.X;
-        return new SeenPicture(room.Content, visual.ShownName, visual.ShownSwaps, visual.ShownMirrored,
-            (int)Math.Floor(place.X + left), (int)Math.Floor(place.Y + offset.Y), (int)size.X, (int)size.Y, SolidityOf(visual, room));
+        Vector2 corner = room.ToLocal(visual.GlobalPosition) + visual.TurnedMiddle - size / 2;
+        // What shows it may be turned too, as a shot to its heading: by whole degrees, and the other way about before it is mirrored.
+        int turned = (int)MathF.Round(Mathf.RadToDeg(visual.Rotation)) % 360;
+        return new SeenPicture(room.Content, visual.ShownName, visual.ShownSwaps, visual.ShownMirrored, visual.ShownTilt + (visual.ShownMirrored ? -turned : turned),
+            visual.ShownBend is { } bend ? (bend, visual.ShownOffset) : null,
+            (int)Math.Floor(corner.X), (int)Math.Floor(corner.Y), (int)size.X, (int)size.Y, SolidityOf(visual, room));
     }
 
     /// <summary>How solid <paramref name="visual"/> is shown in <paramref name="room"/>: its own share, and that of each thing it is held in up to the room, a group drawn as one picture having one of its own.</summary>
@@ -81,8 +93,8 @@ public sealed partial class SeenPicture
         return solid;
     }
 
-    /// <summary>It as the game showed it: its colours changed and mirrored as they were.</summary>
-    internal ContentLibrary.ShownPicture Shown => _content.Shown(_picture, _swaps, _mirrored);
+    /// <summary>It as the game showed it: its colours changed, a limb of it turned, and turned and mirrored as it was.</summary>
+    internal ContentLibrary.ShownPicture Shown => _content.Shown(_picture, _swaps, _mirrored, _tilt, _bend);
 
     /// <summary>Where its top left pixel was drawn in the room, and its size: what a pen draws it over.</summary>
     internal Rect2 Place => new(_x, _y, _width, _height);

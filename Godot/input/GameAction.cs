@@ -77,7 +77,7 @@ public readonly record struct GameAction(string Name)
 
     /// <summary>
     /// Whether only menus and messages read it. Each such intent is on buttons that give play one of its own as well, so what
-    /// play is asked for is what is held besides them (<see cref="GameInput.HoldsSameAs"/>).
+    /// play is asked for is what is held besides them.
     /// </summary>
     public bool IsOfMenus => this == Confirm || this == Cancel || Name.StartsWith(MenuPrefix, StringComparison.Ordinal);
 

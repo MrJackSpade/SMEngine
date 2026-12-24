@@ -6,6 +6,6 @@ public enum SchemeInputKind
     /// <summary>Held or not.</summary>
     Button,
 
-    /// <summary>Pulled some way from its middle, and so far: on a touch screen alone.</summary>
+    /// <summary>Pulled some way from its middle, and so far: a stick laid over a touch screen, or the whole of one of a controller's.</summary>
     Stick,
 }

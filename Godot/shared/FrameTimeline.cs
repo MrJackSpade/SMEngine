@@ -19,6 +19,7 @@ namespace Engine.Shared;
 /// sprites shown together where each lies from the step's offset, each with a "turn" of its own if it has one, and "from" (left, top, width, height) where only a piece of the picture shows. "turn",
 /// on the timeline or on a step, shows the step turned about the place of the thing shown, its offset with it: one
 /// drawing shown each way a thing faces. A turn is the number of <see cref="PictureTurn"/>'s flags.
+/// "tilt", on the timeline, shows each of its pictures turned about its own middle, that many degrees clockwise.
 /// </remarks>
 public sealed class FrameTimeline
 {
@@ -71,6 +72,7 @@ public sealed class FrameTimeline
             {
                 Offset = step.Offset is { } own ? (offset.X + own.X, offset.Y + own.Y) : offset,
                 Turn = step.Turn is null ? turn : TurnOf(step.Turn),
+                Tilt = data.Tilt ?? 0,
                 Pieces = step.Pieces is { } pieces ? [.. pieces.Select(piece => new TimelinePiece(piece.Picture, (piece.X, piece.Y), TurnOf(piece.Turn))
                 {
                     From = piece.From switch

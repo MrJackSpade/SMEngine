@@ -22,6 +22,9 @@ public sealed class SoundPlayers(Node parent) : ISoundOutput, IDisposable
     /// <summary>How loud the music and the sounds play, each a share of full.</summary>
     private float _musicVolume = 1, _soundVolume = 1;
 
+    /// <summary>How many times as loud as that the music is, while a piece is heard over it.</summary>
+    private float _musicGain = 1;
+
     /// <summary>A channel's player, its bus by name, and the panner on the bus.</summary>
     /// <param name="Player">What plays the channel's sound.</param>
     /// <param name="Bus">The bus it plays on, which this output removes as it is disposed of.</param>
@@ -70,7 +73,7 @@ public sealed class SoundPlayers(Node parent) : ISoundOutput, IDisposable
     /// <inheritdoc/>
     public void PlayMusic(AudioStream? music, AudioStream? soundEffects)
     {
-        _music ??= Add("Music", _musicVolume);
+        _music ??= Add("Music", _musicVolume * _musicGain);
         _musicSoundEffects ??= Add("MusicSoundEffects", _soundVolume);
         Start(_music, music);
         Start(_musicSoundEffects, soundEffects);
@@ -95,11 +98,21 @@ public sealed class SoundPlayers(Node parent) : ISoundOutput, IDisposable
             return;
         (_musicVolume, _soundVolume) = (music, sounds);
         if (_music is not null)
-            _music.VolumeLinear = music;
+            _music.VolumeLinear = music * _musicGain;
         if (_musicSoundEffects is not null)
             _musicSoundEffects.VolumeLinear = sounds;
         foreach ((string name, Channel channel) in _channels)
             channel.Player.VolumeLinear = (_musical.Contains(name) ? music : sounds) * _gains.GetValueOrDefault(name, 1);
+    }
+
+    /// <inheritdoc/>
+    public void SetMusicGain(float gain)
+    {
+        if (gain == _musicGain)
+            return;
+        _musicGain = gain;
+        if (_music is not null)
+            _music.VolumeLinear = _musicVolume * gain;
     }
 
     /// <summary>Removes the channels' buses from the audio server; their players go with the node they are beneath.</summary>

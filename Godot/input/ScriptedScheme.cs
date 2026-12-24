@@ -33,6 +33,7 @@ public sealed class ScriptedScheme : ControlScheme
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         Name = name;
         Inputs = InputsOf(data);
+        Rules = data.Rules ?? [];
         _code = code ?? throw new ArgumentNullException(nameof(code));
     }
 
@@ -41,6 +42,9 @@ public sealed class ScriptedScheme : ControlScheme
 
     /// <inheritdoc/>
     public override IReadOnlyList<SchemeInput> Inputs { get; }
+
+    /// <summary>The names of the rules its data says it plays by (<see cref="ControlSchemeData.Rules"/>), which are the game's to know.</summary>
+    public IReadOnlyList<string> Rules { get; }
 
     /// <inheritdoc/>
     public override void Step(SchemeInputs inputs, SchemeSituation situation, SchemeIntents intents)
@@ -55,14 +59,14 @@ public sealed class ScriptedScheme : ControlScheme
 
     /// <summary>The inputs <paramref name="data"/> declares.</summary>
     /// <param name="data">The scheme's data; an input it gives no buttons has none until the player gives it one.</param>
-    internal static IReadOnlyList<SchemeInput> InputsOf(ControlSchemeData data) => [.. data.Inputs.Select(input => new SchemeInput(input.Key, input.Value.Name, input.Value.Buttons ?? []))];
+    internal static IReadOnlyList<SchemeInput> InputsOf(ControlSchemeData data) => [.. data.Inputs.Select(input => new SchemeInput(input.Key, input.Value.Name, input.Value.Buttons ?? [], Kind: input.Value.Kind ?? SchemeInputKind.Button))];
 
-    /// <summary>The names of the schemes <paramref name="content"/> has: their files', in order.</summary>
+    /// <summary>The names of the schemes <paramref name="content"/> has: their files', in order. The mods' intents and their rules of the controls lie beside them, and are none.</summary>
     /// <param name="content">The game's content, with the mods laid over it.</param>
     public static IReadOnlyList<string> NamesIn(ContentLibrary content)
     {
         ArgumentNullException.ThrowIfNull(content);
-        return [.. content.FilesWithin(Folder).Where(file => file.EndsWith(Ending, StringComparison.Ordinal)).Select(file => file[..^Ending.Length])];
+        return [.. content.FilesWithin(Folder).Where(file => file.EndsWith(Ending, StringComparison.Ordinal) && $"{Folder}/{file}" is not (DeclaredIntents.File or ControlRules.File)).Select(file => file[..^Ending.Length])];
     }
 
     /// <summary>The data of the scheme named <paramref name="name"/>.</summary>
@@ -110,8 +114,6 @@ public sealed class ScriptedScheme : ControlScheme
         {
             if (data.Screen is not null)
                 return "is physical, and gives controls on the screen.";
-            if (data.Inputs.FirstOrDefault(input => input.Value.Kind == SchemeInputKind.Stick).Key is { } stick)
-                return $"is physical, and its input \"{stick}\" is a stick: only a touch screen has those.";
             foreach (string button in data.Inputs.Values.SelectMany(input => input.Buttons ?? []))
             {
                 try
@@ -124,11 +126,20 @@ public sealed class ScriptedScheme : ControlScheme
                 }
             }
 
+            foreach ((string input, SchemeInputData given) in data.Inputs)
+            {
+                bool onStick = given.Kind == SchemeInputKind.Stick;
+                if (given.Buttons?.FirstOrDefault(button => Sticks.NumberOf(button) is not null != onStick) is { } unfit)
+                    return onStick ? $"has its input \"{input}\", a stick, on \"{unfit}\", which is no whole stick." : $"has its input \"{input}\", a button, on \"{unfit}\", a whole stick.";
+            }
+
             return null;
         }
 
         if (data.Inputs.FirstOrDefault(input => input.Value.Buttons is not null).Key is { } bound)
             return $"is for a touch screen, and gives \"{bound}\" buttons.";
+        if (data.Rules is not null)
+            return "is for a touch screen, and gives rules: the scheme it is laid over plays by its own.";
         if (data.Inputs.Keys.FirstOrDefault(input => data.Screen?.ContainsKey(input) != true) is { } unplaced)
             return $"lays its input \"{unplaced}\" nowhere on the screen.";
         if (data.Screen!.Keys.FirstOrDefault(placed => !data.Inputs.ContainsKey(placed)) is { } unknown)

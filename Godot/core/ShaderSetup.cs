@@ -201,7 +201,7 @@ public partial class ShaderSetup : Control
     /// <summary>The version of the looks' shaders <paramref name="looks"/>: a hash of their texts.</summary>
     /// <param name="looks">The shaders, whose order counts and where they are from does not.</param>
     private static string LooksVersion(IReadOnlyList<(string From, string Text)> looks) =>
-        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join("\0", looks.Select(look => look.Text)))));
+        Convert.ToHexString(Engine.Content.TextHash.Of(string.Join("\0", looks.Select(look => look.Text))));
 
     /// <summary>A setup that draws the game's shaders, saying so in <paramref name="words"/>, and then calls <paramref name="done"/>.</summary>
     /// <param name="words">The game's words, in the player's language, which hold <see cref="PreparingWords"/>.</param>

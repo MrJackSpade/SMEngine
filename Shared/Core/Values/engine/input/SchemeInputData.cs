@@ -15,7 +15,8 @@ public sealed partial class SchemeInputData
     /// <summary>
     /// The buttons it has until the player chooses others: a key, <c>key:X</c>; a controller's face button by where it lies,
     /// <c>face:0</c> at the bottom, 1 to the right, 2 to the left and 3 at the top; any other of its buttons by number,
-    /// <c>pad:9</c>; an axis pushed one way, <c>axis:5+</c>. Not for a touch screen.
+    /// <c>pad:9</c>; an axis pushed one way, <c>axis:5+</c>. For an input that is a
+    /// stick, the whole of one: <c>stick:0</c>, the left, or <c>stick:1</c>, the right. Not for a touch screen.
     /// </summary>
     public List<string>? Buttons { get; set; }
 }

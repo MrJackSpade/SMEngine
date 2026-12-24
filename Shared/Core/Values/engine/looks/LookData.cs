@@ -166,6 +166,12 @@ public sealed partial class LookPassData
     public int? Rounds { get; set; }
 
     /// <summary>
+    /// Whether it rests until its look's code has it drawn (<c>pass:set_resting</c>): its pictures are not made as the room is entered,
+    /// and it is not drawn. Where it is left out it is drawn from the first.
+    /// </summary>
+    public bool? AtRest { get; set; }
+
+    /// <summary>
     /// The other passes of its look whose pictures its shader reads, each by its name, as <c>pass_&lt;name&gt;</c> and the part
     /// of the room it lies over as <c>pass_&lt;name&gt;_area</c>, as a pen's does: one before it in the look's data as drawn this
     /// frame, one after it as drawn the frame before. None where it reads none.

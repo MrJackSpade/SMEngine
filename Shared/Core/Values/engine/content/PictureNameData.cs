@@ -19,7 +19,8 @@ public sealed partial class PictureNameData
     public List<int> Size { get; set; } = [];
 
     /// <summary>
-    /// The pictures it is drawn from, each over those before it, within its size; none for a picture stored in a file.
+    /// The pictures it is drawn from, each over those before it, within its size, clear where none lies (an empty list draws a
+    /// clear picture); none for a picture stored in a file.
     /// </summary>
     public List<PicturePartData>? Parts { get; set; }
 }

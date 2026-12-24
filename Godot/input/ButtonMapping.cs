@@ -12,13 +12,17 @@ namespace Engine.Input;
 /// </summary>
 /// <remarks>
 /// A button is named in the game's words: the words named <see cref="NoneWords"/> for an input with none,
-/// <see cref="PadWords"/>, <see cref="RawWords"/> and <see cref="AxisWords"/> about a button's or an axis's <c>{number}</c>, and for a face
+/// <see cref="PadWords"/>, <see cref="RawWords"/> and <see cref="AxisWords"/> about a button's or an axis's <c>{number}</c>,
+/// <see cref="LeftStickWords"/> and <see cref="RightStickWords"/> for a whole stick, and for a face
 /// button printed with a shape, those named <c>mapping_</c> and the shape's name.
 /// </remarks>
 public class ButtonMapping
 {
     /// <summary>The names of the words for no button, for a controller's button by its number, for one by the controller's own number alone (<see cref="RawButtons"/>), and for an axis by its number and way.</summary>
     public const string NoneWords = "mapping_none", PadWords = "mapping_pad", RawWords = "mapping_raw", AxisWords = "mapping_axis";
+
+    /// <summary>The names of the words for the whole left stick and the whole right one.</summary>
+    public const string LeftStickWords = "mapping_left_stick", RightStickWords = "mapping_right_stick";
 
     /// <summary>Asked for the scheme whose inputs are bound, as it is now: the player may change it while the menu that binds them is shown.</summary>
     private readonly Func<ControlScheme> _scheme;
@@ -125,14 +129,21 @@ public class ButtonMapping
 
     /// <summary>
     /// Makes <paramref name="pressed"/> the button of the input <paramref name="input"/>'s row, and says whether the row took
-    /// it: a button of Start it does not, nor one of the menus' directions where they keep theirs.
+    /// it: a button of Start it does not, nor one of the menus' directions where they keep theirs. An input on a stick takes the
+    /// whole of the one pushed, whatever its ways are on, and nothing else.
     /// </summary>
     /// <param name="input">The input whose row is marked, by its name.</param>
     /// <param name="pressed">The button, as a binding writes it (<see cref="Pressed"/>).</param>
     public virtual bool Bind(string input, string pressed)
     {
         ArgumentException.ThrowIfNullOrEmpty(pressed);
-        if (Keeps(pressed))
+        if (Scheme.Inputs.FirstOrDefault(each => each.Name == input)?.Kind == SchemeInputKind.Stick)
+        {
+            if (StickReading.StickOf(pressed) is not { } stick)
+                return false;
+            pressed = Sticks.Binding(stick);
+        }
+        else if (Keeps(pressed))
             return false;
         Changed = true;
         Session.Schemes.Mapping.Bind(Scheme, input, pressed);
@@ -181,6 +192,7 @@ public class ButtonMapping
             "pad" => text.Get(PadWords, ("number", parts[1])),
             "raw" => text.Get(RawWords, ("number", parts[1])),
             "axis" => text.Get(AxisWords, ("number", parts[1])),
+            "stick" => text.Get(Sticks.NumberOf(button) == 0 ? LeftStickWords : RightStickWords),
             "printed" => Named(text, FaceButtons.MenuButton(button == InputMapping.PrintedConfirm ? GameAction.Confirm : GameAction.Cancel, labels)!, labels),
             _ => throw new InvalidDataException($"The binding \"{button}\" is not a key's, a controller button's or an axis's."),
         };

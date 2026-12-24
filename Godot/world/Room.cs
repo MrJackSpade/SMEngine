@@ -366,7 +366,16 @@ public partial class Room : Node2D
     /// by it, and a wall to a shot that meets terrain by its middle or by the edge it leads with.
     /// </summary>
     /// <param name="area">The part of the room asked about, in its pixels.</param>
-    public bool HasExitOver(PixelRect area) => _exits.Any(exit => exit.Area.Overlaps(area));
+    public bool HasExitOver(PixelRect area)
+    {
+        foreach (RoomExit exit in _exits)
+        {
+            if (exit.Area.Overlaps(area))
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether a solid that stands as part of the room, as a door's cap or a gate does, lies over any of
@@ -376,7 +385,21 @@ public partial class Room : Node2D
     /// <param name="area">The part of the room asked about, in its pixels.</param>
     /// <param name="except">Whose solids are passed over, as those of the thing that asks; null for no one's.</param>
     public bool HasStandingSolidOver(PixelRect area, ICollisionOwner? except = null) =>
-        Collision.Overlapping(area, ColliderRole.Solid, except: except).Any(solid => solid.StandsAsTerrain);
+        Collision.FirstOverlapping(area, ColliderRole.Solid, except, 0, static (_, solid) => solid.StandsAsTerrain) is not null;
+
+    /// <summary>
+    /// What a shot meets that leads with <paramref name="edge"/>, its middle at <paramref name="middleX"/>,
+    /// <paramref name="middleY"/>: the terrain as a shot meets it (<see cref="Terrain.MeetShotEdge"/>), with a way out of
+    /// the room and what stands as part of the room, but <paramref name="from"/>'s own, walls to it as well.
+    /// </summary>
+    /// <param name="edge">The strip the shot leads with, one pixel thick.</param>
+    /// <param name="across">Whether the shot is moving across, its strip a column of pixels; otherwise down or up.</param>
+    /// <param name="middleX">The column of the shot's middle.</param>
+    /// <param name="middleY">The row of the shot's middle.</param>
+    /// <param name="from">Whatever fired the shot.</param>
+    public ShotEdgeMeeting MeetShotEdge(PixelRect edge, bool across, int middleX, int middleY, ICollisionOwner? from) =>
+        Terrain.MeetShotEdge(edge, across, middleX, middleY, (Room: this, From: from),
+            static (shot, square) => shot.Room.HasExitOver(square) || shot.Room.HasStandingSolidOver(square, shot.From));
 
     /// <summary>
     /// Whether <paramref name="target"/> is a thing that stands as part of a room, as a door's cap, a gate or an
@@ -1869,6 +1892,15 @@ public partial class Room : Node2D
     public bool ItemWasTaken { get; private set; }
 
     /// <summary>
+    /// The owner of <paramref name="hurtbox"/> where a hit from <paramref name="side"/> can land on it: one that takes hits
+    /// from that side and is not leaving the room; none otherwise. Nothing is hit by asking.
+    /// </summary>
+    /// <param name="hurtbox">The hurtbox.</param>
+    /// <param name="side">The side the hit would be from.</param>
+    public IHittable? HittableBy(Collider hurtbox, HitSide side) =>
+        hurtbox.CollisionOwner is IHittable target && target.IsHitBy(side) && !(target is IRoomEntity entity && _leaving.Contains(entity)) ? target : null;
+
+    /// <summary>
     /// Lands a hit on everything that can be hit within <paramref name="area"/>: each owner of a hurtbox there that
     /// takes hits from the hit's side, once, in the order the hurtboxes were registered. Each decides what the hit
     /// does to it. An owner whose part takes no notice of the hit (<see cref="HitResult.Ignored"/>) is tried again by
@@ -1888,13 +1920,11 @@ public partial class Room : Node2D
         foreach (Collider hurtbox in Collision.Overlapping(area, ColliderRole.Hurtbox, except: from))
         {
             ICollisionOwner owner = hurtbox.CollisionOwner;
-            if (owner is not IHittable target || !target.IsHitBy(hit.Side) || seen.Contains(owner))
+            if (HittableBy(hurtbox, hit.Side) is not { } target || seen.Contains(owner))
                 continue;
             if (skipping is not null && skipping.Contains(target))
                 continue;
             if (landsOn is not null && !landsOn(target))
-                continue;
-            if (owner is IRoomEntity entity && _leaving.Contains(entity))
                 continue;
             HitResult result = target.TakeHit(hit, hurtbox);
             if (result != HitResult.Ignored)
