@@ -22,6 +22,13 @@ public sealed class LayoutCaptureChecks
         /// <param name="button">The button's number.</param>
         public bool IsPressed(int button) => Pressed.Contains(button);
 
+        /// <summary>The buttons down that come by the pad's own numbers alone, which a check sets.</summary>
+        public HashSet<int> Raw { get; } = [];
+
+        /// <summary>Whether such a button is among those down.</summary>
+        /// <param name="button">The button's own number.</param>
+        public bool IsRawPressed(int button) => Raw.Contains(button);
+
         /// <summary>Where an axis is.</summary>
         /// <param name="axis">The axis's number.</param>
         public float Axis(int axis) => Axes[axis];
@@ -174,6 +181,48 @@ public sealed class LayoutCaptureChecks
         pad.Pressed.Add(5);
         Expect.True(capture.Step(), "R1 is answered by its own press");
         Expect.Equal("pad:5", capture.Layout["pad:10"].Input);
+    }
+
+    /// <summary>A button Godot's layout for the pad leaves out, as a Vinik's R is, answers R1 and is R through the layout made (#5679).</summary>
+    [Check]
+    public void AButtonThatComesByItsOwnNumberAloneAnswersAControl()
+    {
+        var pad = new Pad();
+        var capture = new LayoutCapture(pad, 0.2f);
+        capture.Step();
+        for (int control = 0; control < 3; control++)
+            Skip(capture);
+        Expect.Equal("pad:10", capture.Current);
+        Answer(capture, () => pad.Raw.Add(7), () => pad.Raw.Remove(7), "the pad's own button 7");
+        Expect.Equal("raw:7", capture.Layout["pad:10"].Input);
+
+        var read = new LaidOutPad(pad, capture.Layout, 0.2f);
+        Expect.True(!read.IsPressed(10), "R is not pressed at rest");
+        pad.Raw.Add(7);
+        Expect.True(read.IsPressed(10), "the pad's own button 7 is R");
+        Expect.True(!read.IsPressed(7) && !read.IsRawPressed(7), "and nothing else");
+    }
+
+    /// <summary>A trigger that gives a button as well as its axis answers L2 alone, the button clicking after the axis has answered and let go after it (#5679).</summary>
+    [Check]
+    public void ATriggerThatIsAButtonAsWellAnswersOneControl()
+    {
+        var pad = new Pad();
+        var capture = new LayoutCapture(pad, 0.2f);
+        capture.Step();
+        Skip(capture);
+        pad.Axes[4] = 0.6f;
+        Expect.True(capture.Step(), "the axis answers L2");
+        pad.Axes[4] = 1;
+        pad.Raw.Add(6);
+        Expect.True(!capture.Step(), "its button clicking answers nothing");
+        pad.Axes[4] = 0.1f;
+        Expect.True(!capture.Step(), "nor does the button held yet as the axis is let go");
+        pad.Axes[4] = 0;
+        pad.Raw.Remove(6);
+        Expect.True(!capture.Step(), "nor letting it go");
+        Expect.Equal("pad:7", capture.Current, "L3 is still asked for");
+        Expect.Equal("axis:4=axis:4+", string.Join(",", capture.Layout.Select(each => $"{each.Key}={each.Value.Input}")));
     }
 
     /// <summary>A stick asked for is answered by no button; the axis pushed under 0 for its right reads right when so pushed, and left the other way.</summary>

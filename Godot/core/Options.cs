@@ -71,7 +71,8 @@ public sealed partial class Options
     /// The buttons bound to each control, by the control's name. A keyboard key is written "key:" and its name, such
     /// as "key:Space"; a controller's face button "face:" and where it lies, Godot's numbers for the places, 0 at the
     /// bottom, 1 to the right, 2 to the left and 3 at the top (<see cref="FaceButton"/>); any other controller button
-    /// "pad:" and its number; a controller's axis pushed one way "axis:", its
+    /// "pad:" and its number, or "raw:" and the controller's own number for one that comes by it alone
+    /// (<see cref="RawButtons"/>); a controller's axis pushed one way "axis:", its
     /// number and "+" or "-", such as "axis:5+", which is how a trigger, a stick or a pad that reports itself as axes
     /// is bound. A controller's binding holds for whichever controller is used. A control's standard buttons are a
     /// key and a controller's button, so that either works, and for the player's directions the left stick as well;
@@ -284,6 +285,16 @@ public sealed partial class Options
     /// <summary>The binding of a controller's face button by where it lies, Godot's 0 at the bottom, 1 to the right, 2 to the left and 3 at the top.</summary>
     /// <param name="place">The place's number, 0 to 3.</param>
     public static string FaceButton(int place) => $"face:{place}";
+
+    /// <summary>The binding of a controller's button that comes by the controller's own number alone (<see cref="RawButtons"/>).</summary>
+    /// <param name="button">The controller's own number for the button.</param>
+    public static string RawButton(int button) => $"raw:{button}";
+
+    /// <summary>The controller's own number for the button a binding of one that comes by it alone names; none for any other binding.</summary>
+    /// <param name="button">The button, as <see cref="Bindings"/> writes it.</param>
+    public static int? RawButtonOf(string button) =>
+        button.StartsWith("raw:", StringComparison.Ordinal)
+        && int.TryParse(button["raw:".Length..], System.Globalization.CultureInfo.InvariantCulture, out int number) && number >= 0 ? number : null;
 
     /// <summary>
     /// The place a binding of a face button (<see cref="FaceButton"/>) names; none for any other binding, and none for

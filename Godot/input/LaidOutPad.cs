@@ -5,7 +5,8 @@ namespace Engine.Input;
 
 /// <summary>
 /// What gives one control of a laid-out controller (#4753): a button of the controller as Godot gives it
-/// (<c>pad:10</c>), or one of its axes pushed one way (<c>axis:5+</c>) from where it rests.
+/// (<c>pad:10</c>), one that comes by the controller's own number alone (<c>raw:7</c>, <see cref="RawButtons"/>), or one of
+/// its axes pushed one way (<c>axis:5+</c>) from where it rests.
 /// </summary>
 [JsonSerializable]
 [JsonNaming(JsonCase.Pascal)]
@@ -73,12 +74,16 @@ public sealed class LaidOutPad : IPadState
         return pushed > 0 && pushed >= _deadzone;
     }
 
+    /// <summary>None is: a button the layout takes is the control it gives, and one it does not take reads as nothing.</summary>
+    /// <param name="button">The controller's own number for the button.</param>
+    public bool IsRawPressed(int button) => false;
+
     /// <inheritdoc/>
     public float Axis(int axis)
     {
         if (!_layout.TryGetValue($"axis:{axis}", out PadSource? source))
             return 0;
-        if (!StickReading.IsStickAxis(axis) || Read(source) is not (true, int given, int way))
+        if (!StickReading.IsStickAxis(axis) || Read(source) is not (SourceKind.Axis, int given, int way))
             return Push(source);
         return Math.Clamp((_given.Axis(given) - source.Rest) * way, -1, 1);
     }
@@ -87,28 +92,43 @@ public sealed class LaidOutPad : IPadState
     /// <param name="source">What gives the control.</param>
     private float Push(PadSource source)
     {
-        (bool isAxis, int number, int way) = Read(source);
-        if (!isAxis)
-            return _given.IsPressed(number) ? 1 : 0;
+        (SourceKind kind, int number, int way) = Read(source);
+        if (kind != SourceKind.Axis)
+            return (kind == SourceKind.Raw ? _given.IsRawPressed(number) : _given.IsPressed(number)) ? 1 : 0;
         float reach = way > 0 ? 1 - source.Rest : 1 + source.Rest;
         return reach > 0 ? Math.Clamp((_given.Axis(number) - source.Rest) * way / reach, 0, 1) : 0;
     }
 
-    /// <summary>What <paramref name="source"/> names: a button or an axis, its number, and an axis's way, plus or minus one.</summary>
+    /// <summary>What gives a control: a button by Godot's number, a button by the controller's own alone, or an axis.</summary>
+    private enum SourceKind
+    {
+        /// <summary>A button, by Godot's number.</summary>
+        Button,
+
+        /// <summary>A button that comes by the controller's own number alone (<see cref="RawButtons"/>).</summary>
+        Raw,
+
+        /// <summary>An axis pushed one way.</summary>
+        Axis,
+    }
+
+    /// <summary>What <paramref name="source"/> names: its kind, its number, and an axis's way, plus or minus one.</summary>
     /// <param name="source">What gives a control, as the layout writes it.</param>
     /// <returns>A button's way is plus one, and says nothing.</returns>
     /// <exception cref="InvalidDataException">The source is not written as a button or an axis pushed one way.</exception>
-    private static (bool IsAxis, int Number, int Way) Read(PadSource source)
+    private static (SourceKind Kind, int Number, int Way) Read(PadSource source)
     {
+        if (Options.RawButtonOf(source.Input) is int raw)
+            return (SourceKind.Raw, raw, 1);
         string[] parts = source.Input.Split(':', 2);
         if (parts.Length == 2 && parts[0] == "pad" && int.TryParse(parts[1], out int button) && button >= 0)
-            return (false, button, 1);
+            return (SourceKind.Button, button, 1);
         if (parts.Length == 2 && parts[0] == "axis" && parts[1].Length >= 2 && parts[1][^1] is '+' or '-'
             && int.TryParse(parts[1][..^1], out int axis) && axis >= 0)
         {
-            return (true, axis, parts[1][^1] == '+' ? 1 : -1);
+            return (SourceKind.Axis, axis, parts[1][^1] == '+' ? 1 : -1);
         }
 
-        throw new InvalidDataException($"The layout's source \"{source.Input}\" is not \"pad:\" and a button's number, or \"axis:\", an axis's number and \"+\" or \"-\".");
+        throw new InvalidDataException($"The layout's source \"{source.Input}\" is not \"pad:\" or \"raw:\" and a button's number, or \"axis:\", an axis's number and \"+\" or \"-\".");
     }
 }

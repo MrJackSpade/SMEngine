@@ -18,8 +18,9 @@ A game's repository holds the engine as a Git submodule, in a folder named `Engi
 `Engine/Godot` as their resource folder `engine`, import `Engine/Godot/GodotProject.props`, and take their packages
 from `Engine/packages`.
 
-- **A game's private repository builds on the engine's private one.** Its submodule names the private address and any
-  commit of the engine's, tagged or not.
+- **A game's private repository builds on the engine's private one.** Its submodule names the private address and, on
+  its main and its release branches, a release of the engine: a commit that carries a version tag. The game's push hook
+  refuses any other there. A branch of work may name any commit, so that work on both is done together.
 - **A game's public repository builds on the engine's public one.** A public commit of the game names the public
   address and a public commit of the engine's.
 
@@ -32,7 +33,7 @@ game's sync holds no key to the engine's private one. So:
 - A game is released only on a commit of the engine's that carries a version tag, and whose tag is public.
 - A game's sync that finds no such tag fails, and publishes nothing. Nothing public is left naming a commit it cannot
   fetch.
-- Between releases a game's private repository may name any commit of the engine's.
+- Between a game's releases its main names a release of the engine too, a full version or an unstable build.
 
 ## Order of a release
 

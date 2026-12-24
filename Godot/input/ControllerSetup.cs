@@ -33,7 +33,7 @@ public sealed class ControllerSetup
     private readonly Options _options;
 
     /// <summary>While the controller is picked, the buttons held on each as it began, which pick none until let go.</summary>
-    private readonly Dictionary<int, HashSet<int>> _held = [];
+    private readonly Dictionary<int, HashSet<string>> _held = [];
 
     /// <summary>What tells the kind of controller picked from others, which its layout is kept under; null until one is picked.</summary>
     private string? _id;
@@ -42,7 +42,7 @@ public sealed class ControllerSetup
     private LayoutCapture? _capture;
 
     /// <summary>The controller picked and the button it was picked by, until that button is let go and its controls are asked for.</summary>
-    private (int Controller, int Button)? _picked;
+    private (int Controller, string Button)? _picked;
 
     /// <summary>Begins picking the controller, among those read, whose layout <paramref name="options"/> will keep.</summary>
     /// <param name="options">The player's options, saved as the layout is done.</param>
@@ -50,7 +50,7 @@ public sealed class ControllerSetup
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         foreach (int controller in Controllers.Read())
-            _held[controller] = [.. Enumerable.Range(0, ControllerInput.Buttons).Where(button => Pressed(controller, button))];
+            _held[controller] = [.. ButtonsOn(controller)];
     }
 
     /// <summary>The updates in a second, by which the seconds left for a control are counted down.</summary>
@@ -95,11 +95,10 @@ public sealed class ControllerSetup
     /// <summary>Picks the controller a button is pressed on that was not held as picking began; its controls are asked for once that button is let go.</summary>
     private bool Pick()
     {
-        foreach ((int controller, HashSet<int> held) in _held)
+        foreach ((int controller, HashSet<string> held) in _held)
         {
-            held.RemoveWhere(button => !Pressed(controller, button));
-            if (Enumerable.Range(0, ControllerInput.Buttons).Where(button => Pressed(controller, button) && !held.Contains(button))
-                    .Cast<int?>().FirstOrDefault() is not { } button)
+            held.IntersectWith(ButtonsOn(controller));
+            if (ButtonsOn(controller).FirstOrDefault(button => !held.Contains(button)) is not { } button)
                 continue;
             _id = ControllerInput.IdOf(controller);
             _picked = (controller, button);
@@ -115,18 +114,17 @@ public sealed class ControllerSetup
     /// from rest until let go (#4877). Says whether asking began.
     /// </summary>
     /// <param name="controller">The controller picked, by Godot's number for it.</param>
-    /// <param name="button">Godot's number for the button; while it is held nothing begins.</param>
-    private bool Begin(int controller, int button)
+    /// <param name="button">The button, as a binding writes it; while it is held nothing begins.</param>
+    private bool Begin(int controller, string button)
     {
-        if (Pressed(controller, button))
+        if (ButtonsOn(controller).Contains(button))
             return false;
         _picked = null;
         _capture = new LayoutCapture(new GodotPad(controller), _options.Stick.Deadzone);
         return true;
     }
 
-    /// <summary>Whether a controller's button is down now, as Godot gives it and not through any layout of the player's.</summary>
+    /// <summary>A controller's buttons that are down now, as Godot gives them and not through any layout of the player's.</summary>
     /// <param name="controller">Godot's number for the controller.</param>
-    /// <param name="button">Godot's number for the button.</param>
-    private static bool Pressed(int controller, int button) => Godot.Input.IsJoyButtonPressed(controller, (Godot.JoyButton)button);
+    private static IEnumerable<string> ButtonsOn(int controller) => ControllerInput.ButtonsOn(new GodotPad(controller));
 }

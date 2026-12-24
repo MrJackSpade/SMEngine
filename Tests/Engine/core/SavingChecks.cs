@@ -210,7 +210,7 @@ public sealed class SavingChecks
     public void ABindingThatCannotBeReadSaysSo()
     {
         Expect.Equal("key:Space", InputMapping.Read("key:space"), "a key is read by its name however it is written");
-        foreach (string good in new[] { "pad:3", "axis:5+", "face:1", InputMapping.PrintedConfirm })
+        foreach (string good in new[] { "pad:3", "raw:7", "axis:5+", "face:1", InputMapping.PrintedConfirm })
             Expect.Equal(good, InputMapping.Read(good));
         foreach (string bad in new[] { "key:NoSuchKeyAtAll", "mouse:1", "pad:x", "face:4", "axis:5", "printed:a" })
             Expect.Throws<InvalidDataException>(() => InputMapping.Read(bad));

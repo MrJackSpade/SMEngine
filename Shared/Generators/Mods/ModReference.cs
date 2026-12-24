@@ -507,7 +507,7 @@ internal sealed class ModReference
     /// <param name="title">The page's title.</param>
     /// <param name="says">What the page holds, said to whoever makes a mod.</param>
     private static string Begun(string title, string says) =>
-        $"# {title}\n\nWritten by the build from the game's own classes and their comments (`Shared/Generators/Mods`); not to be changed by hand.\n[All of the reference](README.md) · [How mods are made](../making-mods.md)\n\n{says}\n";
+        $"# {title}\n\nWritten by the build from the game's own classes and their comments (`Shared/Generators/Mods`); not to be changed by hand.\n[All of the reference](README.md) · [How mods are made](https://github.com/MrJackSpade/SuperMetroidDecomp/wiki/How-mods-are-made)\n\n{says}\n";
 
     /// <summary>A link to where a type is told of, by its name.</summary>
     /// <param name="type">A type a page leads to.</param>
@@ -711,7 +711,7 @@ internal sealed class ModReference
     /// <param name="pages">The other pages' files, in the order they are listed.</param>
     private static string Index(IEnumerable<string> pages)
     {
-        var text = new StringBuilder("# The reference of what mods reach\n\nWritten by the build from the game's own classes and their comments (`Shared/Generators/Mods`); not to be changed by hand. The build fails where\nanything a mod reaches has no comment, so what is not here is not there. [How mods are made](../making-mods.md) says where to begin.\n\n| Page | What it holds |\n| --- | --- |\n");
+        var text = new StringBuilder("# The reference of what mods reach\n\nWritten by the build from the game's own classes and their comments (`Shared/Generators/Mods`); not to be changed by hand. The build fails where\nanything a mod reaches has no comment, so what is not here is not there. [How mods are made](https://github.com/MrJackSpade/SuperMetroidDecomp/wiki/How-mods-are-made) says where to begin.\n\n| Page | What it holds |\n| --- | --- |\n");
         text.Append("| [The code](reference.md) | Every function the game offers a mod's Luau, and every one it asks for |\n");
         foreach (string page in pages)
         {

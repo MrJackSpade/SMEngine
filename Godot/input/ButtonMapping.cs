@@ -12,13 +12,13 @@ namespace Engine.Input;
 /// </summary>
 /// <remarks>
 /// A button is named in the game's words: the words named <see cref="NoneWords"/> for an input with none,
-/// <see cref="PadWords"/> and <see cref="AxisWords"/> about a button's or an axis's <c>{number}</c>, and for a face
+/// <see cref="PadWords"/>, <see cref="RawWords"/> and <see cref="AxisWords"/> about a button's or an axis's <c>{number}</c>, and for a face
 /// button printed with a shape, those named <c>mapping_</c> and the shape's name.
 /// </remarks>
 public class ButtonMapping
 {
-    /// <summary>The names of the words for no button, for a controller's button by its number, and for an axis by its number and way.</summary>
-    public const string NoneWords = "mapping_none", PadWords = "mapping_pad", AxisWords = "mapping_axis";
+    /// <summary>The names of the words for no button, for a controller's button by its number, for one by the controller's own number alone (<see cref="RawButtons"/>), and for an axis by its number and way.</summary>
+    public const string NoneWords = "mapping_none", PadWords = "mapping_pad", RawWords = "mapping_raw", AxisWords = "mapping_axis";
 
     /// <summary>Asked for the scheme whose inputs are bound, as it is now: the player may change it while the menu that binds them is shown.</summary>
     private readonly Func<ControlScheme> _scheme;
@@ -161,7 +161,8 @@ public class ButtonMapping
 
     /// <summary>
     /// A button as a row names it: a key by its name; a controller's face button by what is printed on it, as a controller
-    /// labelled <paramref name="labels"/> prints it (<see cref="FaceButtons.GlyphOf"/>), Xbox's coloured letters by their letters; any other as PAD and its number;
+    /// labelled <paramref name="labels"/> prints it (<see cref="FaceButtons.GlyphOf"/>), Xbox's coloured letters by their letters; any other as PAD and its number,
+    /// or as RAW and the controller's own number for one that comes by it alone (<see cref="RawButtons"/>);
     /// an axis as AXIS, its number and its way. A face button bound before #4896 (<see cref="Options.IsOldFaceButton"/>)
     /// is named nothing: the row is blank until the player binds it again, though the button still gives the control.
     /// </summary>
@@ -178,6 +179,7 @@ public class ButtonMapping
                 && FaceButtons.GlyphOf(labels == FaceLabels.XboxColoured ? FaceLabels.Xbox : labels, place) is { } face => face.Length == 1 ? face.ToUpperInvariant() : text.Get($"mapping_{face}"),
             "pad" when Options.IsOldFaceButton(button) => "",
             "pad" => text.Get(PadWords, ("number", parts[1])),
+            "raw" => text.Get(RawWords, ("number", parts[1])),
             "axis" => text.Get(AxisWords, ("number", parts[1])),
             "printed" => Named(text, FaceButtons.MenuButton(button == InputMapping.PrintedConfirm ? GameAction.Confirm : GameAction.Cancel, labels)!, labels),
             _ => throw new InvalidDataException($"The binding \"{button}\" is not a key's, a controller button's or an axis's."),

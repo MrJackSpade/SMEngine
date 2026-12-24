@@ -140,7 +140,7 @@ have (`OwnFiles`): what an asset's file gives is laid over them as a mod's is ov
   a game on it records, and what it scales the damage taken, the damage dealt and each drop by.
 
 Files only mods give: `decisions.json` (`DecisionAnswers`), `rules.json` (`MomentRule`), `modes/` and `pages/`
-(`ScriptedScreenData`), and code (`.luau`). [Adding to the game](../../../docs/modding-new-things.md) shows each.
+(`ScriptedScreenData`), and code (`.luau`). [Adding to the game](https://github.com/MrJackSpade/SuperMetroidDecomp/wiki/Adding-to-the-game) shows each.
 
 ## Mods
 

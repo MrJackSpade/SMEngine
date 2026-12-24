@@ -1,9 +1,14 @@
 <Project>
   <!-- What every Godot project built on the engine builds with: a game's and the projects beside it, each of which
-       names our Godot SDK (Godot.NET.Sdk/4.7.2-engine.N, from this repository's packages folder) and its target framework,
-       which Godot's editor rewrites a project file to have where the file itself does not, imports this, and imports
-       GodotProject.targets at its end. A project lists the C# it compiles itself, the game all of its own and the others
+       imports this first, names its target framework, and imports GodotProject.targets last. These two bring in our Godot
+       SDK (Godot.NET.Sdk, from this repository's packages folder), so no project names it or its version. A project lists the C# it compiles itself, the game all of its own and the others
        only what they need. -->
+  <PropertyGroup>
+    <!-- The build of Godot the projects are for: the one place it is set. The SDK is taken at this version, here and in
+         GodotProject.targets, and Tools/godot-editor.ps1 finds the editor of it that every script runs. -->
+    <GodotSdkVersion>4.7.2-engine.10</GodotSdkVersion>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Godot.NET.Sdk" Version="$(GodotSdkVersion)" />
   <PropertyGroup>
     <LangVersion>14.0</LangVersion>
     <EnableDynamicLoading>true</EnableDynamicLoading>

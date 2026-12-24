@@ -111,10 +111,11 @@ public partial class DeviceInputSource : Node
     public override void _ExitTree() => Godot.Input.JoyConnectionChanged -= ControllersChanged;
 
     /// <summary>A controller came or went: the controllers read are worked out again.</summary>
-    /// <param name="controller">Godot's number for the controller, which is not read: all are looked at again.</param>
+    /// <param name="controller">Godot's number for the controller, none of whose raw buttons is down; all are looked at again.</param>
     /// <param name="connected">Whether it came, which is not read either.</param>
     private void ControllersChanged(long controller, bool connected)
     {
+        RawButtons.Forget((int)controller);
         _controllers = [.. Controllers.Read()];
         if (_controllerPlayed is int played && !_controllers.Contains(played))
             Play(null);
@@ -122,12 +123,31 @@ public partial class DeviceInputSource : Node
             Controllers.LastPressed = null;
     }
 
+    /// <summary>As the window loses focus with the controllers read only in it, Godot lets go of their buttons, and so are the raw ones.</summary>
+    /// <param name="what">Godot's number for what it tells of.</param>
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationFocusOut && Godot.Input.IgnoreJoypadOnUnfocusedApplication)
+            RawButtons.ForgetAll();
+    }
+
     /// <inheritdoc/>
     public override void _Input(InputEvent @event)
     {
+        // Noted whatever takes the devices, so that one let go meanwhile is not held for good.
+        if (@event is InputEventJoypadRawButton noted)
+            RawButtons.Note(noted);
+
         // Godot's own chooser, up, takes the devices itself (#5228).
         if (FileChooser.GodotsIsUp)
             return;
+
+        if (@event is InputEventJoypadRawButton raw)
+        {
+            if (_controllers.Contains(raw.Device) && RawButtons.IsAlone(Godot.Input.IsJoyKnown(raw.Device), raw.Mapped))
+                ReadPress(raw.Device, raw.Pressed);
+            return;
+        }
 
         if (@event is InputEventJoypadButton or InputEventJoypadMotion)
         {
@@ -135,14 +155,7 @@ public partial class DeviceInputSource : Node
             if (@event is InputEventJoypadButton { Pressed: true })
                 Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Hidden;
             if (_controllers.Contains(@event.Device))
-            {
-                if (@event is InputEventJoypadButton { Pressed: true })
-                {
-                    Play(@event.Device);
-                    Controllers.LastPressed = @event.Device;
-                }
-                Read(@event.Device);
-            }
+                ReadPress(@event.Device, @event is InputEventJoypadButton { Pressed: true });
 
             return;
         }
@@ -186,6 +199,20 @@ public partial class DeviceInputSource : Node
         _buttonsSinceTaken.Add(key);
         _pressedSinceTaken.Add(key);
         _keys.Add(((InputEventKey)@event).Keycode);
+    }
+
+    /// <summary>Reads <paramref name="controller"/> as something of it changed, the one the player plays on where a button of it went down.</summary>
+    /// <param name="controller">Godot's number for the controller, one of those read.</param>
+    /// <param name="pressed">Whether a button of it went down.</param>
+    private void ReadPress(int controller, bool pressed)
+    {
+        if (pressed)
+        {
+            Play(controller);
+            Controllers.LastPressed = controller;
+        }
+
+        Read(controller);
     }
 
     /// <summary>

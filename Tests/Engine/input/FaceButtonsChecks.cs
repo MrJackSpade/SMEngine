@@ -21,6 +21,10 @@ public sealed class FaceButtonsChecks
         /// <param name="button">The button's number.</param>
         public bool IsPressed(int button) => Pressed.Contains(button);
 
+        /// <summary>None: it has no button its layout does not use.</summary>
+        /// <param name="button">The button's own number.</param>
+        public bool IsRawPressed(int button) => false;
+
         /// <summary>Half pushed for the right stick's axis across, and at rest for every other.</summary>
         /// <param name="axis">The axis's number, 2 the one pushed.</param>
         public float Axis(int axis) => axis == 2 ? 0.5f : 0;

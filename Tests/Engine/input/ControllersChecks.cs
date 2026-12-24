@@ -27,4 +27,13 @@ public sealed class ControllersChecks
         Expect.True(Controllers.Read([new Controller(0, Known: true, null), new Controller(1, Known: false, null)]).SequenceEqual([0, 1]),
             "a pad whose model is not known is read");
     }
+
+    /// <summary>A button comes by its own number alone only where the pad has a layout and the layout does not use it (#5679).</summary>
+    [Check]
+    public void AButtonALayoutDoesNotUseComesByItsOwnNumberAlone()
+    {
+        Expect.True(RawButtons.IsAlone(known: true, mapped: false), "a button the layout leaves out");
+        Expect.False(RawButtons.IsAlone(known: true, mapped: true), "one the layout uses comes as Godot's");
+        Expect.False(RawButtons.IsAlone(known: false, mapped: false), "a pad with no layout gives every button as Godot's");
+    }
 }

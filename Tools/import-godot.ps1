@@ -39,10 +39,7 @@ try {
         }
     }
 
-    $godot = $env:GODOT4_BIN
-    if (-not $godot) { $godot = [Environment]::GetEnvironmentVariable('GODOT4_BIN', 'User') }
-    if (-not $godot) { throw 'GODOT4_BIN is not set. Set it, at user scope, to the Godot .NET executable.' }
-    if (-not (Test-Path $godot)) { throw "GODOT4_BIN names a file that does not exist: $godot" }
+    $godot = & (Join-Path $PSScriptRoot 'godot-editor.ps1')
 
     New-Item -ItemType Directory -Force -Path $godotFolder | Out-Null
     $began = [DateTime]::UtcNow

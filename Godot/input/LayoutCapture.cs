@@ -41,8 +41,8 @@ public sealed class LayoutCapture
     /// <summary>What <see cref="Layout"/> gives: each control answered so far, by its binding.</summary>
     private readonly Dictionary<string, PadSource> _layout = [];
 
-    /// <summary>The buttons held since the control was asked for, by Godot's numbers, which do not answer it until they are let go.</summary>
-    private readonly HashSet<int> _heldButtons = [];
+    /// <summary>The buttons held since the control was asked for, as bindings write them, which do not answer it until they are let go.</summary>
+    private readonly HashSet<string> _heldButtons = [];
 
     /// <summary>The axes held since the control was asked for, by Godot's numbers, which do not answer it until they are let go.</summary>
     private readonly HashSet<int> _pushedAxes = [];
@@ -54,7 +54,13 @@ public sealed class LayoutCapture
     private int _at, _waited;
 
     /// <summary>The button that answered the last control, while it is held: the next control is asked for once it is let go.</summary>
-    private int? _answeredBy;
+    private string? _answeredBy;
+
+    /// <summary>
+    /// The axis that answered the last control, the way it was pushed and the furthest it has been pushed that way, until it
+    /// is let go: a trigger may give a button as well, which clicks once the axis has answered (#5679).
+    /// </summary>
+    private (int Axis, int Way, float Furthest)? _answeredByAxis;
 
     /// <summary>Asks <paramref name="pad"/>, as Godot gives it, for each of <see cref="Controls"/>, an axis counting as held until it is back within <paramref name="least"/> of where it rests.</summary>
     /// <param name="pad">The controller, read through no layout.</param>
@@ -80,9 +86,10 @@ public sealed class LayoutCapture
     /// <summary>
     /// One update: on the first, notes where each axis rests and what is held then; after it, takes for the control
     /// asked for a button pressed or an axis pushed that was not held as it was asked for, or leaves it out once it has
-    /// waited long enough. While the button that answered the last control is held, the next is not yet asked for, and
-    /// what else is pressed or pushed meanwhile is part of that press: a stick clicked is knocked as it is pressed
-    /// (#4877). Says whether it went on to the next control.
+    /// waited long enough. While the button or the axis that answered the last control is held, the next is not yet asked
+    /// for, and what else is pressed or pushed meanwhile is part of that press: a stick clicked is knocked as it is pressed
+    /// (#4877), and a trigger may be a button as well (#5679). An axis is let go once it has come back by what counts as held
+    /// from the furthest it was pushed. Says whether it went on to the next control.
     /// </summary>
     /// <exception cref="InvalidOperationException">Every control has been asked for.</exception>
     public bool Step()
@@ -98,7 +105,7 @@ public sealed class LayoutCapture
 
         if (_answeredBy is { } answer)
         {
-            if (_pad.IsPressed(answer))
+            if (ControllerInput.ButtonsOn(_pad).Contains(answer))
             {
                 NoteHeld(now);
                 return false;
@@ -107,17 +114,34 @@ public sealed class LayoutCapture
             _answeredBy = null;
         }
 
+        if (_answeredByAxis is (int axisAnswered, int way, float furthest))
+        {
+            float pushed = (now[axisAnswered] - _rest[axisAnswered]) * way;
+            if (furthest - pushed < _least)
+            {
+                _answeredByAxis = (axisAnswered, way, Math.Max(furthest, pushed));
+                NoteHeld(now);
+                return false;
+            }
+
+            _answeredByAxis = null;
+        }
+
         // What was held as the control was asked for counts once it has been let go.
-        _heldButtons.RemoveWhere(button => !_pad.IsPressed(button));
+        _heldButtons.IntersectWith(ControllerInput.ButtonsOn(_pad));
         _pushedAxes.RemoveWhere(axis => !IsPushed(now, axis));
-        int? pressed = IsStick(control) ? null : NewlyPressed();
-        PadSource? source = pressed is { } button ? new PadSource($"pad:{button}") : FurthestPushed(now);
+        string? pressed = IsStick(control) ? null : NewlyPressed();
+        int? pushedAxis = pressed is null ? FurthestPushed(now) : null;
+        PadSource? source = pressed is not null ? new PadSource(pressed)
+            : pushedAxis is int by ? new PadSource(Options.AxisButton(by, now[by] > _rest[by]), _rest[by])
+            : null;
         if (source is null && ++_waited < Wait)
             return false;
 
         if (source is not null)
             _layout[control] = source;
         _answeredBy = pressed;
+        _answeredByAxis = pushedAxis is int axis ? (axis, Math.Sign(now[axis] - _rest[axis]), Math.Abs(now[axis] - _rest[axis])) : null;
         _at++;
         _waited = 0;
         NoteHeld(now);
@@ -130,20 +154,11 @@ public sealed class LayoutCapture
         && StickReading.IsStickAxis(int.Parse(control["axis:".Length..], System.Globalization.CultureInfo.InvariantCulture));
 
     /// <summary>The first button pressed that was not held as the control was asked for; null if none.</summary>
-    private int? NewlyPressed()
-    {
-        for (int button = 0; button < ControllerInput.Buttons; button++)
-        {
-            if (_pad.IsPressed(button) && !_heldButtons.Contains(button))
-                return button;
-        }
+    private string? NewlyPressed() => ControllerInput.ButtonsOn(_pad).FirstOrDefault(button => !_heldButtons.Contains(button));
 
-        return null;
-    }
-
-    /// <summary>The axis, not held as the control was asked for, pushed furthest from rest and at least <see cref="Answering"/>, the way it is pushed; null if none.</summary>
+    /// <summary>The axis, not held as the control was asked for, pushed furthest from rest and at least <see cref="Answering"/>, by Godot's number; null if none.</summary>
     /// <param name="now">Where each axis is on this update, by Godot's numbers.</param>
-    private PadSource? FurthestPushed(float[] now)
+    private int? FurthestPushed(float[] now)
     {
         float[] rest = _rest ?? throw new InvalidOperationException("Where the axes rest is noted on the first update.");
         int? furthest = null;
@@ -154,7 +169,7 @@ public sealed class LayoutCapture
                 furthest = axis;
         }
 
-        return furthest is { } pushed ? new PadSource(Options.AxisButton(pushed, now[pushed] > rest[pushed]), rest[pushed]) : null;
+        return furthest;
     }
 
     /// <summary>Notes what is held as a control is asked for: the buttons pressed and the axes pushed.</summary>
@@ -163,12 +178,7 @@ public sealed class LayoutCapture
     {
         _heldButtons.Clear();
         _pushedAxes.Clear();
-        for (int button = 0; button < ControllerInput.Buttons; button++)
-        {
-            if (_pad.IsPressed(button))
-                _heldButtons.Add(button);
-        }
-
+        _heldButtons.UnionWith(ControllerInput.ButtonsOn(_pad));
         for (int axis = 0; axis < ControllerInput.Axes; axis++)
         {
             if (IsPushed(now, axis))

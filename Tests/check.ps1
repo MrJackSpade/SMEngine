@@ -33,10 +33,7 @@ try {
     & (Join-Path $PSScriptRoot '..\Tools\import-godot.ps1') -Project $project
     if ($LASTEXITCODE -ne 0) { exit 1 }
 
-    $godot = $env:GODOT4_BIN
-    if (-not $godot) { $godot = [Environment]::GetEnvironmentVariable('GODOT4_BIN', 'User') }
-    if (-not $godot) { throw 'GODOT4_BIN is not set. Set it, at user scope, to the Godot .NET executable.' }
-    if (-not (Test-Path $godot)) { throw "GODOT4_BIN names a file that does not exist: $godot" }
+    $godot = & (Join-Path $PSScriptRoot '..\Tools\godot-editor.ps1')
 
     $count = [Math]::Max(1, [int][Math]::Floor([Environment]::ProcessorCount / 2))
     $logs = Join-Path $project ".godot\checks\$((Get-Date).ToString('yyyyMMdd-HHmmss-fff'))"

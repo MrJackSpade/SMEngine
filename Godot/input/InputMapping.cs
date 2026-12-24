@@ -145,13 +145,14 @@ public sealed class InputMapping(Options options, Func<ControlScheme> first)
                 Key key = OS.FindKeycodeFromString(parts[1]);
                 return key != Key.None ? Options.KeyBinding(key) : throw new InvalidDataException($"The binding \"{button}\" names no key.");
             case "pad" when parts.Length == 2 && int.TryParse(parts[1], out int number) && number >= 0:
+            case "raw" when Options.RawButtonOf(button) is not null:
             case "face" when Options.FacePlaceOf(button) is >= 0 and < FaceButtons.Count:
             case "axis" when parts.Length == 2 && parts[1].Length >= 2 && parts[1][^1] is '+' or '-' && int.TryParse(parts[1][..^1], out int axis) && axis >= 0:
             case "printed" when button is PrintedConfirm or PrintedCancel:
                 return button;
             default:
                 throw new InvalidDataException(
-                    $"The binding \"{button}\" is not \"key:\" and a key's name, \"face:\" and a face button's place, \"pad:\" and a button's number, \"axis:\", an axis's number and \"+\" or \"-\", or \"{PrintedConfirm}\" or \"{PrintedCancel}\".");
+                    $"The binding \"{button}\" is not \"key:\" and a key's name, \"face:\" and a face button's place, \"pad:\" or \"raw:\" and a button's number, \"axis:\", an axis's number and \"+\" or \"-\", or \"{PrintedConfirm}\" or \"{PrintedCancel}\".");
         }
     }
 }

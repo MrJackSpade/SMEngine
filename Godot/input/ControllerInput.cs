@@ -10,6 +10,10 @@ public interface IPadState
     /// <param name="button">Godot's number for the button.</param>
     bool IsPressed(int button);
 
+    /// <summary>Whether a button is pressed that comes by the controller's own number alone (<see cref="RawButtons"/>).</summary>
+    /// <param name="button">The controller's own number for the button.</param>
+    bool IsRawPressed(int button);
+
     /// <summary>Where axis <paramref name="axis"/> is.</summary>
     /// <param name="axis">Godot's number for the axis.</param>
     /// <returns>From -1 to 1, 0 at rest; right and down are more than nothing.</returns>
@@ -53,7 +57,7 @@ public sealed class ControllerInput(Options options)
     public float GetJoyAxis(int device, int axis) => Pad(device).Axis(axis);
 
     /// <summary>
-    /// What is down on <paramref name="device"/>, as bindings write it: each button pressed, a face button both by where
+    /// What is down on <paramref name="device"/>, as bindings write it: each button pressed (<see cref="ButtonsOn"/>), a face button both by where
     /// it lies (<see cref="Options.FaceButton"/>) and by the number it is given as bindings made before #4896 read it
     /// (<see cref="Options.IsOldFaceButton"/>), and each axis pushed at least <paramref name="least"/> one way.
     /// </summary>
@@ -62,11 +66,8 @@ public sealed class ControllerInput(Options options)
     public IEnumerable<string> Down(int device, float least)
     {
         IPadState pad = Pad(device);
-        for (int button = 0; button < Buttons; button++)
-        {
-            if (pad.IsPressed(button))
-                yield return $"pad:{button}";
-        }
+        foreach (string button in ButtonsOn(pad))
+            yield return button;
 
         IPadState placed = Placed(device, pad);
         for (int place = 0; place < FaceButtons.Count; place++)
@@ -81,6 +82,15 @@ public sealed class ControllerInput(Options options)
             if (pushed != 0 && Math.Abs(pushed) >= least)
                 yield return Options.AxisButton(axis, pushed > 0);
         }
+    }
+
+    /// <summary>The buttons pressed on <paramref name="pad"/>, as bindings write them: those by Godot's numbers, then those by the controller's own alone.</summary>
+    /// <param name="pad">The controller, as Godot gives it or read through a layout.</param>
+    public static IEnumerable<string> ButtonsOn(IPadState pad)
+    {
+        ArgumentNullException.ThrowIfNull(pad);
+        return Enumerable.Range(0, Buttons).Where(pad.IsPressed).Select(button => $"pad:{button}")
+            .Concat(Enumerable.Range(0, Buttons).Where(pad.IsRawPressed).Select(Options.RawButton));
     }
 
     /// <summary>
@@ -139,6 +149,9 @@ public sealed class GodotPad(int controller) : IPadState
 {
     /// <inheritdoc/>
     public bool IsPressed(int button) => Godot.Input.IsJoyButtonPressed(controller, (JoyButton)button);
+
+    /// <inheritdoc/>
+    public bool IsRawPressed(int button) => RawButtons.IsDown(controller, button);
 
     /// <inheritdoc/>
     public float Axis(int axis) => Godot.Input.GetJoyAxis(controller, (JoyAxis)axis);

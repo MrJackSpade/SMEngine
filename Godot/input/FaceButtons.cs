@@ -162,5 +162,8 @@ public sealed class FacedPad(IPadState given) : IPadState
     public bool IsPressed(int button) => given.IsPressed(FaceButtons.Given(button));
 
     /// <inheritdoc/>
+    public bool IsRawPressed(int button) => given.IsRawPressed(button);
+
+    /// <inheritdoc/>
     public float Axis(int axis) => given.Axis(axis);
 }
