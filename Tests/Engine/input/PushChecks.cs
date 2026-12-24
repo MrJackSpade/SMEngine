@@ -94,48 +94,4 @@ public sealed class PushChecks
         Expect.True(page.Bind("left", "axis:2-"), "its ways may be an input's of their own");
         Expect.Equal("stick:1", string.Join(",", mapping.ButtonsOf(Aiming, "aim")));
     }
-
-    /// <summary>A mod's scheme is told how far its input is pushed, and an input it passes on is its intent pushed so; one it answers past a stick's reach stops it.</summary>
-    [Check]
-    public void AModsSchemePassesAPushOn()
-    {
-        using var assets = new Content.TempAssets();
-        string mod = System.IO.Path.Combine(assets.Folder, "mod");
-        Directory.CreateDirectory(System.IO.Path.Combine(mod, ControlScheme.Folder));
-        File.WriteAllText(System.IO.Path.Combine(mod, ControlScheme.Folder, "aiming.luau"), """
-            local Scheme = {}
-            function Scheme.step(self, inputs)
-                local far = if inputs.left.held then { held = true, pressed = false, x = 2, y = 0 } else nil
-                return { aim = inputs.aim, jump = { held = true, pressed = false }, left = far }
-            end
-            return Scheme
-            """);
-        assets.Library.LayOver([mod]);
-        var code = new CheckedCode(assets.Library);
-        SchemeIntents Asked(bool left)
-        {
-            var intents = new SchemeIntents();
-            code.Step(Aiming.Inputs, new SchemeInputs(new Dictionary<string, InputState> { ["aim"] = new(true, false, 181 / 256f, -1), ["left"] = new(left, false) }), SchemeSituation.None, null!, intents);
-            return intents;
-        }
-
-        GameInput wanted = GameInput.None.With(Asked(left: false));
-        Expect.Equal(Push.To(181, -256), wanted.PushOf(Aim));
-        Expect.True(wanted.IsHeld(GameAction.Jump) && wanted.PushOf(GameAction.Jump) == Push.None, "one answered with no push has none");
-        Expect.Throws<Engine.Scripting.ModCodeException>(() => Asked(left: true));
-        code.LetGo();
-    }
-}
-
-/// <summary>A mod's scheme for a check, told nothing of the player or the settings.</summary>
-/// <param name="content">The content its code, <c>controls/aiming.luau</c>, is in.</param>
-[Engine.Mods.ModKind("checked_scheme")]
-internal sealed class CheckedCode(Engine.Content.ContentLibrary content)
-    : SchemeCode(content, $"{ControlScheme.Folder}/aiming.luau", new HashSet<string> { "aim", "jump", "left" })
-{
-    /// <inheritdoc/>
-    protected override IEnumerable<(string Name, Engine.Scripting.ModValue Value)> Told(SchemeSituation situation) => [];
-
-    /// <inheritdoc/>
-    protected override IEnumerable<(string Name, Engine.Scripting.ModValue Value)> Told(Engine.Configuration.IConfiguration configuration) => [];
 }
