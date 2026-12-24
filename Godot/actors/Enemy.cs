@@ -548,6 +548,13 @@ public abstract partial class Enemy : Node2D, IRoomEntity, IHittable, IPlaced, I
         if (settlesHits && !SettlesHitsAfterActing && !SettleHits())
             return;
 
+        // Pushed back by a blow, it goes that way for as long as the blow says, by its body, whatever else it does.
+        if (_knockedBack.IsRunning)
+        {
+            _knockedBack = _knockedBack.Stepped();
+            MoveAcrossBy(_knockedBackBy);
+        }
+
         // A hurt stops its behaviour from the turn the hit lands on, and holds off a status's time meanwhile. A
         // status holds the turn that finds its time run out, or finds that it no longer lasts, and ends with it;
         // on any other turn its time runs down. Being frozen ends the hurt's flash. A freeze whose time runs out on
@@ -1113,6 +1120,14 @@ public abstract partial class Enemy : Node2D, IRoomEntity, IHittable, IPlaced, I
             return HitResult.Destroyed;
         }
 
+        // A blow that pushes pushes what it hurts and does not kill, where it has a body to be moved by: the way the
+        // blow was going, or away from where it came from.
+        if (hit.Knockback is { } knockback && Body is not null)
+        {
+            bool leftward = hit.Direction.X.IsZero ? hit.From is { } from && from.X > Position.X : hit.Direction.X < Pixels.Zero;
+            (_knockedBack, _knockedBackBy) = (Countdown.Of(knockback.Updates), leftward ? Pixels.Zero - knockback.Speed : knockback.Speed);
+        }
+
         OnHurt(hit, part);
         return HitResult.Hurt;
     }
@@ -1653,6 +1668,15 @@ public abstract partial class Enemy : Node2D, IRoomEntity, IHittable, IPlaced, I
 
     /// <summary>The turns it is still held off its behaviour for, and those of them its timeline stands through.</summary>
     private Countdown _heldOff = Countdown.Over, _timelineHeldOff = Countdown.Over;
+
+    /// <summary>The turns it is still pushed back for by a blow that pushes (<see cref="Hit.Knockback"/>), and how far across on each.</summary>
+    private Countdown _knockedBack = Countdown.Over;
+
+    /// <summary>How far across it is pushed on each of those turns; leftward below nought.</summary>
+    private Pixels _knockedBackBy;
+
+    /// <summary>Whether a blow is still pushing it back.</summary>
+    public bool IsKnockedBack => _knockedBack.IsRunning;
 
     /// <summary>
     /// Called on a turn the enemy is held off from outside (<see cref="HoldOff"/>), in place of its behaviour: for

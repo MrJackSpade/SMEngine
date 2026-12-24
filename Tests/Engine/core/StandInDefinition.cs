@@ -20,6 +20,12 @@ public partial class StandInDefinition : GameDefinition
     /// <summary>How many updates the first mode runs before handing over.</summary>
     public int UpdatesBeforeHandOver { get; set; } = 3;
 
+    /// <summary>Whether the game is shown finely: not, unless a check has it so.</summary>
+    public bool Finely { get; set; }
+
+    /// <inheritdoc/>
+    public override bool ShowsFinely => Finely;
+
     /// <summary>Whether rumbles are felt: on unless a check turns it off.</summary>
     public bool Rumbles { get; set; } = true;
 

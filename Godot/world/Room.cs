@@ -708,8 +708,13 @@ public partial class Room : Node2D
 
         foreach (RoomSequence sequence in _sequences)
             sequence.Setup(this);
+        _briefStop = Countdown.Over;
         Happens(RoomMoments.RoomEntered, entry.EntryPoint, Scene);
+        // Where things are shown finely, what is in the room is drawn between its places of two updates, and nothing
+        // else on the screen is (GameLoop).
+        PhysicsInterpolationMode = EntityNode.ShownFinely ? PhysicsInterpolationModeEnum.On : PhysicsInterpolationModeEnum.Inherit;
         ShowAll();
+        ShownAtOnce();
 
         // The looks begin once all of the room is in it, to see it as it is (#5311), and each thing only looked at that a look
         // of a mod's may take the place of is made where no look shown does.
@@ -1033,6 +1038,14 @@ public partial class Room : Node2D
             throw new InvalidOperationException($"The room \"{Name}\" was given a new update while one was still suspended for a message.");
         if (_enemiesToEnter.Count > 0)
             throw new InvalidOperationException($"The room \"{Name}\" is played while {_enemiesToEnter.Count} of its enemies, left to enter later, have not been brought in.");
+
+        // A blow that stops play as it lands holds the player, the enemies, the shots, the objects and their pictures
+        // for its few updates, beside whatever else is held.
+        if (_briefStop.IsRunning)
+        {
+            _briefStop = _briefStop.Stepped();
+            stopped |= HeldByABlow;
+        }
         _play = play;
         _heldStill = stopped;
         _playedOn = Session.UpdateNumber;
@@ -1630,8 +1643,44 @@ public partial class Room : Node2D
         }
     }
 
+    /// <summary>What a blow that stops play holds still (<see cref="StopBriefly"/>): all that acts, and not the room's surroundings, nor what was launched, which is hidden while it is held.</summary>
+    public const Stopped HeldByABlow = Stopped.Player | Stopped.Enemies | Stopped.PlayerShots | Stopped.Objects | Stopped.Animations;
+
+    /// <summary>The updates play is still stopped for by a blow.</summary>
+    private Countdown _briefStop = Countdown.Over;
+
+    /// <summary>Whether a blow is holding play stopped.</summary>
+    public bool IsStoppedBriefly => _briefStop.IsRunning;
+
+    /// <summary>
+    /// Stops play for a few updates from the next, as a blow lands: what acts is held still (<see cref="HeldByABlow"/>)
+    /// and then goes on from where it was. Asked again while play is stopped, the longer of the two is kept.
+    /// </summary>
+    /// <param name="updates">How many updates, 0 or more.</param>
+    public void StopBriefly(int updates)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(updates);
+        if (updates > _briefStop.Remaining)
+            _briefStop = Countdown.Of(updates);
+    }
+
     /// <summary>Shows everything where it stands, with the room where the view has it: for whoever has moved the view or the player outside an update.</summary>
-    public void ShowNow() => ShowAll();
+    public void ShowNow()
+    {
+        ShowAll();
+        ShownAtOnce();
+    }
+
+    /// <summary>
+    /// Where things are shown finely, has everything of the room drawn where it now is, and not between that and where
+    /// it was: it was put there outside an update, as a room is set up or a passage moves the view, and went no way
+    /// between the two.
+    /// </summary>
+    private void ShownAtOnce()
+    {
+        if (EntityNode.ShownFinely && IsInsideTree())
+            ResetPhysicsInterpolation();
+    }
 
     /// <summary>
     /// Adds something to the room later: once everything in <paramref name="after"/> has left the room, and then
@@ -2608,7 +2657,9 @@ public partial class Room : Node2D
         Earthquake? quake = _shownStill ? null : _roomEffects.OfType<Earthquake>().FirstOrDefault(quake => quake.IsActive);
         Vector2I thrown = quake?.Thrown ?? Vector2I.Zero;
         Vector2I corner = shown.CornerOf(camera);
-        Position = new Vector2(-corner.X, -corner.Y);
+        // The room itself is drawn between pixels where things are shown finely; what is placed by the view is placed
+        // by its whole corner either way.
+        Position = EntityNode.ShownFinely ? -shown.DrawnCornerOf(camera) : new Vector2(-corner.X, -corner.Y);
         Terrain.Thrown = quake is { ThrowsTiles: true } ? thrown : Vector2I.Zero;
         // The room's rock shown turned, where light stops turns with it.
         Terrain.TurnLight(ShownTurn is { } turning

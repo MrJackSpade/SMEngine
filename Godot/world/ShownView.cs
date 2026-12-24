@@ -132,6 +132,21 @@ public sealed class ShownView
         return CarriedTop(camera) is { } top ? corner with { Y = top } : corner + new Vector2I(0, _carryLeft);
     }
 
+    /// <summary>
+    /// The room's point drawn at the standard screen's top-left corner where things are shown finely: the corner
+    /// (<see cref="CornerOf"/>) and the part of a pixel the camera stands at, so that a room scrolling slowly moves as
+    /// smoothly as what is in it. Where the display is carried, its top is where it is carried to, a whole pixel. It is
+    /// for drawing the room alone: everything else of the view is in whole pixels, play's view among it.
+    /// </summary>
+    /// <param name="camera">The camera of play, where it stands now.</param>
+    public Vector2 DrawnCornerOf(Camera camera)
+    {
+        Vector2I corner = CornerOf(camera);
+        return new Vector2(
+            corner.X + camera.Position.X.ToDisplay() - camera.Left,
+            CarriedTop(camera) is null ? corner.Y + camera.Position.Y.ToDisplay() - camera.Top : corner.Y);
+    }
+
     /// <summary>The room's row the standard screen's top is carried at (<see cref="CarryTopAt"/>); null while it is not.</summary>
     private int? _carriedTop;
 

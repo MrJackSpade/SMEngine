@@ -350,6 +350,7 @@ public sealed class GameSession
         // The screen is fully lit again, its fade at no pace, whatever the game before left it.
         Darkness.Restart(0, 0);
         _messages.Clear();
+        _conversation = null;
         (_pauseAskedBy, _whenPauseOver) = (null, null);
         SaveRequested = null;
         NoticeAsked = null;
@@ -625,6 +626,30 @@ public sealed class GameSession
         (string, Action<bool>, MessageAfterYes?)? question = _question;
         _question = null;
         return question;
+    }
+
+    /// <summary>The conversation asked for and not yet begun, by its data file; null for none.</summary>
+    private string? _conversation;
+
+    /// <summary>
+    /// Asks for a conversation to be had (<see cref="ConversationMode"/>). Play gives it control once the update that
+    /// asked has been played and no message is waiting.
+    /// </summary>
+    /// <param name="file">The conversation's data file, by its path in the assets tree; one asked while another still waits is an error.</param>
+    public void RequestConversation(string file)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(file);
+        if (_conversation is not null)
+            throw new InvalidOperationException($"The conversation \"{file}\" was asked for while \"{_conversation}\" was still waiting to begin.");
+        _conversation = file;
+    }
+
+    /// <summary>Takes the conversation waiting to begin, or null when none is.</summary>
+    public string? TakeConversation()
+    {
+        string? file = _conversation;
+        _conversation = null;
+        return file;
     }
 
     /// <summary>Where the game was last asked to be saved: the room's scene and the entry point in it. Null until it is asked.</summary>

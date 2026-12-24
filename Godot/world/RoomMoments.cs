@@ -25,6 +25,12 @@ public static class RoomMoments
     /// </summary>
     public static Moment TriggerEntered { get; } = new("trigger_entered");
 
+    /// <summary>
+    /// The player has used a trigger that is used by a press (<see cref="Trigger.UsedBy"/>), while its condition holds;
+    /// by the trigger's name in the room. Once for each press.
+    /// </summary>
+    public static Moment TriggerUsed { get; } = new("trigger_used");
+
     /// <summary>Every one of them.</summary>
-    public static IReadOnlyList<Moment> All { get; } = [RoomEntered, EnemyDied, ItemCollected, PlayerHurt, CueReached, TriggerEntered];
+    public static IReadOnlyList<Moment> All { get; } = [RoomEntered, EnemyDied, ItemCollected, PlayerHurt, CueReached, TriggerEntered, TriggerUsed];
 }

@@ -36,6 +36,9 @@ public sealed record Hit
     /// <summary>Which way the hit was travelling, for knocking its target back; zero when it has no direction.</summary>
     public PixelOffset Direction { get; init; }
 
+    /// <summary>How what it hurts is pushed back, where it pushes: the way it was travelling, or away from where it came from. Null for a hit that pushes nothing.</summary>
+    public HitKnockback? Knockback { get; init; }
+
     /// <summary>Whether what it harms makes no cry of its own, as under a blast or a blow that has its own sound.</summary>
     public bool Quiet { get; init; }
 
@@ -80,3 +83,8 @@ public sealed record Hit
     /// <param name="kinds">The kinds; of none, it carries none.</param>
     public bool CarriesAny(IEnumerable<HitKind> kinds) => kinds.Any(Kinds.Contains);
 }
+
+/// <summary>How a hit pushes back what it hurts.</summary>
+/// <param name="Speed">How far it is pushed each update.</param>
+/// <param name="Updates">For how many updates.</param>
+public readonly record struct HitKnockback(Pixels Speed, int Updates);

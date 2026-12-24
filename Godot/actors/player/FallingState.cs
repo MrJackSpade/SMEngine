@@ -45,6 +45,8 @@ public class FallingState : PlayerState
     /// <inheritdoc/>
     public override void Enter(Player owner)
     {
+        if (_offFloor)
+            owner.BeginLedgeGrace();
         if (_offFloor && !owner.IsRising && !owner.Decides(PlayerDecisions.FallKeepsSpeedOffFloor))
             owner.FallFromRest();
         owner.SteerAfresh();

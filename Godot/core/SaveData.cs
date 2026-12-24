@@ -53,6 +53,9 @@ public sealed partial class SaveData
     /// <summary>How much of the most of each amount was carried over from another world and not given by this one, by name.</summary>
     public Dictionary<string, int>? CarriedCapacities { get; set; }
 
+    /// <summary>The equipment in the slots of the player's loadout, in order; none in a save of a player with nothing in one.</summary>
+    public List<string>? Slotted { get; set; }
+
     /// <summary>The scene of the room the player resumes in.</summary>
     public string Room { get; set; } = "";
 
@@ -93,6 +96,7 @@ public sealed partial class SaveData
             Capacities = inventory.Amounts.ToDictionary(amount => amount, inventory.Capacity),
             CarriedOver = [.. inventory.CarriedOver.Order(StringComparer.Ordinal)],
             CarriedCapacities = inventory.Amounts.Where(amount => inventory.CarriedCapacity(amount) > 0).ToDictionary(amount => amount, inventory.CarriedCapacity),
+            Slotted = inventory.Slotted.Count > 0 ? [.. inventory.Slotted] : null,
             Room = room,
             EntryPoint = entryPoint,
             Layout = session.Layout.IsAuthored ? null : SavedLayout.Of(session.Layout),
@@ -146,5 +150,6 @@ public sealed partial class SaveData
         foreach ((string amount, int quantity) in Amounts)
             inventory.Restore(amount, quantity);
         inventory.RestoreCarriedOver(CarriedOver ?? [], CarriedCapacities ?? []);
+        inventory.RestoreSlotted(Slotted ?? []);
     }
 }

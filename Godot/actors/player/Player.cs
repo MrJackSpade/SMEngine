@@ -952,6 +952,17 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
                 Inventory.Fill(Inventory.Energy);
             }
 
+            // The other amounts a new game's player can hold, a currency or an item held by count, and the loadout's
+            // slots, where the game has them: a player put back from a save holds what it says.
+            foreach ((string amount, int capacity) in Values.StartingCapacities ?? [])
+            {
+                if (Inventory.Capacity(amount) == 0)
+                    Inventory.SetCapacity(amount, capacity);
+            }
+
+            if (Values.LoadoutSlots is { } slots && Inventory.Slots == 0)
+                Inventory.SetSlots(slots);
+
             _body = EntityNode.ColliderOf(this, ColliderRole.Body) ?? AddCollider("Body", ColliderRole.Body);
             _hurtbox = EntityNode.ColliderOf(this, ColliderRole.Hurtbox) ?? AddCollider("Hurtbox", ColliderRole.Hurtbox);
             ApplyForm(Standing);
@@ -1151,8 +1162,10 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
             NoteBlocksStoodIn();
             TakeHitOfBlocksStoodIn();
         }
+        KeepJumpPress();
         TakeJumpBuffer();
         _dashStored = _dashStored.Stepped();
+        _ledgeGrace = _ledgeGrace.Stepped();
         BeforeState();
 
         // A state that moves the player before the enemies act moves them now; a throw, or what else moves them in its
@@ -1429,7 +1442,63 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="current">The state the player is in, which is not asked itself where this answers.</param>
     /// <remarks>Plainly, the jump pressed in the air jumps off a wall or again in the air, where the player's values give them either (<see cref="AirMoveAsked"/>).</remarks>
-    protected virtual PlayerState? ChooseState(PlayerState current) => StoredDashAsked(current) ?? AirMoveAsked(current);
+    protected virtual PlayerState? ChooseState(PlayerState current) => SwingAsked(current) ?? DodgeAsked(current) ?? StoredDashAsked(current) ?? AirMoveAsked(current);
+
+    /// <summary>
+    /// What the input asks of a player who has a swing, plainly: standing or running, with what it needs, the press of
+    /// its action swings (<see cref="SwingingState"/>). Null where it asks none.
+    /// </summary>
+    /// <param name="current">The state the player is in.</param>
+    protected PlayerState? SwingAsked(PlayerState current)
+    {
+        if (Values.Swing is not { Action.Length: > 0 } swing || IsInputLockedFromState || current is not (StandingState or RunningState))
+            return null;
+        return _input.WasPressed(new GameAction(swing.Action)) && HasWhatItNeeds(swing.Needs ?? "") ? new SwingingState() : null;
+    }
+
+    /// <summary>Whether the player has dodged in the air since they last stood on the ground: one dodge is theirs until they land.</summary>
+    private bool _dodgedInAir;
+
+    /// <summary>
+    /// What the input asks of a player who can dodge, plainly: in control, with what it needs, the press of its action
+    /// dodges the way they face (<see cref="DodgingState"/>), once in the air until they next stand on the ground. Null
+    /// where it asks none.
+    /// </summary>
+    /// <param name="current">The state the player is in.</param>
+    protected PlayerState? DodgeAsked(PlayerState current)
+    {
+        if (Values.DodgeAction is not { Length: > 0 } action || Values.DodgeUpdates is not > 0 || Values.DodgeSpeed is null)
+            return null;
+        if (IsOnGround)
+            _dodgedInAir = false;
+        if (IsInputLockedFromState || !current.InControl || !_input.WasPressed(new GameAction(action)) || !HasWhatItNeeds(Values.DodgeNeeds ?? ""))
+            return null;
+        if (!IsOnGround && _dodgedInAir)
+            return null;
+        _dodgedInAir = !IsOnGround;
+        return new DodgingState(Facing == Facing.Right ? 1 : -1);
+    }
+
+    /// <summary>The updates left in which the jump pressed still jumps as from the ground, after walking off a floor.</summary>
+    private Countdown _ledgeGrace;
+
+    /// <summary>Begins the grace a player's values give them after walking off a floor (<see cref="PlayerValues.LedgeGraceUpdates"/>).</summary>
+    internal void BeginLedgeGrace()
+    {
+        if (Values.LedgeGraceUpdates is { } updates && updates > 0)
+            _ledgeGrace = Countdown.Of(updates + 1);
+    }
+
+    /// <summary>The updates left for which a jump pressed in the air is kept for the landing (<see cref="PlayerValues.JumpPressBufferUpdates"/>).</summary>
+    private Countdown _jumpPressKept;
+
+    /// <summary>Keeps this update's press of the jump for a landing, where the player's values keep one, and counts down one kept.</summary>
+    private void KeepJumpPress()
+    {
+        if (Values.JumpPressBufferUpdates is not { } kept || kept <= 0)
+            return;
+        _jumpPressKept = _input.WasPressed(GameAction.Jump) ? Countdown.Of(kept + 1) : _jumpPressKept.Stepped();
+    }
 
     /// <summary>The most a dash's speed gets to now, by the player's values and what they can do.</summary>
     public Pixels DashCapNow => Pixels.FromNumber(Values.DashBoostNeeds.Length > 0 && Inventory.Can(Values.DashBoostNeeds) ? Values.BoostedDashCap : Values.DashCap);
@@ -1521,23 +1590,37 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <param name="current">The state the player is in.</param>
     protected PlayerState? AirMoveAsked(PlayerState current)
     {
-        if (current is not (JumpingState or FallingState or WallJumpingState) || current is JumpingState { IsGathering: true } || IsOnGround)
+        // Only the ground gives the jumps in the air back: a turn, a throw or a launch in the air does not (#5676).
+        if (IsOnGround || current is JumpingState { IsGathering: true })
         {
             _airJumpsMade = 0;
             return null;
         }
 
+        if (current is not (JumpingState or FallingState or WallJumpingState))
+            return null;
+
         if (IsInputLockedFromState || !JumpPressed)
             return null;
+
+        // Just off a floor they walked off, the jump is the ground's still, before a wall's or one in the air.
+        if (current is FallingState && _ledgeGrace.IsRunning)
+        {
+            (_ledgeGrace, _jumpPressKept) = (Countdown.Over, Countdown.Over);
+            return new JumpingState();
+        }
+
         if (MayWallJump && WallToJumpFrom() is { } wall)
         {
             Facing = wall.Opposite();
+            _jumpPressKept = Countdown.Over;
             return new WallJumpingState();
         }
 
         if (AirJumpsLeft <= 0)
             return null;
         _airJumpsMade++;
+        _jumpPressKept = Countdown.Over;
         return JumpingState.InAir();
     }
 
@@ -2594,6 +2677,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
         {
             if (!HasMomentum)
                 DashSpeed = Pixels.Zero;
+            else if (Values.DashEndsWhenLetGo == true && !DashIsHeld)
+                LoseMomentum();
             return;
         }
 
@@ -3196,10 +3281,10 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
         bool armed = _jumpBufferArmed || _landingArmsJump;
         if (armed)
             UnlockInputToState();
-        _jumpBuffered = armed && _jumpHeldFor != 0 && _jumpHeldFor < Values.JumpBufferUpdates;
+        _jumpBuffered = armed && ((_jumpHeldFor != 0 && _jumpHeldFor < Values.JumpBufferUpdates) || _jumpPressKept.IsRunning);
         (_jumpBufferArmed, _landingArmsJump) = (false, false);
         if (_jumpBuffered)
-            _jumpHeldFor = 0;
+            (_jumpHeldFor, _jumpPressKept) = (0, Countdown.Over);
     }
 
     /// <summary>

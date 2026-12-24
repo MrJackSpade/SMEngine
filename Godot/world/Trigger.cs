@@ -7,7 +7,9 @@ namespace Engine.World;
 /// A region that tells one thing to do one thing when the player enters it, optionally only while a condition holds.
 /// One can instead fire as the room is entered at a named entry point. It holds no logic of its own. The player's
 /// coming into it is a moment of the room (<see cref="RoomMoments.TriggerEntered"/>, #5386), and one placed for that
-/// alone names no target.
+/// alone names no target. One can instead be used: it fires each time the player, standing in it, presses the action
+/// it names (<see cref="UsedBy"/>), which is how a thing in a room is used by a press. And what one starts may be a
+/// conversation, in place of or beside what it tells (<see cref="Says"/>).
 /// </summary>
 [Tool]
 public partial class Trigger : Node2D, IPlaced
@@ -62,6 +64,22 @@ public partial class Trigger : Node2D, IPlaced
     [Export]
     public string AtEntry { get; set; } = "";
 
+    /// <summary>
+    /// The action whose press uses it, by name: it then fires on every update the player presses that action while in
+    /// the region, on the ground and in control, and its condition holds, and never for their coming in. Which action
+    /// that is is the game's to say: one of its own, or one of the engine's, as up. The press is the player's too, and
+    /// does whatever else it does. Empty for a trigger the player walks into.
+    /// </summary>
+    [Export]
+    public string UsedBy { get; set; } = "";
+
+    /// <summary>
+    /// The conversation it starts as it fires, by its data file in the assets tree (<see cref="Core.ConversationMode"/>);
+    /// empty for none. Over a character in the room, and used by a press, it is how the player talks to them.
+    /// </summary>
+    [Export]
+    public string Says { get; set; } = "";
+
     /// <inheritdoc/>
     [Export]
     public Condition? PresentWhen { get; set; }
@@ -94,7 +112,7 @@ public partial class Trigger : Node2D, IPlaced
     {
         if (AtEntry.Length == 0 || room.Entry?.EntryPoint != AtEntry || (OnlyWhen is not null && !OnlyWhen.IsTrue(room)))
             return false;
-        Fire();
+        Fire(room);
         return true;
     }
 
@@ -119,11 +137,23 @@ public partial class Trigger : Node2D, IPlaced
         if (_firedWhileHeld && !room.HoldsStill(Stopped.Objects))
         {
             _firedWhileHeld = false;
-            Fire();
+            Fire(room);
         }
 
         Actors.Player player = room.Player;
         bool middleInside = Area.Contains(player.Position.X.Whole, player.Position.Y.Whole);
+        if (UsedBy.Length > 0)
+        {
+            // One used by a press fires for the press alone, as often as it is pressed.
+            bool at = (MeetsMiddle ? middleInside : Area.Overlaps(playerBody)) && player.State.InControl && player.IsOnGround;
+            if (!at || !player.Input.WasPressed(new Input.GameAction(UsedBy)) || (OnlyWhen is not null && !OnlyWhen.IsTrue(room)))
+                return;
+            FireByRoomObject(room, raised);
+            if (room.AnswersMoments)
+                room.Happens(RoomMoments.TriggerUsed, Name.ToString());
+            return;
+        }
+
         if (WhileTouched)
         {
             // A state that gives the triggers a reach of its own, not the body, touches by that reach alone; in any
@@ -186,13 +216,16 @@ public partial class Trigger : Node2D, IPlaced
             }
         }
 
-        Fire();
+        Fire(room);
     }
 
-    /// <summary>Tells its target what it has to tell, where it names one.</summary>
-    private void Fire()
+    /// <summary>Starts its conversation, where it has one, and tells its target what it has to tell, where it names one.</summary>
+    /// <param name="room">The room being played, whose session is asked for the conversation.</param>
+    private void Fire(Room room)
     {
         _fired = true;
+        if (Says.Length > 0)
+            room.Session.RequestConversation(Says);
         if (Target.IsEmpty)
             return;
         Node target = GetNodeOrNull(Target)

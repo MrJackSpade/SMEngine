@@ -286,6 +286,14 @@ public abstract partial class GameDefinition : Resource
     public string MessageBoxFile { get; set; } = "";
 
     /// <summary>
+    /// The data file, within the assets tree, of how the game's conversations are shown: the box, where the one
+    /// speaking is pictured, and how the words are typed (<see cref="ConversationMode"/>). A conversation asked for with
+    /// none named is refused; a game with no conversations names none.
+    /// </summary>
+    [Export]
+    public string ConversationFile { get; set; } = "";
+
+    /// <summary>
     /// The message named <paramref name="message"/> written out, in the lettering of the game's messages
     /// (<paramref name="lettering"/>), as <paramref name="session"/> shows it now; null for a message shown as its picture.
     /// </summary>
@@ -334,6 +342,16 @@ public abstract partial class GameDefinition : Resource
     /// </summary>
     /// <param name="session">The session, its progress and its player begun afresh.</param>
     public abstract GameMode CreateModeForNewGame(GameSession session);
+
+    /// <summary>
+    /// Whether the game is shown finely: a thing whose place has a part of a pixel is drawn there, between the pixels
+    /// of the standard screen, on a window that shows each of them as several of its own; the room scrolls so too; and
+    /// where the screen is drawn more often than play is updated, what is in the room is drawn between its places of
+    /// the last two updates. Tiles keep to whole pixels of the room, and the HUD and the screens to whole pixels of
+    /// the display. Plainly not: everything is shown at the whole pixel its place lies in, once an update. It is
+    /// presentation alone: play is updated as often, and to the same places, either way, and reads nothing shown.
+    /// </summary>
+    public virtual bool ShowsFinely => false;
 
     /// <summary>
     /// Whether play goes by all the display shows, not the camera's view alone (<see cref="GameSession.PlayView"/>):

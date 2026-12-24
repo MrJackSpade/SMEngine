@@ -50,6 +50,12 @@ public sealed class Inventory
     /// <summary>What each piece of equipment lets the player do; until the game's is given, the ability of its own name.</summary>
     private EquipmentAbilities _grants = EquipmentAbilities.ByName;
 
+    /// <summary>How many slots the loadout has; none for a player with no loadout.</summary>
+    private int _slots;
+
+    /// <summary>The pieces in the loadout's slots, in the order they were put in.</summary>
+    private readonly List<string> _slotted = [];
+
     /// <summary>Whether anything switched on lets the player do what <paramref name="ability"/> names.</summary>
     /// <param name="ability">The ability, by its name, as "heat_protection".</param>
     public bool Can(string ability) => _abilities.Contains(ability);
@@ -74,13 +80,102 @@ public sealed class Inventory
 
     /// <summary>
     /// Works out what the player can do from what is on: every piece switched on that is not held off, and every piece
-    /// held on.
+    /// held on. A piece for the loadout is on only while it is in a slot.
     /// </summary>
     private void WorkOutAbilities()
     {
         _abilities.Clear();
-        foreach (string equipment in _switchedOn.Where(equipment => _held.GetValueOrDefault(equipment, true)).Concat(_held.Where(held => held.Value).Select(held => held.Key)))
+        foreach (string equipment in _switchedOn.Where(equipment => _held.GetValueOrDefault(equipment, true) && (!_grants.IsForSlots(equipment) || _slotted.Contains(equipment)))
+            .Concat(_held.Where(held => held.Value).Select(held => held.Key)))
+        {
             _abilities.UnionWith(_grants.Of(equipment));
+        }
+    }
+
+    /// <summary>How many slots the loadout has; none for a player with no loadout.</summary>
+    public int Slots => _slots;
+
+    /// <summary>The pieces in the loadout's slots, in the order they were put in.</summary>
+    public IReadOnlyList<string> Slotted => _slotted;
+
+    /// <summary>Whether <paramref name="equipment"/> is in a slot of the loadout.</summary>
+    /// <param name="equipment">The piece, by its name.</param>
+    public bool IsSlotted(string equipment) => _slotted.Contains(equipment);
+
+    /// <summary>Gives the loadout <paramref name="slots"/> slots.</summary>
+    /// <param name="slots">How many, 0 or more.</param>
+    /// <exception cref="InvalidOperationException">More pieces are in slots than that.</exception>
+    public void SetSlots(int slots)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(slots);
+        if (_slotted.Count > slots)
+            throw new InvalidOperationException($"The loadout holds {_slotted.Count} pieces ({string.Join(", ", _slotted)}) and is given {slots} slots.");
+        _slots = slots;
+    }
+
+    /// <summary>
+    /// Puts a piece the player owns into a slot of the loadout, where one is free, and returns whether it went in: from
+    /// then it grants what it grants (<see cref="EquipmentAbilities.IsForSlots"/>).
+    /// </summary>
+    /// <param name="equipment">The piece, by its name; one already in a slot does not go in again.</param>
+    /// <exception cref="InvalidOperationException">The player does not own it, or it is no piece for the loadout.</exception>
+    public bool Slot(string equipment)
+    {
+        if (!_owned.Contains(equipment))
+            throw new InvalidOperationException($"The player does not own \"{equipment}\".");
+        if (!_grants.IsForSlots(equipment))
+            throw new InvalidOperationException($"\"{equipment}\" is no piece for the loadout: the game's equipment does not mark it for slots.");
+        if (_slotted.Contains(equipment) || _slotted.Count >= _slots)
+            return false;
+        _slotted.Add(equipment);
+        WorkOutAbilities();
+        return true;
+    }
+
+    /// <summary>Takes a piece out of its slot, and returns whether it was in one: from then it grants nothing.</summary>
+    /// <param name="equipment">The piece, by its name.</param>
+    public bool Unslot(string equipment)
+    {
+        if (!_slotted.Remove(equipment))
+            return false;
+        WorkOutAbilities();
+        return true;
+    }
+
+    /// <summary>Puts back the pieces a saved game says were in the loadout's slots, in their order.</summary>
+    /// <param name="equipment">The pieces, by their names; each must be owned already.</param>
+    /// <exception cref="InvalidOperationException">One of them is not owned.</exception>
+    public void RestoreSlotted(IEnumerable<string> equipment)
+    {
+        ArgumentNullException.ThrowIfNull(equipment);
+        _slotted.Clear();
+        foreach (string piece in equipment)
+        {
+            if (!_owned.Contains(piece))
+                throw new InvalidOperationException($"The saved game has \"{piece}\" in a slot, which the player does not own.");
+            _slotted.Add(piece);
+        }
+
+        WorkOutAbilities();
+    }
+
+    /// <summary>Whether the player has as much of every amount as <paramref name="prices"/> asks.</summary>
+    /// <param name="prices">How much of each amount is asked, by its name.</param>
+    public bool CanSpendAll(IReadOnlyDictionary<string, int> prices)
+    {
+        ArgumentNullException.ThrowIfNull(prices);
+        return prices.All(price => Amount(price.Key) >= price.Value);
+    }
+
+    /// <summary>Takes all of what <paramref name="prices"/> asks, of every amount, if the player has all of it, and returns whether they did: nothing is taken otherwise.</summary>
+    /// <param name="prices">How much of each amount is asked, by its name.</param>
+    public bool SpendAll(IReadOnlyDictionary<string, int> prices)
+    {
+        if (!CanSpendAll(prices))
+            return false;
+        foreach ((string amount, int quantity) in prices)
+            _amounts[amount] = Amount(amount) - quantity;
+        return true;
     }
 
     /// <summary>
@@ -405,6 +500,9 @@ public sealed class Inventory
         _owned.UnionWith(other._owned);
         _switchedOn.Clear();
         _switchedOn.UnionWith(other._switchedOn);
+        _slots = other._slots;
+        _slotted.Clear();
+        _slotted.AddRange(other._slotted);
         GoBy(other._grants);
         _needs.Clear();
         _needs.UnionWith(other._needs);

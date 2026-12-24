@@ -21,10 +21,19 @@ public static class EntityNode
     /// <param name="given">The place given in code; the room's own top left corner stands for none.</param>
     public static PixelPosition StartingPlace(Node2D node, PixelPosition given) => given == default ? PlaceOf(node) : given;
 
+    /// <summary>
+    /// Whether things are shown finely: between pixels, where their places have parts of one, and between updates, where
+    /// the screen is drawn more often than play is updated. It is what the running game's definition says
+    /// (<see cref="Core.GameDefinition.ShowsFinely"/>), set as its loop starts, and plainly not: a thing is shown at the
+    /// whole pixel its place lies in, once an update. It changes what is drawn alone; nothing of play reads it.
+    /// </summary>
+    public static bool ShownFinely { get; set; }
+
     /// <summary>Puts a node where an exact place says, for drawing.</summary>
     /// <param name="node">What is moved, by its place within its parent.</param>
-    /// <param name="place">The place, of which the whole pixels are shown.</param>
-    public static void Show(Node2D node, PixelPosition place) => node.Position = place.ToDisplay();
+    /// <param name="place">The place, of which the whole pixels are shown, and its part of a pixel too where things are shown finely (<see cref="ShownFinely"/>).</param>
+    public static void Show(Node2D node, PixelPosition place) =>
+        node.Position = ShownFinely ? new Vector2(place.X.ToDisplay(), place.Y.ToDisplay()) : place.ToDisplay();
 
     /// <summary>
     /// The children of <paramref name="node"/> that are <typeparamref name="T"/>, in order, read one at a time: asked for

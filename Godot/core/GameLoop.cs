@@ -140,6 +140,10 @@ public partial class GameLoop : Node
         GodotValuesLetGo.KeepUntilShutdown();
         _input = new InputSampler(source);
         _source = source;
+        // What the game says of how finely it is shown holds for every thing shown from here on. Of all the screen, the
+        // room alone is drawn between updates (Room): the loop's own nodes, the HUD and the screens among them, are not.
+        World.EntityNode.ShownFinely = definition.ShowsFinely;
+        PhysicsInterpolationMode = definition.ShowsFinely ? PhysicsInterpolationModeEnum.Off : PhysicsInterpolationModeEnum.Inherit;
         _session = new GameSession(definition, Picture, content, mods, saves, options);
         if (OS.HasFeature("android"))
             RenderingServer.Singleton.Connect(ContextLostSignal, Callable.From(ContextLost));
@@ -274,8 +278,10 @@ public partial class GameLoop : Node
 
         // The picture changes once an update, so it is drawn at most once an update: a screen refreshed faster would
         // only have the same picture drawn again, five times over at 300 Hz, where a player found the game lagging
-        // (#4883).
-        Godot.Engine.MaxFps = Godot.Engine.PhysicsTicksPerSecond;
+        // (#4883). A game shown finely is drawn as often as the screen is refreshed, the room between its updates,
+        // which Godot does itself from where each node was put on the last two.
+        Godot.Engine.MaxFps = definition.ShowsFinely ? 0 : Godot.Engine.PhysicsTicksPerSecond;
+        GetTree().PhysicsInterpolation = definition.ShowsFinely;
         FitToWindow();
         _setsWindow = WindowIsSettable;
         SetWindow();

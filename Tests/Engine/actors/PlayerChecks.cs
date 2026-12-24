@@ -148,6 +148,43 @@ public sealed class PlayerChecks
         Expect.Equal(1, world.Player.AirJumpsLeft);
     }
 
+    /// <summary>A turn in the air between two jumps gives no jump in the air back: only the ground does (#5676).</summary>
+    [Check]
+    public void ATurnInTheAirGivesNoJumpInTheAirBack()
+    {
+        using var world = new StandInWorld(WalledRoom).StartAt(120, 112).Setup();
+        world.Player.Values.AirJumps = 1;
+        world.Press(GameAction.Jump);
+        world.Step(12, GameAction.Jump);
+        world.Step(20);
+        world.Press(GameAction.Jump);
+        world.Step(1, GameAction.Jump);
+        Expect.Equal(0, world.Player.AirJumpsLeft);
+
+        Facing before = world.Player.Facing;
+        GameAction away = before == Facing.Right ? GameAction.Left : GameAction.Right;
+        bool turned = false;
+        for (int update = 0; update < 12; update++)
+        {
+            world.Step(1, away);
+            turned |= world.Player.State is AirTurningState;
+            Expect.Equal(0, world.Player.AirJumpsLeft);
+        }
+
+        Expect.True(turned);
+        Expect.False(world.Player.IsOnGround);
+        Expect.True(world.Player.Facing != before);
+        world.Step(20);
+        Expect.False(world.Player.IsOnGround);
+        world.Press(GameAction.Jump);
+        world.Step(1, GameAction.Jump);
+        Expect.False(world.Player.IsRising);
+        Expect.Equal(0, world.Player.AirJumpsLeft);
+        world.StepUntilLanded();
+        world.Step(1);
+        Expect.Equal(1, world.Player.AirJumpsLeft);
+    }
+
     /// <summary>In the air beside a wall, the jump pressed turns the player's back to the wall and jumps them off it, where their values let them; without that it does not.</summary>
     [Check]
     public void TheJumpPressedBesideAWallInTheAirJumpsOffIt()

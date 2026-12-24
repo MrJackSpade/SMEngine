@@ -37,6 +37,42 @@ public partial class PlayerValues
     /// <summary>The energy the player starts a new game able to hold, and with.</summary>
     public int StartingEnergy { get; set; } = 99;
 
+    /// <summary>
+    /// The most of each other amount the player starts a new game able to hold, by the amount's name, holding none of it:
+    /// a currency, or an item held by count. None for a player who starts able to hold energy alone.
+    /// </summary>
+    public Dictionary<string, int>? StartingCapacities { get; set; }
+
+    /// <summary>How many slots the player's loadout has; none for no loadout.</summary>
+    public int? LoadoutSlots { get; set; }
+
+    /// <summary>For how many updates after walking off a floor the jump pressed still jumps as from the ground; none for no such grace.</summary>
+    public int? LedgeGraceUpdates { get; set; }
+
+    /// <summary>
+    /// A jump pressed in the air, held on or let go, counts as pressed afresh on the update after the player lands when
+    /// it was pressed no more than this many updates before that update; none for a press that is not kept.
+    /// </summary>
+    public int? JumpPressBufferUpdates { get; set; }
+
+    /// <summary>Whether a dash that has become momentum is lost as the dash action is let go; none for one that is kept.</summary>
+    public bool? DashEndsWhenLetGo { get; set; }
+
+    /// <summary>The action whose press dodges, by name: a short burst ahead during which no hit lands on the player. None for no dodge.</summary>
+    public string? DodgeAction { get; set; }
+
+    /// <summary>How many pixels an update a dodge moves; none for no dodge.</summary>
+    public double? DodgeSpeed { get; set; }
+
+    /// <summary>How many updates a dodge lasts; none for no dodge.</summary>
+    public int? DodgeUpdates { get; set; }
+
+    /// <summary>What the player must be able to do to dodge, by its name in the inventory; none for nothing.</summary>
+    public string? DodgeNeeds { get; set; }
+
+    /// <summary>The player's swing; none for a player who has none.</summary>
+    public SwingData? Swing { get; set; }
+
     /// <summary>Whether the player can crouch.</summary>
     public bool CanCrouch { get; set; } = true;
 
