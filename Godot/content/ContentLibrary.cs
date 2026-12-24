@@ -389,9 +389,11 @@ public sealed class ContentLibrary
 
     /// <summary>
     /// The file of a mod's code whose functions answer the moments of every room (#5386): its function <c>on_</c> and a
-    /// moment's name is called as the moment happens, given the room and what the moment is by. It is run because its mod
-    /// is on, with nothing naming it, and every mod's is called, not only that of the mod laid over the rest: each tells
-    /// by what it is given whether the moment is one of its own.
+    /// moment's name is called as the moment happens, given the room and what the moment is by. Its function <c>step</c> is
+    /// called once on each update a room is played, given the room (#4798): once the player has moved, and before the
+    /// enemies' shots and the drops take their turns, and not on an update that holds those still. The file is run because
+    /// its mod is on, with nothing naming it, and every mod's functions are called, not only those of the mod laid over the
+    /// rest: each tells by what it is given whether a moment is one of its own.
     /// </summary>
     public const string EventsFile = "code/events.luau";
 

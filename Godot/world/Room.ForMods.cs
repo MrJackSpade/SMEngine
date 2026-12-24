@@ -77,6 +77,22 @@ public partial class Room
     [ForMods("enemy")]
     private Enemy? EnemyNamed(string name) => _enemies.FirstOrDefault(enemy => enemy.Name == name && !enemy.IsDead);
 
+    /// <summary>The enemies alive in the room now, in the order they take their turns: a list of your own, made as you ask for it.</summary>
+    [ForMods("enemies")]
+    private IReadOnlyList<Enemy> EnemiesNow => [.. _enemies.Where(enemy => !enemy.IsDead && !IsLeaving(enemy))];
+
+    /// <summary>The shots in the room now, the player's and the enemies', in the order they were launched: a list of your own, made as you ask for it.</summary>
+    [ForMods("shots")]
+    private IReadOnlyList<Projectile> ShotsNow => [.. _projectiles.Where(shot => !IsLeaving(shot))];
+
+    /// <summary>The room's objects there now, as a gate or an item, in the order they came into it: a list of your own, made as you ask for it.</summary>
+    [ForMods("objects")]
+    private IReadOnlyList<RoomObject> ObjectsNow => [.. _objects.Where(thing => !IsLeaving(thing))];
+
+    /// <summary>The drops lying in the room now, in the order they were left: a list of your own, made as you ask for it.</summary>
+    [ForMods("pickups")]
+    private IReadOnlyList<Pickup> PickupsNow => [.. _pickups.Where(pickup => !IsLeaving(pickup))];
+
     /// <summary>The thing named <paramref name="name"/> in the room that is no enemy; nil where none is.</summary>
     /// <param name="name">Its name in the room's file.</param>
     /// <returns>The thing, or nil.</returns>

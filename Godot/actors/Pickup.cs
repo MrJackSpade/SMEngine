@@ -1,4 +1,5 @@
 using Engine.Actors.Components;
+using Engine.Mods;
 using Engine.Shared;
 using Engine.World;
 using Godot;
@@ -9,6 +10,7 @@ namespace Engine.Actors;
 /// A temporary drop lying in a room. It gives itself to the player when they touch it, and is gone when its time runs
 /// out; taken or run out, the place it held is held a pause longer (<see cref="Room.HoldPlaceOf"/>). It records nothing in progress; a permanent upgrade is an item, not a pickup.
 /// </summary>
+[ModKind("pickup")]
 public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Looks.IDrawnByLook
 {
     /// <summary>What it gives and how it looks, set as it is made (<see cref="Of"/>).</summary>
@@ -41,7 +43,8 @@ public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Loo
     /// <summary>The pickup's type.</summary>
     public PickupType Type => _type ?? throw new InvalidOperationException("The pickup has no type.");
 
-    /// <inheritdoc/>
+    /// <summary>Where its middle is, exactly.</summary>
+    [ForMods(Settable = true)]
     public new PixelPosition Position { get; set; }
 
     /// <summary>The pixels the pickup covers, in the room.</summary>

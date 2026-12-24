@@ -60,6 +60,18 @@ public partial class Room : Node2D
     public Godot.Collections.Array<MomentRule> Rules { get; set; } = [];
 
     /// <summary>
+    /// Plays each mod's own <c>step</c> (<see cref="Content.ContentLibrary.EventsFile"/>, #4798), given the room, in the order
+    /// <see cref="Happens"/> calls a moment's functions in. With no mod's code for it, it costs one look.
+    /// </summary>
+    private void StepModsCode()
+    {
+        if (!ModsAnswerMoments)
+            return;
+        foreach (Mods.ModFunctionOf function in _eventFunctions!.Value.Steps)
+            function.Call(function.Things.HandleOf(this));
+    }
+
+    /// <summary>
     /// Something has just happened in the room: what its rules, and then those of every room, say follows is done now,
     /// and then each mod's own function for the moment is called (<see cref="Content.ContentLibrary.EventsFile"/>, #5386),
     /// given the room and what the moment is by.
@@ -89,24 +101,24 @@ public partial class Room : Node2D
     internal bool AnswersMoments => _momentRules.Length > 0 || ModsAnswerMoments;
 
     /// <summary>
-    /// Whether a mod laid over the assets has code that answers moments, read again when what is laid has changed; the
-    /// functions found are kept beside it.
+    /// Whether a mod laid over the assets has code that answers moments or is stepped with the room, read again when what is
+    /// laid has changed; the functions found are kept beside it.
     /// </summary>
     private bool ModsAnswerMoments
     {
         get
         {
             if (_eventFunctions is not { } kept || kept.Laying != Content.Layings)
-                _eventFunctions = (Content.Layings, Content.LoadEventCode().Count > 0, []);
+                _eventFunctions = (Content.Layings, Content.LoadEventCode().Count > 0, Mods.ModFunctionOf.OfEvents(Content, "step"), []);
             return _eventFunctions.Value.Any;
         }
     }
 
     /// <summary>
-    /// Whether any mod has code that answers moments, and each moment's functions found so far by its name, with how many
-    /// times what is laid had changed as they were read; null until first asked.
+    /// Whether any mod has code that answers moments or is stepped, each mod's <c>step</c>, and each moment's functions found
+    /// so far by its name, with how many times what is laid had changed as they were read; null until first asked.
     /// </summary>
-    private (int Laying, bool Any, Dictionary<string, IReadOnlyList<Mods.ModFunctionOf>> ByMoment)? _eventFunctions;
+    private (int Laying, bool Any, IReadOnlyList<Mods.ModFunctionOf> Steps, Dictionary<string, IReadOnlyList<Mods.ModFunctionOf>> ByMoment)? _eventFunctions;
 
     /// <summary>The room's rules and then every room's, as the room was set up.</summary>
     private MomentRule[] _momentRules = [];
@@ -1044,9 +1056,9 @@ public partial class Room : Node2D
     /// theirs; the room's effects, all but those that step as the update ends, and the liquid's pictures; the first
     /// part of the player's
     /// update, in which their input is read and their weapons fire; the player's own shots; enemies; the rest of the
-    /// player's update, in which they move; triggers and exits; every other projectile, pickups and the remains of
-    /// the destroyed; room objects, the terrain, the room's sequences and the effects that step as the update ends,
-    /// as its shaking does. Groups named in
+    /// player's update, in which they move; triggers and exits; each mod's own step, unless what the
+    /// enemies launched is held still; every other projectile, pickups and the remains of the destroyed; room objects,
+    /// the terrain, the room's sequences and the effects that step as the update ends, as its shaking does. Groups named in
     /// <paramref name="stopped"/> do not run; the services that open the update always do. What the player's state
     /// holds still as it is asked is held from then on, and what the player lets go of as they are asked runs from
     /// then on, unless the room's sequences hold it.
@@ -1171,8 +1183,13 @@ public partial class Room : Node2D
             MeetExits();
         }
 
+        // Mods' code steps once the player has moved and before the drops take their turns, so that a drop it moves is
+        // taken where it now is on this same update (#4798).
         if (!stopped.HasFlag(Stopped.Launched))
+        {
+            StepModsCode();
             StepWhatEnemiesLaunched();
+        }
 
         // What the player has done to the room's objects is found first, held still or not: the touch is found at
         // once, and what follows from it waits for the object's turn. Then the room's objects and the terrain's

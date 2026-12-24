@@ -3,7 +3,7 @@ using Engine.Scripting;
 
 namespace Engine.Mods;
 
-/// <summary>One function of a file of a mod's code, which is no thing's: what answers a decision or a moment (#4979).</summary>
+/// <summary>One function of a file of a mod's code, which is no thing's: what answers a decision or a moment (#4979), or is stepped with the room (#4798).</summary>
 internal sealed class ModFunctionOf
 {
     /// <summary>The function's number in its mod's code.</summary>
@@ -30,7 +30,7 @@ internal sealed class ModFunctionOf
     }
 
     /// <summary>
-    /// The functions <paramref name="name"/> of the files of code that answer moments for the mods laid over
+    /// The functions <paramref name="name"/> of the files of code that answer moments and step for the mods laid over
     /// <paramref name="content"/> (<see cref="ContentLibrary.EventsFile"/>, #5386): one for each mod whose file gives it,
     /// the mod laid over all the rest last.
     /// </summary>
