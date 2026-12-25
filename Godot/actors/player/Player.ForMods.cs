@@ -85,8 +85,12 @@ public abstract partial class Player
     }
 
     /// <summary>The player's speed across and down, an update.</summary>
-    [ForMods]
-    private PixelVelocity Speed => Velocity;
+    [ForMods(Settable = true)]
+    private PixelVelocity Speed
+    {
+        get => Velocity;
+        set => Velocity = value;
+    }
 
     /// <summary>Moves the player across by <paramref name="distance"/> as far as the room lets them, and says whether it stopped them: for a state of code's.</summary>
     /// <param name="distance">How far, in pixels; less than nothing for leftward.</param>
