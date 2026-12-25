@@ -80,9 +80,14 @@ public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Loo
         _visual.Bind(room.Content);
         // A pickup whose pictures flash by a map shines by it, lighting nothing (the experiment of #3999): a weapon
         // pickup, on the updates it flashes. The map is a pickup's own (FlashMap), so that a pickup may show the picture
-        // of something that shines by its own map all the time, as a rocket fired does, without shining with it
-        // (#5535).
+        // of something that shines by its own map all the time, as a rocket fired does, without that being taken
+        // for its flash (#5535).
         AddChild(new Components.SurfaceEmission { Name = "Shine", GlowsByMap = true, Map = FlashMap, Strength = 0 });
+
+        // One that shows the picture of what the player fires or lays shines as that does, by that picture's own maps,
+        // lighting nothing.
+        AddChild(new Components.SurfaceEmission { Name = "ShotShine", GlowsByMap = true, Map = "shine", Strength = 0 });
+        AddChild(new Components.SurfaceEmission { Name = "ShotGlow", GlowsByMap = true, FollowsColours = true, Strength = 0 });
         if (_timeline is not null)
             _visual.Show(_timeline.Current);
 
