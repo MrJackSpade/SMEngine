@@ -509,12 +509,12 @@ public abstract partial class Enemy : Node2D, IRoomEntity, IHittable, IPlaced, I
     }
 
     /// <summary>The timeline it showed first, as it entered the room: its rest.</summary>
-    private string _rest = "";
+    private string _restTimeline = "";
 
     /// <summary>A copy of its rest from the start, for the look alone.</summary>
     /// <returns>What plays its rest; none for an enemy with no rest.</returns>
     [ModName("copy_of_rest")]
-    protected virtual TimelinePlayer? Rest() => _rest.Length > 0 ? new TimelinePlayer(Timelines.Get(_rest)) : null;
+    protected virtual TimelinePlayer? Rest() => _restTimeline.Length > 0 ? new TimelinePlayer(Timelines.Get(_restTimeline)) : null;
 
     /// <summary>
     /// Plays one update, its turn: its timers move on; its hits are settled, the player's shots tried against it and
@@ -679,8 +679,8 @@ public abstract partial class Enemy : Node2D, IRoomEntity, IHittable, IPlaced, I
         if (name == Playing && !restart && _animation is not null)
             return;
         Playing = name;
-        if (_rest.Length == 0)
-            _rest = name;
+        if (_restTimeline.Length == 0)
+            _restTimeline = name;
         _animation = new TimelinePlayer(Timelines.Get(name));
         ShowStep(_animation.Shown);
     }

@@ -24,9 +24,9 @@ public sealed partial class ModApiGenerator
         "RM0011", "A member of a class mods may override is not virtual", "{0}.{1} is {2}: everything of a class marked [ModOverridable] is virtual, so that a mod's code may take its place",
         "Mods", DiagnosticSeverity.Error, true);
 
-    /// <summary>The error of two members code would call by one name; given the class, the later member, the name and the earlier member.</summary>
+    /// <summary>The error of two members or fields code would call by one name; given the class, the later member, the name and the earlier member.</summary>
     private static readonly DiagnosticDescriptor NameTaken = new(
-        "RM0012", "Two members of a class mods may override have one name to code", "{0}.{1} is \"{2}\" to code, which {3} is already: give one of them another name with [ModName]",
+        "RM0012", "Two members of a class mods may override have one name to code", "{0}.{1} is \"{2}\" to code, which {3} is already: give one of them another name, a method or a property with [ModName]",
         "Mods", DiagnosticSeverity.Error, true);
 
     /// <summary>The error of an overridable class nothing can derive from; given its name.</summary>
@@ -107,14 +107,30 @@ public sealed partial class ModApiGenerator
 
     /// <summary>The fields of <paramref name="type"/> code may read and set: each it declares for a thing of its own.</summary>
     /// <param name="type">An overridable class.</param>
-    /// <param name="taken">The names its members have to code; a field whose own is among them is called by it and "_field".</param>
-    private static IEnumerable<(IFieldSymbol Field, string Name)> FieldsOf(INamedTypeSymbol type, HashSet<string> taken)
+    /// <param name="taken">What has each name to code already: a field whose own name a method or a property has is called by it and "_field".</param>
+    private static IEnumerable<(IFieldSymbol Field, string Name)> FieldsOf(INamedTypeSymbol type, Dictionary<string, ISymbol> taken)
     {
         foreach (IFieldSymbol field in type.GetMembers().OfType<IFieldSymbol>().Where(field => !field.IsStatic && !field.IsConst && !field.IsImplicitlyDeclared && field.AssociatedSymbol is null))
         {
             string name = Snake(field.Name.TrimStart('_'));
-            yield return (field, taken.Contains(name) ? name + "_field" : name);
+            yield return (field, taken.TryGetValue(name, out ISymbol? other) && other is not IFieldSymbol ? name + "_field" : name);
         }
+    }
+
+    /// <summary>What each name means to code on a thing of <paramref name="type"/>: the members and the fields of it and of every class it derives from.</summary>
+    /// <param name="type">A class, overridable or not; null for none.</param>
+    private static Dictionary<string, ISymbol> NamesOf(INamedTypeSymbol? type)
+    {
+        if (type is null)
+            return new Dictionary<string, ISymbol>(StringComparer.Ordinal);
+        Dictionary<string, ISymbol> names = NamesOf(type.BaseType);
+        if (!IsOverridable(type))
+            return names;
+        foreach (ISymbol member in Brought(type, null))
+            names[CodeName(member)] = member;
+        foreach ((IFieldSymbol field, string name) in FieldsOf(type, names).ToList())
+            names[name] = field;
+        return names;
     }
 
     /// <summary>
@@ -128,13 +144,7 @@ public sealed partial class ModApiGenerator
     /// <param name="diagnostics">What each member that does not cross, or has no comment, is added to.</param>
     private static void OfferMembers(StringBuilder code, INamedTypeSymbol type, List<Kind> kinds, List<Function> offered, List<Diagnostic> diagnostics)
     {
-        var names = new Dictionary<string, ISymbol>(StringComparer.Ordinal);
-        for (INamedTypeSymbol? from = type.BaseType; from is not null; from = from.BaseType)
-        {
-            foreach (ISymbol member in IsOverridable(from) ? Brought(from, null) : [])
-                names[CodeName(member)] = member;
-        }
-
+        Dictionary<string, ISymbol> names = NamesOf(type.BaseType);
         foreach (ISymbol member in Brought(type, diagnostics))
         {
             string name = CodeName(member);
@@ -186,8 +196,14 @@ public sealed partial class ModApiGenerator
             offered.Add(new Function(name, comment.Summary, [.. taken.All.Select(each => (Snake(each.Symbol.Name), each.Cross, each.Symbol.HasExplicitDefaultValue, comment.Of(each.Symbol.Name)))], result, comment.Returns));
         }
 
-        foreach ((IFieldSymbol field, string name) in FieldsOf(type, [.. names.Keys]))
+        foreach ((IFieldSymbol field, string name) in FieldsOf(type, names))
         {
+            if (names.TryGetValue(name, out ISymbol? other))
+            {
+                diagnostics.Add(Diagnostic.Create(NameTaken, field.Locations.FirstOrDefault(), type.Name, field.Name, name, $"{other.ContainingType.Name}.{other.Name}"));
+                continue;
+            }
+
             if (Cross(field.Type, kinds, whole: true) is not { To: not null } read)
             {
                 diagnostics.Add(Refused(field, field.Type));
