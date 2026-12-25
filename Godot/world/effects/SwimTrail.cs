@@ -6,7 +6,7 @@ namespace Engine.World.Effects;
 /// <summary>
 /// The player's way through water drawn in depth (<see cref="RealWater"/>): a point every few pixels they go while
 /// their middle is under the surface, with when they passed and how fast, by which the water's shader (<see
-/// cref="WaterBody"/>) swirls behind them and lets bubbles rise, more the faster they went. It watches them once for
+/// cref="WaterBody"/>) swirls behind them and lets a few bubbles rise, more the faster they went. It watches them once for
 /// each update of the look clock. Presentation alone: nothing of play reads it.
 /// </summary>
 internal sealed class SwimTrail
@@ -14,8 +14,8 @@ internal sealed class SwimTrail
     /// <summary>How many points are kept, and how many pixels apart along the player's way they lie.</summary>
     private const int Most = 32, Every = 5;
 
-    /// <summary>How long the player's bubbles rise from a point, in seconds of the look clock (110 updates).</summary>
-    private const double Rises = 110 / 60.0;
+    /// <summary>How long what the player leaves at a point lasts, in seconds of the look clock: the water's swirling (54 updates), which outlasts the bubbles.</summary>
+    private const double Lasts = 54 / 60.0;
 
     /// <summary>The shader's uniforms, each named once: a point each, and when the last is over.</summary>
     private static readonly StringName[] PointUniforms = [.. Enumerable.Range(0, Most).Select(static at => new StringName($"trail{at}"))];
@@ -56,7 +56,7 @@ internal sealed class SwimTrail
         float now = room.Session.PlaySeconds;
         _points[_next] = new Vector4((float)x, (float)y, now, (float)Math.Max(moved, 0.01));
         _next = (_next + 1) % Most;
-        (_until, _changed, _swum) = (now + Rises, true, 0);
+        (_until, _changed, _swum) = (now + Lasts, true, 0);
     }
 
     /// <summary>The points as a look is told them, each in its place.</summary>

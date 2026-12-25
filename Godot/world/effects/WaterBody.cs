@@ -70,7 +70,7 @@ internal static class WaterBody
         }
         // How long, in updates, the water the player stirs keeps swirling, and the bubbles they leave keep rising.
         const float STIRRED = 54.0;
-        const float BUBBLING = 110.0;
+        const float BUBBLING = 28.0;
         // The water the player stirs as they go: behind them along their way, rings of it swirl out from each point
         // they passed, as hard as they went, bending what is seen through it, settling within a second. Not over their
         // own body.
@@ -96,9 +96,9 @@ internal static class WaterBody
             }
             return off;
         }
-        // The bubbles the player leaves along their way: one or two from each point they passed, more the faster they
-        // went, each a pixel or two, wobbling as it rises, quicker as it goes, gone at the surface. How bright one is
-        // at p.
+        // The bubbles the player leaves along their way: one from a few of the points they passed, more of them the faster
+        // they went, each a pixel, or now and then two across, wobbling as it rises, quicker as it goes, soon gone, and gone
+        // at the surface. How bright one is at p.
         float bubbles_at(vec2 p) {
             float lit = 0.0;
             if (steady > 0.5 || game_time > trail_until) {
@@ -111,29 +111,24 @@ internal static class WaterBody
                 if (w.w <= 0.0 || u < 0.0 || u > BUBBLING || abs(p.x - w.x) > 8.0 || p.y > w.y + 2.0) {
                     continue;
                 }
-                for (int k = 0; k < 2; k++) {
-                    float h = whole_hash(vec2(floor(w.z * 60.0 + 0.5) + float(k) * 17.0, w.x + w.y));
-                    // Not from every point: more of them the faster the player went, so a slow swim leaves a loose few.
-                    float some = whole_hash(vec2(w.y, floor(w.z * 60.0 + 0.5) + float(k) * 5.0));
-                    if (some > (k == 0 ? 0.45 + w.w * 0.2 : w.w * 0.15)) {
-                        continue;
+                float h = whole_hash(vec2(floor(w.z * 60.0 + 0.5), w.x + w.y));
+                // From a few points alone: about one in six at a run, fewer the slower the player went.
+                float chosen = whole_hash(vec2(w.y, floor(w.z * 60.0 + 0.5))) / min(0.04 + w.w * 0.04, 0.25);
+                float t = u - h * 8.0;
+                if (chosen > 1.0 || t < 0.0) {
+                    continue;
+                }
+                vec2 b = floor(w.xy + vec2((chosen * 2.0 - 1.0) * 5.0 + sin(t * 0.15 + h * 6.28) * (1.0 + t * 0.02),
+                    -(0.3 + 0.25 * h) * t - 0.003 * t * t));
+                if (surfaced > 0.5 && b.y < surface + 2.0) {
+                    continue;
+                }
+                if (h > 0.8) {
+                    if (p.x >= b.x && p.x < b.x + 2.0 && p.y >= b.y && p.y < b.y + 2.0) {
+                        lit = max(lit, p.x == b.x + 0.5 && p.y == b.y + 0.5 ? 1.0 : 0.55);
                     }
-                    float t = u - h * 8.0;
-                    if (t < 0.0) {
-                        continue;
-                    }
-                    vec2 b = floor(w.xy + vec2((some * 2.0 - 1.0) * 5.0 + sin(t * 0.15 + h * 6.28) * (1.0 + t * 0.02),
-                        -(0.3 + 0.25 * h) * t - 0.003 * t * t));
-                    if (surfaced > 0.5 && b.y < surface + 2.0) {
-                        continue;
-                    }
-                    if (h > 0.55) {
-                        if (p.x >= b.x && p.x < b.x + 2.0 && p.y >= b.y && p.y < b.y + 2.0) {
-                            lit = max(lit, p.x == b.x + 0.5 && p.y == b.y + 0.5 ? 1.0 : 0.55);
-                        }
-                    } else if (p.x == b.x + 0.5 && p.y == b.y + 0.5) {
-                        lit = max(lit, 0.9);
-                    }
+                } else if (p.x == b.x + 0.5 && p.y == b.y + 0.5) {
+                    lit = max(lit, 0.9);
                 }
             }
             return lit;
