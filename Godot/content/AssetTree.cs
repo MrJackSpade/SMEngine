@@ -137,13 +137,13 @@ internal sealed class AssetTree
 
         var files = new Dictionary<string, Entry>(tree._files, StringComparer.Ordinal);
         var data = new Dictionary<string, string>(tree._given, StringComparer.Ordinal);
-        IReadOnlyList<string> names = [];
+        IReadOnlyList<(string Folder, string Text)> names = [];
         foreach ((string path, List<string> held) in holders)
         {
             files[path] = new Entry(Path.GetFullPath(Path.Combine(held[0], path)), Laid: true);
             if (path == PictureNames.File)
             {
-                names = [.. held.Select(folder => File.ReadAllText(Path.Combine(folder, path)))];
+                names = [.. held.Select(folder => (folder, File.ReadAllText(Path.Combine(folder, path))))];
                 continue;
             }
 

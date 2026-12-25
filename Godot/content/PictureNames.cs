@@ -66,9 +66,10 @@ public sealed class PictureNames
     /// <param name="sizes">Every name's size in the game's pixels.</param>
     /// <param name="parts">The parts of each name drawn from parts.</param>
     /// <param name="source">What the list is called in an error.</param>
+    /// <param name="givenBy">Says where a mod gives a name, for an error of it to name; null for the tree's own list.</param>
     /// <exception cref="ContentException">A part is of a picture stored in no file, or a piece lies outside its picture.</exception>
     private PictureNames(Dictionary<string, (ulong Id, PictureTurn Turn)> ids, Dictionary<string, Godot.Vector2I> sizes,
-        Dictionary<string, PicturePart[]> parts, string source)
+        Dictionary<string, PicturePart[]> parts, string source, Func<string, ModPlace?>? givenBy = null)
     {
         _ids = ids;
         _sizes = sizes;
@@ -76,14 +77,22 @@ public sealed class PictureNames
         foreach ((string name, PicturePart[] drawn) in parts)
         {
             if (drawn.FirstOrDefault(part => !ids.ContainsKey(part.Picture)) is { } unstored)
-                throw new ContentException(source, $"draws {name} from {unstored.Picture}, stored in no file.");
+                throw Wrong(source, $"draws {name} from {unstored.Picture}, stored in no file.", givenBy, name, unstored.Picture);
             if (drawn.FirstOrDefault(part => part.From is { } from && !new Godot.Rect2I(Godot.Vector2I.Zero, sizes[part.Picture]).Encloses(from)) is { } beyond)
-                throw new ContentException(source, $"draws {name} from a piece of {beyond.Picture} that is not within it.");
+                throw Wrong(source, $"draws {name} from a piece of {beyond.Picture} that is not within it.", givenBy, name, beyond.Picture);
         }
 
         _named = new Lazy<Dictionary<(ulong Id, PictureTurn Turn), string[]>>(() => _ids.GroupBy(pair => pair.Value, pair => pair.Key)
             .ToDictionary(group => group.Key, group => group.Order(StringComparer.Ordinal).ToArray()));
     }
+
+    /// <summary>The failure of what a list gives of a picture, which names the mod that gives it, so that the mod is set aside and the player told (<see cref="ModFailure.Of"/>).</summary>
+    /// <param name="source">What the list is called.</param>
+    /// <param name="problem">What is wrong.</param>
+    /// <param name="givenBy">Says where a mod gives a name; null for the tree's own list.</param>
+    /// <param name="names">The pictures it is of, the first a mod gives being the one that is wrong.</param>
+    private static ContentException Wrong(string source, string problem, Func<string, ModPlace?>? givenBy, params string[] names) =>
+        new(source, problem) { InMod = givenBy is null ? null : names.Select(givenBy).FirstOrDefault(place => place is not null) };
 
     /// <summary>The ending of every picture's name.</summary>
     private const string Ending = ".png";
@@ -253,15 +262,15 @@ public sealed class PictureNames
     }
 
     /// <summary>
-    /// These names with the lists <paramref name="layers"/> laid over them, the first over the rest, each the text of a
-    /// mod's <see cref="File"/>: each name's values, its id, turn, size and parts, each from the first list that gives it,
+    /// These names with the lists <paramref name="layers"/> laid over them, the first over the rest, each the folder of a
+    /// mod's and the text of its <see cref="File"/>: each name's values, its id, turn, size and parts, each from the first list that gives it,
     /// and the tree's where none does, as data files are laid (<see cref="Engine.Json.JsonLayers"/>). Only the names the
     /// layers give are laid, so a mod's list costs what it holds, however many names the tree's has. These names
     /// themselves where no layer gives a list.
     /// </summary>
-    /// <param name="layers">The text of each mod's list, the topmost first; none for these names alone.</param>
-    /// <exception cref="ContentException">A list is not one, or a name it gives has not, with the tree's, an id, a turn and a size the game can read.</exception>
-    public PictureNames LaidOver(IReadOnlyList<string> layers)
+    /// <param name="layers">The folder and the text of each mod's list, the topmost first; none for these names alone.</param>
+    /// <exception cref="ContentException">A list is not one, or a name it gives has not, with the tree's, an id, a turn and a size the game can read. It names the mod's folder.</exception>
+    public PictureNames LaidOver(IReadOnlyList<(string Folder, string Text)> layers)
     {
         ArgumentNullException.ThrowIfNull(layers);
         if (layers.Count == 0)
@@ -271,7 +280,7 @@ public sealed class PictureNames
         // id or parts for it: a higher list's id is not drawn from a lower one's parts, nor its parts from a lower id.
         var stored = new Dictionary<string, bool>(StringComparer.Ordinal);
         var lists = new List<PictureNamesLayer>();
-        foreach (string layer in layers)
+        foreach ((string folder, string layer) in layers)
         {
             try
             {
@@ -288,7 +297,7 @@ public sealed class PictureNames
             }
             catch (Engine.Json.JsonReadException exception)
             {
-                throw new ContentException(File, $"of a mod cannot be read: {exception.Message}", exception);
+                throw new ContentException(File, $"of a mod cannot be read: {exception.Message}", exception) { InMod = new ModPlace(folder, File, exception.Line) };
             }
         }
 
@@ -307,8 +316,14 @@ public sealed class PictureNames
             };
         }
 
+        ModPlace? GivenBy(string name)
+        {
+            int at = lists.FindIndex(list => list.Pictures?.ContainsKey(name) == true);
+            return at < 0 ? null : new ModPlace(layers[at].Folder, File, 0);
+        }
+
         string source = $"{File} laid over by the mods";
-        (var ids, var sizes, var drawn) = ReadIds(laid, source, stored);
+        (var ids, var sizes, var drawn) = ReadIds(laid, source, stored, GivenBy);
         var allIds = new Dictionary<string, (ulong Id, PictureTurn Turn)>(_ids, StringComparer.Ordinal);
         var allSizes = new Dictionary<string, Godot.Vector2I>(_sizes, StringComparer.Ordinal);
         var allParts = new Dictionary<string, PicturePart[]>(_parts, StringComparer.Ordinal);
@@ -327,7 +342,7 @@ public sealed class PictureNames
 
         foreach ((string name, Godot.Vector2I size) in sizes)
             allSizes[name] = size;
-        return new PictureNames(allIds, allSizes, allParts, source) { _laid = _laid };
+        return new PictureNames(allIds, allSizes, allParts, source, GivenBy) { _laid = _laid };
     }
 
     /// <summary>
@@ -423,8 +438,9 @@ public sealed class PictureNames
     /// <param name="data">The list's names and what it gives of each.</param>
     /// <param name="source">What the list is called in an error.</param>
     /// <param name="stored">Whether a name given both an id and parts goes by its id; one not among them, and every one when null, goes by its parts.</param>
+    /// <param name="givenBy">Says where a mod gives a name, for an error of it to name; null for the tree's own list.</param>
     private static (Dictionary<string, (ulong Id, PictureTurn Turn)> Ids, Dictionary<string, Godot.Vector2I> Sizes,
-        Dictionary<string, PicturePart[]> Parts) ReadIds(PictureNamesData data, string source, IReadOnlyDictionary<string, bool>? stored = null)
+        Dictionary<string, PicturePart[]> Parts) ReadIds(PictureNamesData data, string source, IReadOnlyDictionary<string, bool>? stored = null, Func<string, ModPlace?>? givenBy = null)
     {
         var ids = new Dictionary<string, (ulong Id, PictureTurn Turn)>(StringComparer.Ordinal);
         var sizes = new Dictionary<string, Godot.Vector2I>(StringComparer.Ordinal);
@@ -433,28 +449,28 @@ public sealed class PictureNames
         {
             if (picture.Size is not [int wide, int high] || wide <= 0 || high <= 0)
             {
-                throw new ContentException(source,
-                    $"gives the picture {name} a size that is not its width and height, each a whole number above 0.");
+                throw Wrong(source,
+                    $"gives the picture {name} a size that is not its width and height, each a whole number above 0.", givenBy, name);
             }
 
             sizes[name] = new Godot.Vector2I(wide, high);
             if (picture.Parts is { } parts && stored?.GetValueOrDefault(name, false) != true)
             {
-                drawn[name] = [.. parts.Select(part => PartOf(name, part, source))];
+                drawn[name] = [.. parts.Select(part => PartOf(name, part, source, givenBy))];
                 continue;
             }
 
             if (picture.Id is not { Length: IdDigits } id
                 || !ulong.TryParse(id, System.Globalization.NumberStyles.AllowHexSpecifier, null, out ulong number))
             {
-                throw new ContentException(source,
-                    $"gives the picture {name} the id \"{picture.Id}\", not {IdDigits} hexadecimal digits.");
+                throw Wrong(source,
+                    $"gives the picture {name} the id \"{picture.Id}\", not {IdDigits} hexadecimal digits.", givenBy, name);
             }
 
             if (picture.Turn is not { } turn || (turn & ~(int)PictureTurns.Every) != 0)
             {
-                throw new ContentException(source,
-                    $"gives the picture {name} the turn {picture.Turn}, which is not the turns' three flags.");
+                throw Wrong(source,
+                    $"gives the picture {name} the turn {picture.Turn}, which is not the turns' three flags.", givenBy, name);
             }
 
             ids[name] = (number, (PictureTurn)turn);
@@ -467,23 +483,24 @@ public sealed class PictureNames
     /// <param name="name">The name of the picture drawn, which an error names.</param>
     /// <param name="part">The part as the list writes it; one that gives no turn is drawn as it is.</param>
     /// <param name="source">What the list is called in an error.</param>
-    private static PicturePart PartOf(string name, PicturePartData part, string source)
+    /// <param name="givenBy">Says where a mod gives a name, for an error of it to name; null for the tree's own list.</param>
+    private static PicturePart PartOf(string name, PicturePartData part, string source, Func<string, ModPlace?>? givenBy)
     {
         if (part.Picture.Length == 0)
-            throw new ContentException(source, $"draws the picture {name} from a part that names no picture.");
+            throw Wrong(source, $"draws the picture {name} from a part that names no picture.", givenBy, name);
         int turn = part.Turn ?? 0;
         if ((turn & ~(int)PictureTurns.Every) != 0)
         {
-            throw new ContentException(source,
-                $"turns a part of the picture {name} by {part.Turn}, which holds more than the turns' three flags.");
+            throw Wrong(source,
+                $"turns a part of the picture {name} by {part.Turn}, which holds more than the turns' three flags.", givenBy, name);
         }
 
         Godot.Rect2I? from = part.From switch
         {
             null => null,
             [int left, int top, int wide and > 0, int high and > 0] => new Godot.Rect2I(left, top, wide, high),
-            _ => throw new ContentException(source,
-                $"draws the picture {name} from a piece of {part.Picture} that is not given as its left, top, width and height."),
+            _ => throw Wrong(source,
+                $"draws the picture {name} from a piece of {part.Picture} that is not given as its left, top, width and height.", givenBy, name),
         };
         return new PicturePart(part.Picture, new Godot.Vector2I(part.X, part.Y), (PictureTurn)turn, from);
     }

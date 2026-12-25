@@ -120,6 +120,49 @@ public sealed class ModChecks
         Expect.Equal($"{Colors.Black.ToHtml()} {Colors.White.ToHtml()}", $"{own.GetPixel(0, 0).ToHtml()} {own.GetPixel(1, 0).ToHtml()}", "a shows the tree's file again");
     }
 
+    /// <summary>
+    /// Whatever is wrong with a mod's list of the pictures' names, the failure names that mod's folder and file, whatever mod lies
+    /// over or beneath it, and what was laid before stays.
+    /// </summary>
+    [Check]
+    public void AWrongListOfPictureNamesNamesItsMod()
+    {
+        using var assets = new TempAssets().WithBytes("player/a.png", Image.CreateEmpty(2, 1, false, Image.Format.Rgba8).SavePngToBuffer());
+        using var well = new ModFolder().With(PictureNames.File, """{ "pictures": { "player/b.png": { "size": [2, 1], "parts": [{ "picture": "player/a.png", "x": 0, "y": 0 }] } } }""");
+        ContentLibrary library = assets.Library;
+        foreach ((string given, string problem) in new[]
+        {
+            ("""{ "size": [2, 1], "parts": [{ "picture": "player/gone.png", "x": 0, "y": 0 }] }""", "stored in no file"),
+            ("""{ "size": [2, 1], "parts": [{ "picture": "player/a.png", "x": 0, "y": 0, "from": [0, 0, 9, 9] }] }""", "not within it"),
+            ("""{ "size": [2, 1], "parts": [{ "picture": "player/a.png", "x": 0, "y": 0, "from": [0, 0] }] }""", "left, top, width and height"),
+            ("""{ "size": [2, 1], "parts": [{ "picture": "player/a.png", "x": 0, "y": 0, "turn": 64 }] }""", "three flags"),
+            ("""{ "size": [2, 1], "parts": [{ "picture": "", "x": 0, "y": 0 }] }""", "names no picture"),
+            ("""{ "size": [0, 1], "id": "00112233aabbccdd", "turn": 0 }""", "width and height"),
+            ("""{ "size": [2, 1], "id": "short", "turn": 0 }""", "hexadecimal digits"),
+            ("""{ "size": [2, 1], "id": "00112233aabbccdd", "turn": 64 }""", "three flags"),
+            ("7", "cannot be read"),
+        })
+        {
+            using var wrong = new ModFolder().With(PictureNames.File, $$"""{ "pictures": { "player/c.png": {{given}} } }""");
+            foreach (string[] laid in new[] { new[] { wrong.Folder, well.Folder }, [well.Folder, wrong.Folder] })
+            {
+                try
+                {
+                    library.LayOver(laid);
+                }
+                catch (ContentException failure)
+                {
+                    Expect.Equal((Path.GetFullPath(wrong.Folder), PictureNames.File), (failure.InMod?.Folder, failure.InMod?.File), given);
+                    Expect.True(failure.Problem.Contains(problem, StringComparison.Ordinal), $"{given}: {failure.Problem}");
+                    Expect.False(library.Has("player/b.png"), "nothing is laid");
+                    continue;
+                }
+
+                throw new CheckFailedException($"A mod's picture given as {given} is laid.");
+            }
+        }
+    }
+
     /// <summary>A data file is read key by key from the mods that give it, in their order, and the assets.</summary>
     [Check]
     public void ADataFileIsReadKeyByKeyFromTheModsAndTheAssets()
