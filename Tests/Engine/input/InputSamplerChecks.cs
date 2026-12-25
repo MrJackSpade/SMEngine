@@ -1,5 +1,6 @@
 using Engine.Input;
 using Engine.Tests.Core;
+using Godot;
 
 namespace Engine.Tests.Input;
 
@@ -29,6 +30,63 @@ public sealed class InputSamplerChecks
         Expect.False(third.Down.Contains(Jump));
         Expect.False(third.Pressed.Contains(Jump));
         Expect.True(sampler.Sample(schemes).Pressed.Contains(Jump));
+    }
+
+    /// <summary>
+    /// A button let go and pressed again between two updates is newly pressed, whether it is still held or was only tapped, and
+    /// once alone; an input that another of its buttons holds all the while is not (#5740).
+    /// </summary>
+    [Check]
+    public void AButtonLetGoAndPressedAgainBetweenTwoUpdatesIsPressed()
+    {
+        using var game = new StandInGame();
+        ControlSchemes schemes = game.Session.Schemes;
+        game.Session.Options.Bindings[Jump] = [Engine.Core.Options.KeyBinding(Key.X), Engine.Core.Options.KeyBinding(Key.C)];
+        var devices = new DeviceInputSource();
+        try
+        {
+            devices.Watch(game.Session.Options);
+            var sampler = new InputSampler(new MappedDevices(devices));
+            void Press(Key key, bool pressed)
+            {
+                var @event = new InputEventKey { Keycode = key, Pressed = pressed };
+                Godot.Input.ParseInputEvent(@event);
+                Godot.Input.FlushBufferedEvents();
+                devices._Input(@event);
+            }
+
+            Press(Key.X, pressed: true);
+            Expect.True(sampler.Sample(schemes).Pressed.Contains(Jump), "the button goes down");
+            Expect.False(sampler.Sample(schemes).Pressed.Contains(Jump), "held, it is not pressed again");
+
+            Press(Key.X, pressed: false);
+            Press(Key.X, pressed: true);
+            InputSample again = sampler.Sample(schemes);
+            Expect.True(again.Down.Contains(Jump) && again.Pressed.Contains(Jump), "let go and pressed again, it is pressed");
+            Expect.False(sampler.Sample(schemes).Pressed.Contains(Jump), "and once alone");
+
+            Press(Key.X, pressed: false);
+            Press(Key.X, pressed: true);
+            Press(Key.X, pressed: false);
+            Expect.True(sampler.Sample(schemes).Pressed.Contains(Jump), "let go and tapped, it is pressed");
+            Press(Key.X, pressed: true);
+            Press(Key.X, pressed: false);
+            Expect.True(sampler.Sample(schemes).Pressed.Contains(Jump), "a tap in the update after a tap is a press too");
+            Expect.False(sampler.Sample(schemes).Down.Contains(Jump), "and then it is up");
+
+            Press(Key.C, pressed: true);
+            Press(Key.X, pressed: true);
+            sampler.Sample(schemes);
+            Press(Key.X, pressed: false);
+            Press(Key.X, pressed: true);
+            Expect.False(sampler.Sample(schemes).Pressed.Contains(Jump), "held by its other button all the while, the input was never let go");
+            Press(Key.X, pressed: false);
+            Press(Key.C, pressed: false);
+        }
+        finally
+        {
+            devices.Free();
+        }
     }
 
     /// <summary>One input pressed while another is held is newly pressed and the other not, as inputs and as the intents the scheme makes of them.</summary>

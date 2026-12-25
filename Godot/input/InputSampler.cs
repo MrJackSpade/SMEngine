@@ -2,7 +2,7 @@ namespace Engine.Input;
 
 /// <summary>
 /// Makes each update's <see cref="InputSample"/>. It asks its source once per update, and from what was down in the
-/// update before works out what is newly pressed. Nothing else reads the player's devices.
+/// update before, and what was let go and pressed again since, works out what is newly pressed. Nothing else reads the player's devices.
 /// </summary>
 public sealed class InputSampler
 {
@@ -25,8 +25,12 @@ public sealed class InputSampler
     public InputSample Sample(ControlSchemes schemes)
     {
         IReadOnlySet<string> down = _source.TakeInputsDown(schemes);
-        var pressed = down.Where(input => !_downLastUpdate.Contains(input)).ToHashSet();
+        IReadOnlySet<string> again = _source.TakeInputsPressedAgain(schemes);
+        var pressed = down.Where(input => !_downLastUpdate.Contains(input) || again.Contains(input)).ToHashSet();
         _downLastUpdate = new HashSet<string>(down);
-        return new InputSample(down, pressed, _source.TakeButtonsPressed(), _source.TakePointer(), _source.TakeTouches(), _source.TakePushes(schemes));
+        return new InputSample(down, pressed, _source.TakeButtonsPressed(), _source.TakePointer(), _source.TakeTouches(), _source.TakePushes(schemes))
+        {
+            PressedAgain = again,
+        };
     }
 }

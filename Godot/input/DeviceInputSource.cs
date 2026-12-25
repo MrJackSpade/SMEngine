@@ -25,6 +25,12 @@ public partial class DeviceInputSource : Node
     /// <summary>The buttons that went down since they were last taken, and the keys that went down and were not seen to be let go.</summary>
     private readonly HashSet<string> _pressedSinceTaken = [];
 
+    /// <summary>Those of them that went from up to down since they were last taken: a key or a controller's button, and no way of a stick, which is noted wherever it is pushed.</summary>
+    private readonly HashSet<string> _wentDown = [];
+
+    /// <summary>The buttons given as down as they were last taken.</summary>
+    private HashSet<string> _downAsTaken = [];
+
     /// <summary>The keys that went down and were not seen to be let go: which are still down is asked of Godot as they are taken.</summary>
     private readonly HashSet<Key> _keys = [];
 
@@ -201,6 +207,7 @@ public partial class DeviceInputSource : Node
             return;
         _buttonsSinceTaken.Add(key);
         _pressedSinceTaken.Add(key);
+        _wentDown.Add(key);
         _keys.Add(((InputEventKey)@event).Keycode);
     }
 
@@ -231,7 +238,9 @@ public partial class DeviceInputSource : Node
         _shown[controller] = shown;
 
         HashSet<string> held = Reading().HeldOn(controller);
-        _pressedSinceTaken.UnionWith(held.Except(_held.GetValueOrDefault(controller) ?? []));
+        string[] wentDown = [.. held.Except(_held.GetValueOrDefault(controller) ?? [])];
+        _pressedSinceTaken.UnionWith(wentDown);
+        _wentDown.UnionWith(wentDown);
         _held[controller] = held;
         _pressedSinceTaken.UnionWith(Reading().SticksOf(controller));
     }
@@ -272,6 +281,15 @@ public partial class DeviceInputSource : Node
         key.Keycode == Key.F11 || key.AltPressed && key.Keycode is Key.Enter or Key.KpEnter;
 
     /// <summary>
+    /// The buttons that were down as they were taken the time before last, and were let go and went down again before they
+    /// were last taken (<see cref="TakeButtonsDown"/>), as in a frame that ran long (#5740).
+    /// </summary>
+    public IReadOnlySet<string> PressedAgain { get; private set; } = new HashSet<string>();
+
+    /// <summary>The buttons down both times they were last taken (<see cref="TakeButtonsDown"/>) that did not go down again between.</summary>
+    public IReadOnlySet<string> HeldOn { get; private set; } = new HashSet<string>();
+
+    /// <summary>
     /// The buttons down right now, each as a binding writes it, together with every one that went down since the last call even
     /// if it has come up again. A key the window has taken is not down until it is pressed again (<see cref="WindowShortcut"/>).
     /// </summary>
@@ -281,7 +299,7 @@ public partial class DeviceInputSource : Node
         if (FileChooser.GodotsIsUp)
         {
             _pressedSinceTaken.Clear();
-            return new HashSet<string>();
+            return Taken([]);
         }
 
         var down = new HashSet<string>(_pressedSinceTaken);
@@ -294,6 +312,19 @@ public partial class DeviceInputSource : Node
         }
 
         _pressedSinceTaken.Clear();
+        return Taken(down);
+    }
+
+    /// <summary>Notes <paramref name="down"/> as the buttons taken, and which of them were pressed again and which held on since the time before.</summary>
+    /// <param name="down">The buttons down, with those that went down and have come up again.</param>
+    /// <returns>The same buttons.</returns>
+    private HashSet<string> Taken(HashSet<string> down)
+    {
+        HashSet<string> both = [.. down.Intersect(_downAsTaken)];
+        PressedAgain = both.Intersect(_wentDown).ToHashSet();
+        HeldOn = both.Except(_wentDown).ToHashSet();
+        _wentDown.Clear();
+        _downAsTaken = down;
         return down;
     }
 

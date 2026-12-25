@@ -83,6 +83,32 @@ public sealed class RecordingChecks
         Expect.Equal("{\n  \"Volume\": 3\n}", File.ReadAllText(System.IO.Path.Combine(unpacked, "options.json")));
     }
 
+    /// <summary>An input let go and pressed again between two updates is on its update's line, and played back it is pressed there as it was (#5740).</summary>
+    [Check]
+    public void AnInputPressedAgainIsWrittenAndPlaysBackPressed()
+    {
+        using var game = new Core.StandInGame();
+        using var folder = new Folder();
+        string player = System.IO.Path.Combine(folder.Path, "player");
+        Directory.CreateDirectory(player);
+        string file = System.IO.Path.Combine(folder.Path, "again.jsonl");
+        var jump = new HashSet<string> { GameAction.Jump.Name };
+
+        using (InputRecording recording = InputRecording.Begin(file, player, System.IO.Path.Combine(player, "options.json"), System.IO.Path.Combine(player, PlayerFiles.SavesFolder), "2.2.0", []))
+        {
+            recording.Played(1, InputSample.None with { Down = jump, Pressed = jump });
+            recording.Played(2, InputSample.None with { Down = jump, Pressed = jump, PressedAgain = jump });
+            recording.Played(3, InputSample.None with { Down = jump });
+        }
+
+        string[] lines = File.ReadAllLines(file);
+        Expect.Equal("{\"update\":1,\"held\":[\"jump\"],\"buttons\":[]}", lines[1]);
+        Expect.Equal("{\"update\":2,\"held\":[\"jump\"],\"buttons\":[],\"again\":[\"jump\"]}", lines[2]);
+        var sampler = new InputSampler(InputPlayback.Read(file));
+        foreach (bool pressed in new[] { true, true, false, false })
+            Expect.Equal(pressed, sampler.Sample(game.Session.Schemes).Pressed.Contains(GameAction.Jump.Name));
+    }
+
     /// <summary>The pointer's place is on an update's line only where it moved, its press, back and wheel only where they are; played back it stays where it last moved to.</summary>
     [Check]
     public void ThePointerIsWrittenAsItChangesAndPlaysBackWhereItLastMoved()

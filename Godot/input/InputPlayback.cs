@@ -14,8 +14,8 @@ public sealed class InputPlayback : IInputSource
     /// <summary>The player's files the recording starts from, by their path within the player's folder, each its text.</summary>
     private readonly Dictionary<string, string> _files;
 
-    /// <summary>Each update's inputs down, by name, buttons pressed, pointer, fingers and pushes, the first update's first.</summary>
-    private readonly List<(string[] Held, string[] Buttons, Pointer Pointer, Touch[] Touches, IReadOnlyDictionary<string, Push> Pushes)> _updates;
+    /// <summary>Each update's inputs down and those pressed again, by name, buttons pressed, pointer, fingers and pushes, the first update's first.</summary>
+    private readonly List<(string[] Held, string[] Again, string[] Buttons, Pointer Pointer, Touch[] Touches, IReadOnlyDictionary<string, Push> Pushes)> _updates;
 
     /// <summary>The picture's size as of each update it changed on, in order.</summary>
     private readonly List<(long Update, int Width, int Height)> _screens;
@@ -30,9 +30,9 @@ public sealed class InputPlayback : IInputSource
     /// <param name="file">The recording's path on disk.</param>
     /// <param name="files">The player's files it starts from, by their path within the player's folder, each its text.</param>
     /// <param name="mods">The mods that change play its session started with.</param>
-    /// <param name="updates">Each update's inputs down, by name, buttons pressed, pointer, fingers and pushes, the first update's first.</param>
+    /// <param name="updates">Each update's inputs down and those pressed again, by name, buttons pressed, pointer, fingers and pushes, the first update's first.</param>
     /// <param name="screens">The picture's width and height as of each update it changed on, in order.</param>
-    private InputPlayback(string file, Dictionary<string, string> files, IReadOnlyList<Content.RecordedMod> mods, List<(string[], string[], Pointer, Touch[], IReadOnlyDictionary<string, Push>)> updates, List<(long, int, int)> screens)
+    private InputPlayback(string file, Dictionary<string, string> files, IReadOnlyList<Content.RecordedMod> mods, List<(string[], string[], string[], Pointer, Touch[], IReadOnlyDictionary<string, Push>)> updates, List<(long, int, int)> screens)
     {
         File = file;
         _files = files;
@@ -96,7 +96,7 @@ public sealed class InputPlayback : IInputSource
                 throw new InvalidDataException($"{file} is no recording of a form this game plays: its first line is {lines[0]}.");
         }
 
-        var updates = new List<(string[], string[], Pointer, Touch[], IReadOnlyDictionary<string, Push>)>();
+        var updates = new List<(string[], string[], string[], Pointer, Touch[], IReadOnlyDictionary<string, Push>)>();
         var screens = new List<(long, int, int)>();
 
         // The pointer stays where it last moved to, as the recording writes where it stands only as it moves.
@@ -138,7 +138,7 @@ public sealed class InputPlayback : IInputSource
                     pushes = pushed.ToDictionary(push => push.Key, push => Push.To(push.Value[0], push.Value[1]));
                 }
 
-                updates.Add(([.. held], [.. Required(file, index, line.Buttons, "buttons")], pointer, touches, pushes));
+                updates.Add(([.. held], [.. line.Again ?? []], [.. Required(file, index, line.Buttons, "buttons")], pointer, touches, pushes));
             }
             else if (line.Screen is { } screen)
             {
@@ -208,6 +208,11 @@ public sealed class InputPlayback : IInputSource
         _given++;
         return _given <= _updates.Count ? _updates[_given - 1].Held.ToHashSet() : new HashSet<string>();
     }
+
+    /// <inheritdoc/>
+    /// <remarks>Those the recording has pressed again in the update whose inputs were last given; once the recording is over, none.</remarks>
+    public IReadOnlySet<string> TakeInputsPressedAgain(ControlSchemes schemes) =>
+        _given >= 1 && _given <= _updates.Count ? _updates[_given - 1].Again.ToHashSet() : new HashSet<string>();
 
     /// <inheritdoc/>
     /// <remarks>The buttons the recording has going down in the update whose inputs were last given.</remarks>

@@ -51,6 +51,12 @@ public sealed partial class RecordingLine
     public List<string>? Buttons { get; set; }
 
     /// <summary>
+    /// The names of the inputs held in the update before too, but let go and pressed again between the two
+    /// (<see cref="InputSample.PressedAgain"/>), in order of their names; with <see cref="Held"/>, and none in an update with none.
+    /// </summary>
+    public List<string>? Again { get; set; }
+
+    /// <summary>
     /// Where the pointer came to stand, in the game's pixels: across and down; with <see cref="Held"/>, in an update it
     /// moved in, and none in one it did not (<see cref="Pointer.Moved"/>).
     /// </summary>

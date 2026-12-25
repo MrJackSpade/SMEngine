@@ -12,6 +12,14 @@ public sealed class MappedDevices(DeviceInputSource devices) : IInputSource
     }
 
     /// <inheritdoc/>
+    /// <remarks>An input that another of its buttons held down all the while was never let go.</remarks>
+    public IReadOnlySet<string> TakeInputsPressedAgain(ControlSchemes schemes)
+    {
+        ArgumentNullException.ThrowIfNull(schemes);
+        return schemes.InputsGivenBy(devices.PressedAgain).Except(schemes.InputsGivenBy(devices.HeldOn)).ToHashSet();
+    }
+
+    /// <inheritdoc/>
     public IReadOnlyList<string> TakeButtonsPressed() => devices.TakeButtonsPressed();
 
     /// <inheritdoc/>

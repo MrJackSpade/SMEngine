@@ -14,6 +14,14 @@ public interface IInputSource
     IReadOnlySet<string> TakeInputsDown(ControlSchemes schemes);
 
     /// <summary>
+    /// The inputs of <paramref name="schemes"/>, by name, of those last given as down (<see cref="TakeInputsDown"/>), that were down
+    /// the time before too but were let go and went down again between, so that the second press is not lost (#5740); none for
+    /// a source that has no more to say than what is down.
+    /// </summary>
+    /// <param name="schemes">The schemes the session is played with; a source that holds the inputs by name already does not read them.</param>
+    IReadOnlySet<string> TakeInputsPressedAgain(ControlSchemes schemes) => new HashSet<string>();
+
+    /// <summary>
     /// The devices' buttons that went down since the last call, in the order they went down, each as a binding writes
     /// it (<see cref="Core.Options.Bindings"/>); none for a source that gives inputs alone.
     /// </summary>
