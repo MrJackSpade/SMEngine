@@ -498,12 +498,12 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
     /// <summary>
     /// The frame settled (<see cref="Settle"/>) draws the liquid by <paramref name="look"/>, the game's own shader: it is handed the splashes, where they
     /// changed, but those left out, and whether REDUCED MOTION holds them back (<paramref name="steady"/>); and of
-    /// water, the player's way.
+    /// water, the player's way, as it shows at <paramref name="now"/> by the look clock.
     /// </summary>
-    public void Hand(ShaderMaterial look, bool steady)
+    public void Hand(ShaderMaterial look, bool steady, float now)
     {
         look.SetShaderParameter(SteadyUniform, steady ? 1f : 0f);
-        way?.Settle(look);
+        way?.Settle(look, now);
         if (!_changed)
             return;
         for (int at = 0; at < Most; at++)

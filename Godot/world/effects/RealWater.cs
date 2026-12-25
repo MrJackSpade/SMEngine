@@ -321,7 +321,7 @@ public partial class RealWater : Node2D, IPlaced, Engine.Looks.IOnlyLook, Engine
         if (!shown)
             _stir.Forget();
         if (drawn && _look is { } look)
-            _stir.Hand(look, IsSteady);
+            _stir.Hand(look, IsSteady, _room!.Session.PlaySeconds);
         ShowBreaths(shown);
         if (Visible != drawn)
             Visible = drawn;

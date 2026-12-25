@@ -55,6 +55,12 @@ internal static class WaterBody
         uniform vec4 trail30;
         uniform vec4 trail31;
         uniform float trail_until = -1.0;
+        // Where anything the player left at each eight of those points in turn may show, in the room's pixels (left, top, right,
+        // bottom): no pixel outside it looks at them. Given none, every pixel looks at every point.
+        uniform vec4 trail_within0 = vec4(-1000000.0, -1000000.0, 1000000.0, 1000000.0);
+        uniform vec4 trail_within1 = vec4(-1000000.0, -1000000.0, 1000000.0, 1000000.0);
+        uniform vec4 trail_within2 = vec4(-1000000.0, -1000000.0, 1000000.0, 1000000.0);
+        uniform vec4 trail_within3 = vec4(-1000000.0, -1000000.0, 1000000.0, 1000000.0);
         // Light gathered by the rippling surface onto what lies below: a net of thin bright lines, wandering.
         float caustics(vec2 at, float time) {
             vec2 p = mod(at * 6.28318, 6.28318) - 250.0;
@@ -71,6 +77,22 @@ internal static class WaterBody
         // How long, in updates, the water the player stirs keeps swirling, and the bubbles they leave keep rising.
         const float STIRRED = 54.0;
         const float BUBBLING = 28.0;
+        // Whether p lies in the box (left, top, right, bottom).
+        bool within(vec4 box, vec2 p) {
+            return p.x >= box.x && p.y >= box.y && p.x < box.z && p.y < box.w;
+        }
+        // How the ring swirling out from the point w of the player's way bends what is seen through the water at p.
+        vec2 wake_of(vec4 w, vec2 p) {
+            float u = (game_time - w.z) * 60.0;
+            vec2 d = p - w.xy;
+            float far = length(d);
+            float reach = 4.0 + u * 0.3;
+            if (w.w <= 0.0 || u < 0.0 || u > STIRRED || far >= reach) {
+                return vec2(0.0);
+            }
+            float fade = (1.0 - u / STIRRED) * (1.0 - far / reach);
+            return d / max(far, 0.5) * sin(far * 0.8 - u * 0.25) * min(w.w, 4.0) * 0.6 * fade;
+        }
         // The water the player stirs as they go: behind them along their way, rings of it swirl out from each point
         // they passed, as hard as they went, bending what is seen through it, settling within a second. Not over their
         // own body.
@@ -79,22 +101,71 @@ internal static class WaterBody
             if (steady > 0.5 || game_time > trail_until || (p.x >= player.x && p.x < player.z && p.y >= player.y && p.y < player.w)) {
                 return off;
             }
-            vec4 way[32] = vec4[32](trail0, trail1, trail2, trail3, trail4, trail5, trail6, trail7, trail8, trail9, trail10, trail11, trail12, trail13, trail14, trail15, trail16, trail17, trail18, trail19, trail20, trail21, trail22, trail23, trail24, trail25, trail26, trail27, trail28, trail29, trail30, trail31);
-            for (int n = 0; n < 32; n++) {
-                vec4 w = way[n];
-                float u = (game_time - w.z) * 60.0;
-                if (w.w <= 0.0 || u < 0.0 || u > STIRRED) {
-                    continue;
-                }
-                vec2 d = p - w.xy;
-                float far = length(d);
-                float reach = 4.0 + u * 0.3;
-                if (far < reach) {
-                    float fade = (1.0 - u / STIRRED) * (1.0 - far / reach);
-                    off += d / max(far, 0.5) * sin(far * 0.8 - u * 0.25) * min(w.w, 4.0) * 0.6 * fade;
-                }
+            if (within(trail_within0, p)) {
+                off += wake_of(trail0, p);
+                off += wake_of(trail1, p);
+                off += wake_of(trail2, p);
+                off += wake_of(trail3, p);
+                off += wake_of(trail4, p);
+                off += wake_of(trail5, p);
+                off += wake_of(trail6, p);
+                off += wake_of(trail7, p);
+            }
+            if (within(trail_within1, p)) {
+                off += wake_of(trail8, p);
+                off += wake_of(trail9, p);
+                off += wake_of(trail10, p);
+                off += wake_of(trail11, p);
+                off += wake_of(trail12, p);
+                off += wake_of(trail13, p);
+                off += wake_of(trail14, p);
+                off += wake_of(trail15, p);
+            }
+            if (within(trail_within2, p)) {
+                off += wake_of(trail16, p);
+                off += wake_of(trail17, p);
+                off += wake_of(trail18, p);
+                off += wake_of(trail19, p);
+                off += wake_of(trail20, p);
+                off += wake_of(trail21, p);
+                off += wake_of(trail22, p);
+                off += wake_of(trail23, p);
+            }
+            if (within(trail_within3, p)) {
+                off += wake_of(trail24, p);
+                off += wake_of(trail25, p);
+                off += wake_of(trail26, p);
+                off += wake_of(trail27, p);
+                off += wake_of(trail28, p);
+                off += wake_of(trail29, p);
+                off += wake_of(trail30, p);
+                off += wake_of(trail31, p);
             }
             return off;
+        }
+        // How bright the bubble that rises from the point w of the player's way is at p, 0 for none.
+        float bubble_of(vec4 w, vec2 p) {
+            float u = (game_time - w.z) * 60.0;
+            if (w.w <= 0.0 || u < 0.0 || u > BUBBLING || abs(p.x - w.x) > 8.0 || p.y > w.y + 2.0) {
+                return 0.0;
+            }
+            float h = whole_hash(vec2(floor(w.z * 60.0 + 0.5), w.x + w.y));
+            // From a few points alone: about one in six at a run, fewer the slower the player went.
+            float chosen = whole_hash(vec2(w.y, floor(w.z * 60.0 + 0.5))) / min(0.04 + w.w * 0.04, 0.25);
+            float t = u - h * 8.0;
+            if (chosen > 1.0 || t < 0.0) {
+                return 0.0;
+            }
+            vec2 b = floor(w.xy + vec2((chosen * 2.0 - 1.0) * 5.0 + sin(t * 0.15 + h * 6.28) * (1.0 + t * 0.02),
+                -(0.3 + 0.25 * h) * t - 0.003 * t * t));
+            if (surfaced > 0.5 && b.y < surface + 2.0) {
+                return 0.0;
+            }
+            bool corner = p.x == b.x + 0.5 && p.y == b.y + 0.5;
+            if (h > 0.8) {
+                return p.x >= b.x && p.x < b.x + 2.0 && p.y >= b.y && p.y < b.y + 2.0 ? (corner ? 1.0 : 0.55) : 0.0;
+            }
+            return corner ? 0.9 : 0.0;
         }
         // The bubbles the player leaves along their way: one from a few of the points they passed, more of them the faster
         // they went, each a pixel, or now and then two across, wobbling as it rises, quicker as it goes, soon gone, and gone
@@ -104,32 +175,45 @@ internal static class WaterBody
             if (steady > 0.5 || game_time > trail_until) {
                 return lit;
             }
-            vec4 way[32] = vec4[32](trail0, trail1, trail2, trail3, trail4, trail5, trail6, trail7, trail8, trail9, trail10, trail11, trail12, trail13, trail14, trail15, trail16, trail17, trail18, trail19, trail20, trail21, trail22, trail23, trail24, trail25, trail26, trail27, trail28, trail29, trail30, trail31);
-            for (int n = 0; n < 32; n++) {
-                vec4 w = way[n];
-                float u = (game_time - w.z) * 60.0;
-                if (w.w <= 0.0 || u < 0.0 || u > BUBBLING || abs(p.x - w.x) > 8.0 || p.y > w.y + 2.0) {
-                    continue;
-                }
-                float h = whole_hash(vec2(floor(w.z * 60.0 + 0.5), w.x + w.y));
-                // From a few points alone: about one in six at a run, fewer the slower the player went.
-                float chosen = whole_hash(vec2(w.y, floor(w.z * 60.0 + 0.5))) / min(0.04 + w.w * 0.04, 0.25);
-                float t = u - h * 8.0;
-                if (chosen > 1.0 || t < 0.0) {
-                    continue;
-                }
-                vec2 b = floor(w.xy + vec2((chosen * 2.0 - 1.0) * 5.0 + sin(t * 0.15 + h * 6.28) * (1.0 + t * 0.02),
-                    -(0.3 + 0.25 * h) * t - 0.003 * t * t));
-                if (surfaced > 0.5 && b.y < surface + 2.0) {
-                    continue;
-                }
-                if (h > 0.8) {
-                    if (p.x >= b.x && p.x < b.x + 2.0 && p.y >= b.y && p.y < b.y + 2.0) {
-                        lit = max(lit, p.x == b.x + 0.5 && p.y == b.y + 0.5 ? 1.0 : 0.55);
-                    }
-                } else if (p.x == b.x + 0.5 && p.y == b.y + 0.5) {
-                    lit = max(lit, 0.9);
-                }
+            if (within(trail_within0, p)) {
+                lit = max(lit, bubble_of(trail0, p));
+                lit = max(lit, bubble_of(trail1, p));
+                lit = max(lit, bubble_of(trail2, p));
+                lit = max(lit, bubble_of(trail3, p));
+                lit = max(lit, bubble_of(trail4, p));
+                lit = max(lit, bubble_of(trail5, p));
+                lit = max(lit, bubble_of(trail6, p));
+                lit = max(lit, bubble_of(trail7, p));
+            }
+            if (within(trail_within1, p)) {
+                lit = max(lit, bubble_of(trail8, p));
+                lit = max(lit, bubble_of(trail9, p));
+                lit = max(lit, bubble_of(trail10, p));
+                lit = max(lit, bubble_of(trail11, p));
+                lit = max(lit, bubble_of(trail12, p));
+                lit = max(lit, bubble_of(trail13, p));
+                lit = max(lit, bubble_of(trail14, p));
+                lit = max(lit, bubble_of(trail15, p));
+            }
+            if (within(trail_within2, p)) {
+                lit = max(lit, bubble_of(trail16, p));
+                lit = max(lit, bubble_of(trail17, p));
+                lit = max(lit, bubble_of(trail18, p));
+                lit = max(lit, bubble_of(trail19, p));
+                lit = max(lit, bubble_of(trail20, p));
+                lit = max(lit, bubble_of(trail21, p));
+                lit = max(lit, bubble_of(trail22, p));
+                lit = max(lit, bubble_of(trail23, p));
+            }
+            if (within(trail_within3, p)) {
+                lit = max(lit, bubble_of(trail24, p));
+                lit = max(lit, bubble_of(trail25, p));
+                lit = max(lit, bubble_of(trail26, p));
+                lit = max(lit, bubble_of(trail27, p));
+                lit = max(lit, bubble_of(trail28, p));
+                lit = max(lit, bubble_of(trail29, p));
+                lit = max(lit, bubble_of(trail30, p));
+                lit = max(lit, bubble_of(trail31, p));
             }
             return lit;
         }

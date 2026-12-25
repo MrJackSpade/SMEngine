@@ -301,8 +301,8 @@ public partial class BoilingLiquid : Node2D, IPlaced, Engine.Looks.IOnlyLook, En
     {
         bool drawn = shown && _drewLiquid;
         _stir?.Settle(_drewSplash);
-        if (drawn && _look is { } look)
-            _stir?.Hand(look, IsSteady);
+        if (drawn && _look is { } look && _room is { } room)
+            _stir?.Hand(look, IsSteady, room.Session.PlaySeconds);
         if (Visible != shown)
             Visible = shown;
         if (_drawn.Visible != drawn)
