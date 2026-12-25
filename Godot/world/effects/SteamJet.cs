@@ -186,7 +186,8 @@ public partial class SteamJet : Node2D, ISteppedLook, IDrawnLook
             puff.Age++;
             (puff.SpeedX, puff.SpeedY) = (puff.SpeedX * Keeps, puff.SpeedY * Keeps - Rises);
             (puff.X, puff.Y) = (puff.X + puff.SpeedX, puff.Y + puff.SpeedY);
-            if (puff.Age < puff.Lasts && puff.X >= shown.Left - Margin && puff.X < shown.Right + Margin && puff.Y >= shown.Top - Margin && puff.Y < shown.Bottom + Margin)
+            Vector2 place = ShownAt(room, vent, puff.X, puff.Y);
+            if (puff.Age < puff.Lasts && place.X >= shown.Left - Margin && place.X < shown.Right + Margin && place.Y >= shown.Top - Margin && place.Y < shown.Bottom + Margin)
                 _puffs[at] = puff;
             else
                 _puffs.RemoveAt(at);
@@ -213,12 +214,21 @@ public partial class SteamJet : Node2D, ISteppedLook, IDrawnLook
         double Between(double least, double most) => least + chance.Next() * (most - least);
     }
 
+    /// <summary>Where in the room a puff at <paramref name="x"/>, <paramref name="y"/> is shown, to the whole pixel: where it is, or where the room's turn puts it while its vent is shown turned (<see cref="Room.ShownTurn"/>).</summary>
+    internal static Vector2 ShownAt(Room room, Objects.SteamVent vent, double x, double y)
+    {
+        PixelPosition place = PixelPosition.FromWhole((int)Math.Floor(x), (int)Math.Floor(y));
+        if (room.ShownTurn is { } turn && turn.Turns(vent))
+            place = turn.Turned(place);
+        return new Vector2(place.X.Whole, place.Y.Whole);
+    }
+
     /// <summary>Draws each puff on whole pixels where its waver has it, as wide as it has swollen, as thin as it has come to.</summary>
     private void DrawPuffs()
     {
-        if (_vent is not { } vent)
+        if (_vent is not { } vent || _room is not { } room)
             return;
-        // The puffs are kept in the room's pixels, and drawn from where the vent stands in it.
+        // The puffs are kept in the room's pixels, as the vent is, and drawn from where the vent is shown in it.
         Vector2 stands = ((Node2D)vent).Position + Position;
         foreach (Puff puff in _puffs)
         {
@@ -227,7 +237,7 @@ public partial class SteamJet : Node2D, ISteppedLook, IDrawnLook
             if (left < GoesOutOver)
                 alpha *= MathF.Ceiling(left / (float)GoesOutOver * 4) / 4;
             int size = puff.Size + (int)(Swells * puff.Age);
-            var middle = new Vector2((float)Math.Floor(puff.X + Math.Sin(puff.Age * WaverEachUpdate + puff.Phase) * puff.Sway), (float)Math.Floor(puff.Y));
+            Vector2 middle = ShownAt(room, vent, puff.X + Math.Sin(puff.Age * WaverEachUpdate + puff.Phase) * puff.Sway, puff.Y);
             _jet.DrawRect(new Rect2(middle - new Vector2(size / 2, size / 2) - stands, size, size), Steam with { A = alpha });
         }
     }
