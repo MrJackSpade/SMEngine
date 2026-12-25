@@ -1,7 +1,7 @@
 using Engine.Configuration;
 using Engine.Core;
 using Engine.Input;
-using Engine.Settings;
+using System.Globalization;
 using Godot;
 using Engine.Shared;
 
@@ -9,11 +9,11 @@ namespace Engine.Ui;
 
 /// <summary>
 /// The controls of the touch scheme chosen as they stand on the display: where the scheme lays them, and over that where the
-/// player moved each and how large they made it (#5084, <see cref="ControlSettings.TouchPlaces"/>). Play's controls are laid out by it
+/// player moved each and how large they made it (#5084, <see cref="TouchPlaces"/>). Play's controls are laid out by it
 /// (<see cref="TouchOverlay"/>), and those of the screen they are moved on (<see cref="TouchLayoutScreen"/>), for the game's
 /// own schemes and a mod's alike.
 /// </summary>
-public sealed class TouchLayout
+public sealed partial class TouchLayout
 {
     /// <summary>One control laid out: what its scheme says of it, the control, its size until the player changes it, and the player's change of it as it was read.</summary>
     /// <param name="place">Where the scheme puts it, and its name and shape.</param>
@@ -127,23 +127,57 @@ public sealed class TouchLayout
         Laid laid = Of(control);
         (Vector2 from, Vector2 inward) = From(laid.Place.Corner);
         var at = (Vector2I)((control.Position + control.Size / 2 - from) * inward).Round();
-        _session.Configuration.Update<ControlSettings>(controls => controls.WithTouchPlace(Scheme.Name, laid.Place.Name, at, Mathf.RoundToInt(control.Size.X)));
+        TouchPlaces = new Dictionary<string, string>(TouchPlaces) { [KeyOf(Scheme.Name, laid.Place.Name)] = string.Create(CultureInfo.InvariantCulture, $"{at.X} {at.Y} {Mathf.RoundToInt(control.Size.X)}") };
         Stand(laid);
     }
 
     /// <summary>Puts every control back where its scheme lays it, as large as that has it: the player's changes of this scheme's are gone, and another's stay.</summary>
     public void Reset()
     {
+        var places = new Dictionary<string, string>(TouchPlaces);
         foreach (Laid laid in _laid)
-        {
-            _session.Configuration.Update<ControlSettings>(controls => controls.WithoutTouchPlace(Scheme.Name, laid.Place.Name));
+            places.Remove(KeyOf(Scheme.Name, laid.Place.Name));
+        TouchPlaces = places;
+        foreach (Laid laid in _laid)
             Stand(laid);
-        }
     }
 
     /// <summary>Where the player put <paramref name="laid"/>'s control, and how wide, if they have.</summary>
     /// <param name="laid">The control asked about, looked up in the settings by its scheme's name and its own.</param>
-    private (Vector2I At, int Width)? PlaceOf(Laid laid) => _session.Configuration.Get<ControlSettings>().TouchPlaceOf(Scheme.Name, laid.Place.Name);
+    private (Vector2I At, int Width)? PlaceOf(Laid laid) => PlaceOf(TouchPlaces, Scheme.Name, laid.Place.Name);
+
+    /// <summary>What its settings are read from: the configuration of the game whose controls they are.</summary>
+    private IConfiguration Configuration => _session.Configuration;
+
+    /// <summary>
+    /// Where the player put each touch control of each scheme, by its scheme's name and the control's
+    /// (<c>SCHEME:control</c>): its place and its width, written <c>x y width</c>.
+    /// </summary>
+    [Configuration("Touch:Places", Key = "ControlSettings:TouchPlaces")]
+    private partial IReadOnlyDictionary<string, string> TouchPlaces { get; set; }
+
+    /// <summary>What a control's place is kept under among the places, so that each scheme's are its own.</summary>
+    /// <param name="scheme">The touch scheme's name.</param>
+    /// <param name="control">The control's name in it.</param>
+    private static string KeyOf(string scheme, string control) => $"{scheme}:{control}";
+
+    /// <summary>Where <paramref name="places"/> have <paramref name="control"/> of <paramref name="scheme"/>, and how wide, if they do.</summary>
+    /// <exception cref="InvalidDataException">What is kept for it is not a place and a width.</exception>
+    /// <param name="places">The places the player has put controls, as they are kept.</param>
+    /// <param name="scheme">The touch scheme's name.</param>
+    /// <param name="control">The control's name in it.</param>
+    /// <returns>The place and the width; null where the player has not moved it.</returns>
+    public static (Vector2I At, int Width)? PlaceOf(IReadOnlyDictionary<string, string> places, string scheme, string control)
+    {
+        string key = KeyOf(scheme, control);
+        if (places.GetValueOrDefault(key) is not { } written)
+            return null;
+        string[] parts = written.Split(' ');
+        if (parts.Length != 3 || !parts.All(part => int.TryParse(part, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)))
+            throw new InvalidDataException($"The place of the touch control \"{key}\" is \"{written}\", which is not a place and a width.");
+        int[] numbers = [.. parts.Select(part => int.Parse(part, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture))];
+        return (new Vector2I(numbers[0], numbers[1]), numbers[2]);
+    }
 
     /// <summary>Puts a control where it stands: as the player has it, kept whole on the display, or as its scheme lays it.</summary>
     /// <param name="laid">The control placed and sized, whose change of the player's is read again.</param>

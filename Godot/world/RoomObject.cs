@@ -1,5 +1,6 @@
 using Engine.Actors;
 using Engine.Actors.Components;
+using Engine.Configuration;
 using Engine.Content;
 using Engine.Mods;
 using Engine.Shared;
@@ -59,6 +60,9 @@ public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsD
     /// <summary>The room it is in.</summary>
     [ForMods]
     public Room Room => _room ?? throw new InvalidOperationException($"The room object \"{Name}\" is not in a room.");
+
+    /// <summary>What the settings it reads are read from (<see cref="ConfigurationAttribute"/>): the configuration of the game it is in.</summary>
+    protected IConfiguration Configuration => Room.Session.Configuration;
 
     /// <summary>Whether progress remembers this thing's fact.</summary>
     [ForMods]

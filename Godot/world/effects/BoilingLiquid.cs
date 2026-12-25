@@ -205,7 +205,14 @@ public partial class BoilingLiquid : Node2D, IPlaced, Engine.Looks.IOnlyLook, En
     };
 
     /// <summary>Whether REDUCED MOTION is on: it throws no splash of its own, and the game's spray shows.</summary>
-    private bool IsSteady => _room is { } room && room.Session.Configuration.Get<Engine.Settings.DisplaySettings>().ReducedMotion;
+    private bool IsSteady => _room is not null && ReducedMotion;
+
+    /// <summary>What its settings are read from: the configuration of the game whose room it is in.</summary>
+    private IConfiguration Configuration => (_room ?? throw new InvalidOperationException($"{Name} is not in a room.")).Session.Configuration;
+
+    /// <summary>REDUCED MOTION: what shakes, flickers or slides for show alone holds steady or fades in its place. Off by default.</summary>
+    [Configuration("Graphics:ReducedMotion", Key = "DisplaySettings:ReducedMotion")]
+    private partial bool ReducedMotion { get; }
 
     /// <summary>Whether it draws the splashes of the liquid: where it drew the liquid in this frame, but with REDUCED MOTION.</summary>
     private bool DrawsSpray => _drewLiquid && !IsSteady;

@@ -17,6 +17,9 @@ public abstract partial class GameMode : Node
     protected GameSession Session =>
         _session ?? throw new InvalidOperationException($"{GetType().Name} has not taken control of a session yet.");
 
+    /// <summary>What the settings this mode reads are read from (<see cref="Engine.Configuration.ConfigurationAttribute"/>): the configuration of its session.</summary>
+    protected Engine.Configuration.IConfiguration Configuration => Session.Configuration;
+
     /// <summary>Gives this mode control. The session calls this once, before the mode's first update.</summary>
     /// <param name="session">The session it belongs to from now on.</param>
     internal void TakeControl(GameSession session)

@@ -1,5 +1,6 @@
 using Engine.Actors.Components;
 using Engine.Collision;
+using Engine.Configuration;
 using Engine.Content;
 using Engine.Input;
 using Engine.Mods;
@@ -455,6 +456,16 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <summary>The room the player is in.</summary>
     [ForMods]
     public Room Room => _room ?? throw new InvalidOperationException("The player is not in a room.");
+
+    /// <summary>What the settings a player reads are read from (<see cref="ConfigurationAttribute"/>): the configuration of the game they are in.</summary>
+    protected IConfiguration Configuration => Room.Session.Configuration;
+
+    /// <summary>
+    /// FLASHING (#5082): what is drawn on some updates and not on others, as the player after a hit, is drawn so. Off, it is
+    /// drawn on them all. Only what is seen changes.
+    /// </summary>
+    [Configuration("Graphics:Flashing", Key = "DisplaySettings:Flashing", Default = true)]
+    internal partial bool Flashing { get; }
 
     /// <summary>The input of the update being played.</summary>
     public GameInput Input => _input;

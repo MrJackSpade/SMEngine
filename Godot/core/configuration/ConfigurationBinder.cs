@@ -28,10 +28,10 @@ public static class ConfigurationBinder
         where T : class, new()
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        IConfigurationSection section = configuration.GetSection(SectionOf(typeof(T)));
-        return section is ConfigurationSection { Root: { } root } && configuration is ConfigurationRoot
-            ? root.Bound(() => Bind<T>(section))
-            : Bind<T>(section);
+        // A group already read is given without anything being made: properties ask for theirs many times an update.
+        if (configuration is not ConfigurationRoot root)
+            return Bind<T>(configuration.GetSection(SectionOf(typeof(T))));
+        return root.Kept<T>() ?? root.Keep(Bind<T>(root.GetSection(SectionOf(typeof(T)))));
     }
 
     /// <summary>
@@ -151,7 +151,7 @@ public static class ConfigurationBinder
     }
 
     /// <summary>
-    /// The name of the section <paramref name="group"/> is bound from: its class's, or, for a record made from another
+    /// The path of the section <paramref name="group"/> is bound from: the one it names (<see cref="ConfigurationSectionAttribute"/>), its class's name, or, for a record made from another
     /// group's, that group's, so that a game's own settings are kept beside the ones every game has.
     /// </summary>
     /// <param name="group">The group's record.</param>
@@ -159,7 +159,7 @@ public static class ConfigurationBinder
     {
         while (group.BaseType is { } from && from != typeof(object))
             group = from;
-        return group.Name;
+        return group.GetCustomAttribute<ConfigurationSectionAttribute>()?.Path ?? group.Name;
     }
 
     /// <summary>The settings of a group: its public properties that are set.</summary>

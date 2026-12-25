@@ -97,7 +97,7 @@ public partial class PlayerVisual : Node2D
         LookSettled(player);
 
         // A player not drawn on this update is gone for it; with FLASHING off, what was last drawn stays up through it (#5082).
-        bool flashes = player.Room.Session.Configuration.Get<DisplaySettings>().Flashing, onOddCount = player.Room.Session.Clock.Updates % 2 != 0;
+        bool flashes = player.Flashing, onOddCount = player.Room.Session.Clock.Updates % 2 != 0;
         bool missed = MissesUpdate(player, onOddCount);
         if (missed && !flashes && name == _playing && _player is not null)
             return;

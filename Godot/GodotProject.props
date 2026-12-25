@@ -59,6 +59,8 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Shared/Generators/Json/Engine.Json.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <!-- What joins mods' code to the game, written from what the game's classes mark for mods (#4979). -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Shared/Generators/Mods/Engine.Mods.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- The settings that [Configuration] properties read, their records and the list menus are made from. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../Shared/Generators/Configuration/Engine.Configuration.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <!-- Every shader the game's code holds, and its version, written into the class that draws them before play (#4951). -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Shared/Generators/Shaders/Engine.Shaders.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

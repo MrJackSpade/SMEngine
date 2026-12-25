@@ -18,7 +18,7 @@ public static class ConfigurationPath
 /// <summary>
 /// The configuration the player keeps (<see cref="Core.Options.Settings"/>): its values by their paths, read and written
 /// where they are kept, so that what is set is saved with the options. What is read as a group of settings is kept until a
-/// value is set (<see cref="Bound"/>), each group being a record that does not change.
+/// value is set (<see cref="Keep{T}"/>), each group being a record that does not change.
 /// </summary>
 public sealed class ConfigurationRoot : IConfiguration
 {
@@ -86,17 +86,19 @@ public sealed class ConfigurationRoot : IConfiguration
             .ToList();
     }
 
-    /// <summary>The group of type <typeparamref name="T"/> as last read, or <paramref name="read"/>'s, kept until a value is set.</summary>
+    /// <summary>The group of type <typeparamref name="T"/> as last read since a value was set; null where it has not been.</summary>
     /// <typeparam name="T">The group's class, which it is kept by.</typeparam>
-    /// <param name="read">Reads the group from the values; called only where none is kept.</param>
-    internal T Bound<T>(Func<T> read)
+    internal T? Kept<T>()
+        where T : class => _bound.TryGetValue(typeof(T), out object? kept) ? (T)kept : null;
+
+    /// <summary>Keeps <paramref name="group"/>, just read, until a value is set, and gives it back.</summary>
+    /// <typeparam name="T">The group's class, which it is kept by.</typeparam>
+    /// <param name="group">The group as the values now have it.</param>
+    internal T Keep<T>(T group)
         where T : class
     {
-        if (_bound.TryGetValue(typeof(T), out object? kept))
-            return (T)kept;
-        T made = read();
-        _bound[typeof(T)] = made;
-        return made;
+        _bound[typeof(T)] = group;
+        return group;
     }
 }
 
@@ -130,7 +132,4 @@ internal sealed class ConfigurationSection(ConfigurationRoot root, string path) 
 
     /// <inheritdoc/>
     public IEnumerable<IConfigurationSection> GetChildren() => root.ChildrenOf(path);
-
-    /// <summary>The root it is a section of.</summary>
-    internal ConfigurationRoot Root => root;
 }

@@ -1,0 +1,14 @@
+; Unshipped analyzer release
+; https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.Analyzers/ReleaseTrackingAnalyzers.Help.md
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+RCF0001 | Configuration | Error | A [Configuration] property, or a type it is in, is not partial, or it is more than a getter
+RCF0002 | Configuration | Error | A [Configuration] path is not a page and a setting, or its Key not a section and a setting
+RCF0003 | Configuration | Error | A [Configuration] property is of a type no setting is
+RCF0004 | Configuration | Error | What a [Configuration] says of its setting does not fit the setting's type
+RCF0005 | Configuration | Error | Two [Configuration] properties say different things of one setting
+RCF0006 | Configuration | Error | A class with a [Configuration] property has no Configuration to read it from
+RCF0007 | Configuration | Error | A setting several properties read is given no Key, or two settings have one Key

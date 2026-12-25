@@ -7,7 +7,7 @@ using Godot;
 namespace Engine.Ui;
 
 /// <summary>
-/// The controls laid over play on a touch screen (#4814), while they are shown (<see cref="ControlSettings.TouchControlsShown"/>):
+/// The controls laid over play on a touch screen (#4814), while they are shown (<see cref="ShownWith"/>):
 /// those of the touch scheme chosen, each where it stands (<see cref="TouchLayout"/>). It knows which finger is on
 /// which, and gives the scheme what each is doing (<see cref="WithFingers"/>). They are laid out in the display's own pixels,
 /// again as the display, the scheme or the player's layout of them changes; they are drawn by the game, over play and under the screens laid over it, and
@@ -26,6 +26,27 @@ public partial class TouchOverlay : CanvasLayer
 
     /// <summary>The scheme's inputs the fingers held in the update before.</summary>
     private HashSet<string> _heldBefore = [];
+
+    /// <summary>What its settings are read from: the configuration of the game it is laid over.</summary>
+    private IConfiguration Configuration => _session.Configuration;
+
+    /// <summary>
+    /// TOUCH CONTROLS (#4814): the controls laid over play on a touch screen. The machine's; until the player sets it,
+    /// they are laid over play where the game runs on Android and no controller is connected (<see cref="ShownWith"/>).
+    /// </summary>
+    [Configuration("Touch:TouchControls", Key = "ControlSettings:TouchControls")]
+    private partial bool? TouchControls { get; }
+
+    /// <summary>How solid every touch control laid over play is, from none to as it is drawn, which it starts at (#5196).</summary>
+    [Configuration("Touch:TouchOpacity", Key = "ControlSettings:TouchOpacity", Default = StandardSettings.FullLevel, Max = StandardSettings.FullLevel, Step = StandardSettings.LevelStep)]
+    private partial int TouchOpacity { get; }
+
+    /// <summary>
+    /// Whether the controls are laid over play with TOUCH CONTROLS as <paramref name="set"/>: as it is set, or, while the
+    /// player has not set it, on Android with no controller connected.
+    /// </summary>
+    /// <param name="set">What the player has set, or none.</param>
+    public static bool ShownWith(bool? set) => set ?? (OS.HasFeature("android") && Controllers.Read().Count == 0);
 
     /// <summary>The controls of the session's play, laid over it in the display's own pixels.</summary>
     /// <param name="session">The game they are played with, whose settings choose the scheme; nothing is laid out until <see cref="Refresh"/>.</param>
@@ -77,14 +98,14 @@ public partial class TouchOverlay : CanvasLayer
     public void Refresh(GameSession session, bool playerPlays)
     {
         ArgumentNullException.ThrowIfNull(session);
-        Visible = playerPlays && session.Configuration.Get<ControlSettings>().TouchControlsShown;
+        Visible = playerPlays && ShownWith(TouchControls);
         if (!Visible)
             return;
         if (_layout?.IsCurrent != true)
             Lay(session);
 
         // Every control as solid as the player has them (#5196).
-        float opacity = session.Configuration.Get<ControlSettings>().TouchOpacityShare;
+        float opacity = TouchOpacity / (float)StandardSettings.FullLevel;
         foreach (TouchControl control in _layout!.Controls)
         {
             if (control.Modulate.A != opacity)

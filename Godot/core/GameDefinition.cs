@@ -435,8 +435,8 @@ public abstract partial class GameDefinition : Resource
     public virtual (float Music, float Sounds) Volumes(GameSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        Settings.AudioSettings audio = session.Configuration.Get<Settings.AudioSettings>();
-        return (audio.MusicShare, audio.SoundShare);
+        var settings = new Settings.StandardSettings(session.Configuration);
+        return (settings.MusicShare, settings.SoundShare);
     }
 
     /// <summary>
@@ -446,7 +446,7 @@ public abstract partial class GameDefinition : Resource
     public virtual bool FeelsRumbles(GameSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        return session.Configuration.Get<Settings.ControlSettings>().Haptics;
+        return new Settings.StandardSettings(session.Configuration).Haptics;
     }
 
     /// <summary>
@@ -456,7 +456,7 @@ public abstract partial class GameDefinition : Resource
     public virtual bool PlacesSounds(GameSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        return session.Configuration.Get<Settings.AudioSettings>().Stereo;
+        return new Settings.StandardSettings(session.Configuration).Stereo;
     }
 
     /// <summary>
@@ -492,7 +492,7 @@ public abstract partial class GameDefinition : Resource
     public virtual (Vector2I Size, bool FullScreen) DisplayWindow(GameSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        return (GameSession.StandardScreen, session.Configuration.Get<Settings.DisplaySettings>().FullScreen);
+        return (GameSession.StandardScreen, new Settings.StandardSettings(session.Configuration).FullScreen);
     }
 
     /// <summary>
@@ -503,7 +503,8 @@ public abstract partial class GameDefinition : Resource
     public virtual void SwitchFullScreen(GameSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        session.Configuration.Update<Settings.DisplaySettings>(group => group with { FullScreen = !group.FullScreen });
+        var settings = new Settings.StandardSettings(session.Configuration);
+        settings.FullScreen = !settings.FullScreen;
         session.Options.Save();
     }
 
@@ -514,7 +515,7 @@ public abstract partial class GameDefinition : Resource
     /// when it starts again with a renderer that has changed, and each update, the game being drawn with one chosen
     /// then from its next start. Plainly the player's RENDERER.
     /// </summary>
-    public virtual Renderer? ChosenRenderer(IConfiguration configuration) => configuration.Get<Settings.DisplaySettings>().ChosenRenderer;
+    public virtual Renderer? ChosenRenderer(IConfiguration configuration) => new Settings.StandardSettings(configuration).ChosenRenderer;
 
     /// <summary>The filter the game's picture is shown through, or none to show it as it is: asked each update.</summary>
     public virtual PictureFilter? FiltersPicture(GameSession session) => null;
