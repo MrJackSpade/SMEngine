@@ -1499,6 +1499,19 @@ public partial class Terrain : Node2D, ITerrainShape, Ui.IRecoloured
         (_shadows ?? throw new InvalidOperationException($"The terrain of \"{GetParent()?.Name}\" is not lit: nothing asks where light meets its rock.")).StopsLightAt(at);
 
     /// <summary>
+    /// The stretches of the room open to light over a height of it (<see cref="TerrainShadows.OpenStretches"/>). Asked only of a
+    /// terrain whose light meets its rock (<see cref="HasShadows"/>).
+    /// </summary>
+    /// <param name="top">The highest row that must be open.</param>
+    /// <param name="bottom">The lowest.</param>
+    /// <param name="first">The first of the columns looked at.</param>
+    /// <param name="end">The column after the last of them.</param>
+    /// <returns>Each stretch's first column, and the column after its last, in order.</returns>
+    /// <exception cref="InvalidOperationException">The terrain is not lit.</exception>
+    internal List<(int From, int To)> OpenStretches(int top, int bottom, int first, int end) =>
+        (_shadows ?? throw new InvalidOperationException($"The terrain of \"{GetParent()?.Name}\" is not lit: nothing asks where light meets its rock.")).OpenStretches(top, bottom, first, end);
+
+    /// <summary>
     /// Whether the room's pixel at <paramref name="x"/>, <paramref name="y"/> stops light going on past it as the terrain is
     /// now (<see cref="BlockingPixels"/>), as its shadows are built from: past the room's edges is rock. Asked of any terrain,
     /// lit or not, as a look asks it (<see cref="Engine.Looks.SeenRoom"/>).

@@ -168,6 +168,48 @@ public partial class TerrainShadows : Node2D
     }
 
     /// <summary>
+    /// The stretches of the room open to light over its whole height from the row <paramref name="top"/> through the row
+    /// <paramref name="bottom"/>, those any of which lies in the columns from <paramref name="first"/> up to <paramref name="end"/>, each
+    /// to its ends, in order: as the shadows were last built, the room not shown turned. Past the room's edges is rock.
+    /// </summary>
+    /// <param name="top">The highest row that must be open.</param>
+    /// <param name="bottom">The lowest.</param>
+    /// <param name="first">The first of the columns, which may lie past the room's edge.</param>
+    /// <param name="end">The column after the last of them, which may too.</param>
+    /// <returns>Each stretch's first column, and the column after its last.</returns>
+    /// <exception cref="InvalidOperationException">They have not been built, or the build is still a worker's.</exception>
+    internal List<(int From, int To)> OpenStretches(int top, int bottom, int first, int end)
+    {
+        bool[] stops = !IsBuilt ? throw new InvalidOperationException("The terrain's shadows are asked about light before they are built.") : _blocking;
+        var open = new List<(int From, int To)>();
+        if (top < 0 || bottom >= _height)
+            return open;
+        first = Math.Max(first, 0);
+        end = Math.Min(end, _width);
+        // The first begins at the last rock before the columns asked for.
+        int x = 0;
+        for (int row = top; row <= bottom && first < end; row++)
+            x = Math.Max(x, stops.AsSpan(row * _width, first).LastIndexOf(true) + 1);
+        while (x < end)
+        {
+            // Each row is gone along to its next rock at once: a stretch may be as long as the room.
+            int to = _width;
+            for (int row = top; row <= bottom && to > x; row++)
+            {
+                int next = stops.AsSpan(row * _width + x, to - x).IndexOf(true);
+                if (next >= 0)
+                    to = x + next;
+            }
+
+            if (to > x)
+                open.Add((x, to));
+            x = Math.Max(to, x) + 1;
+        }
+
+        return open;
+    }
+
+    /// <summary>
     /// Follows the tiles as they are now, if which of them are solid has changed: the first time, or when the room's size
     /// changes, built whole; after, only where its rock changed. A block broken in a tall shaft had its
     /// shadows built again whole, 50 to 140 ms of the update it broke on (#4326). Told the tiles that may have changed,

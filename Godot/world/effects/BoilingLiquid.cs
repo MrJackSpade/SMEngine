@@ -95,7 +95,10 @@ public partial class BoilingLiquid : Node2D, IPlaced, Engine.Looks.IOnlyLook, En
     /// <summary>The lamps along its surface, standing where the room's own pixels put them, so they do not slide with the view.</summary>
     private readonly List<PointLight2D> _lamps = [];
 
-    /// <summary>Where along the surface its lamps stand, worked out for the surface's height (<see cref="_placedFor"/>).</summary>
+    /// <summary>
+    /// Where along the surface its lamps stand, those whose light may reach what the display shows, worked out for the surface's
+    /// height (<see cref="_placedFor"/>) and the part of the room in view (<see cref="_placedFrom"/>, <see cref="_placedTo"/>).
+    /// </summary>
     private List<(float X, bool Shadows)> _lampsAt = [];
 
     /// <summary>
@@ -115,6 +118,9 @@ public partial class BoilingLiquid : Node2D, IPlaced, Engine.Looks.IOnlyLook, En
     /// lamps stand over, and its lamps, and the light on the pillars, went on and off with every swell.
     /// </summary>
     private int? _placedFor;
+
+    /// <summary>The columns its lamps were placed for: from the first, up to the second.</summary>
+    private int _placedFrom, _placedTo;
 
     /// <summary>The colour of its light: its brightest colour, acid's turned halfway toward <see cref="AcidGreen"/>.</summary>
     private Color _lightColour;
@@ -352,13 +358,15 @@ public partial class BoilingLiquid : Node2D, IPlaced, Engine.Looks.IOnlyLook, En
         lit &= _ownLamps;
         int surfaceY = liquid.Surface.Whole;
         int restsAt = liquid.Level.Whole;
-        if (lit && _placedFor != restsAt)
+        float reach = LightPictures.Round.GetWidth() / 2f * LampReach;
+        int from = Mathf.FloorToInt(shown.Left - reach), to = Mathf.CeilToInt(shown.Left + shown.Width + reach) + 1;
+        if (lit && (_placedFor != restsAt || from < _placedFrom || to > _placedTo))
         {
-            _lampsAt = LampsAlong(room.Terrain, restsAt);
-            _placedFor = restsAt;
+            // As the display moves along they are placed again only once it has gone as far as they stand apart.
+            (_placedFor, _placedFrom, _placedTo) = (restsAt, from - LampsApart, to + LampsApart);
+            _lampsAt = LampsAlong(room.Terrain, restsAt, _placedFrom, _placedTo);
         }
 
-        float reach = LightPictures.Round.GetWidth() / 2f * LampReach;
         // They flicker by the look clock, holding as play holds.
         float time = room.Session.PlaySeconds;
         int used = 0;
@@ -385,8 +393,9 @@ public partial class BoilingLiquid : Node2D, IPlaced, Engine.Looks.IOnlyLook, En
             // It rises and falls with the surface, over the same place along it.
             lamp.Position = new Vector2(x, surfaceY - LampsOver) - Position;
             lamp.Color = _lightColour;
-            // Each flickers a little on its own, as the surface it stands over burns.
-            float flicker = 1 + 0.08f * MathF.Sin(time * 3.1f + at * 1.7f) + 0.05f * MathF.Sin(time * 7.3f + at * 0.9f);
+            // Each flickers a little on its own, by where it stands, as the surface it stands over burns.
+            float own = x / LampsApart;
+            float flicker = 1 + 0.08f * MathF.Sin(time * 3.1f + own * 1.7f) + 0.05f * MathF.Sin(time * 7.3f + own * 0.9f);
             // At the share every light is given (#4673).
             lamp.Energy = (_isLava ? LavaLamp : AcidLamp) * flicker * room.Session.Light.Given;
         }
@@ -414,64 +423,39 @@ public partial class BoilingLiquid : Node2D, IPlaced, Engine.Looks.IOnlyLook, En
     /// Where along its resting surface <paramref name="restsAt"/> its lamps stand: a light between each pair of
     /// platforms, and along a long open stretch spaced evenly (the owner's, 2026-12-03, #4399). The surface is broken
     /// where a lamp could not stand, at <see cref="LampsOver"/> over it and open above it as deep as light goes into
-    /// rock (<see cref="OpenAbove"/>): rock standing in the liquid, a platform's foot or a post, parts one stretch from
+    /// rock (<see cref="TerrainShadows.Reach"/>): rock standing in the liquid, a platform's foot or a post, parts one stretch from
     /// the next, and rock lying on it with only a slit of air between (a bridge over acid two
     /// pixels below it) has none, as a lamp under it lit the rock through, and the rock shone as if it gave off light of
     /// its own (#4270). Every stretch at least <see cref="NarrowestGap"/> across has its lamp, and as many more as its
     /// length asks, spread evenly over it about <see cref="LampsApart"/> apart. Rock is told as light meets it
-    /// (<see cref="Terrain.StopsLightAt"/>): counting the tiles drawn took the scenery between a room's
+    /// (<see cref="Terrain.OpenStretches"/>): counting the tiles drawn took the scenery between a room's
     /// posts, which stops no light, for posts, and stood its lamps inside them; and telling the gaps by rock hanging
     /// over them stood a room's lamps on its mounds' slopes. Each lamp casts shadows when its stretch is at
     /// least <see cref="NarrowestShadowed"/> wide: the lamps over narrow gaps, casting none, cost little, as the many
-    /// short stretches of broken lava need.
+    /// short stretches of broken lava need. Only the stretches any of which lies in the columns asked for are looked at, each
+    /// to its ends, so that its lamps stand where they do whatever part of it is in view.
     /// </summary>
     /// <param name="terrain">The room's terrain.</param>
     /// <param name="restsAt">How far down the room the surface rests, its tide left out, in pixels.</param>
+    /// <param name="first">The first of the columns asked for, which may lie past the room's edge.</param>
+    /// <param name="end">The column after their last, which may too.</param>
     /// <returns>How far across the room each lamp stands, in pixels, and whether it casts shadows.</returns>
-    private static List<(float X, bool Shadows)> LampsAlong(Terrain terrain, int restsAt)
+    private static List<(float X, bool Shadows)> LampsAlong(Terrain terrain, int restsAt, int first, int end)
     {
-        Transform2D canvas = terrain.GetGlobalTransform();
         int y = restsAt - LampsOver;
         var at = new List<(float X, bool Shadows)>();
-        int? from = null;
-        for (int x = 0; x <= terrain.WidthInPixels; x++)
+        foreach ((int from, int to) in terrain.OpenStretches(y - TerrainShadows.Reach, y, first, end))
         {
-            bool open = x < terrain.WidthInPixels && OpenAbove(terrain, canvas, x, y);
-            if (open && from is null)
-                from = x;
-            if (open || from is not { } start)
-                continue;
-            from = null;
-            float length = x - start;
+            float length = to - from;
             if (length < NarrowestGap)
                 continue;
             bool wide = length >= NarrowestShadowed;
             int lamps = Math.Max(1, (int)Math.Round(length / LampsApart));
             for (int i = 0; i < lamps; i++)
-                at.Add((start + (i + 0.5f) * length / lamps, wide));
+                at.Add((from + (i + 0.5f) * length / lamps, wide));
         }
 
         return at;
-    }
-
-    /// <summary>
-    /// Whether the room is open to light at column <paramref name="x"/> from height <paramref name="y"/> up through
-    /// <see cref="TerrainShadows.Reach"/> pixels above it: a lamp standing there lies no nearer rock over it than light
-    /// goes into rock.
-    /// </summary>
-    /// <param name="terrain">The room's terrain.</param>
-    /// <param name="canvas">What takes a place in the room's pixels to the canvas, as the terrain is asked by.</param>
-    /// <param name="x">The column, in the room's pixels.</param>
-    /// <param name="y">The height a lamp would stand at, in the room's pixels.</param>
-    private static bool OpenAbove(Terrain terrain, Transform2D canvas, int x, int y)
-    {
-        for (int up = 0; up <= TerrainShadows.Reach; up++)
-        {
-            if (terrain.StopsLightAt(canvas * new Vector2(x + 0.5f, y - up + 0.5f)))
-                return false;
-        }
-
-        return true;
     }
 
     /// <summary>A liquid's colours from its picture: the colour most of it is, and its brightest.</summary>
