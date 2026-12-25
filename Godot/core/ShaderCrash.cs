@@ -18,15 +18,26 @@ public sealed class ShaderCrash(string file)
     /// <summary>Every fact, in the order they are written.</summary>
     public static IReadOnlyList<string> Facts { get; } = [Step, Steps, Shader, Version, Shaders, Card, Driver, Renderer, Device, System];
 
-    /// <summary>The file this device keeps it in, with Godot's compiled shaders.</summary>
+    /// <summary>The name a mod's folder is kept under, beside the facts.</summary>
+    private const string Folder = "folder";
+
+    /// <summary>What this device keeps of the game's own shaders, with Godot's compiled shaders.</summary>
     public static ShaderCrash OfDevice { get; } = new(ProjectSettings.GlobalizePath("user://shader_cache/drawing.txt"));
+
+    /// <summary>
+    /// What this device keeps of the shaders of the mods' looks (#5733), apart from the game's own: those are drawn first, and
+    /// would take the place of what is kept of a mod's before the player was told of it.
+    /// </summary>
+    public static ShaderCrash OfLooks { get; } = new(ProjectSettings.GlobalizePath("user://shader_cache/drawing_looks.txt"));
 
     /// <summary>Keeps <paramref name="facts"/> of the shader about to be drawn, in place of the last one's.</summary>
     /// <param name="facts">Every one of <see cref="Facts"/>, by its name; one of several lines is kept as one line.</param>
-    public void Keep(IReadOnlyDictionary<string, string> facts)
+    /// <param name="folder">The folder laid over the assets that the shader is in, a mod's or its option's; null for a shader of the game's.</param>
+    public void Keep(IReadOnlyDictionary<string, string> facts, string? folder = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllLines(file, Facts.Select(fact => $"{fact}: {facts[fact].ReplaceLineEndings(" ")}"));
+        IEnumerable<string> lines = Facts.Select(fact => $"{fact}: {facts[fact].ReplaceLineEndings(" ")}");
+        File.WriteAllLines(file, folder is null ? lines : lines.Append($"{Folder}: {folder}"));
     }
 
     /// <summary>The facts a start that ended drawing a shader left, each not found in the file empty; null where no start did.</summary>
@@ -35,8 +46,17 @@ public sealed class ShaderCrash(string file)
         if (!File.Exists(file))
             return null;
         string[] lines = File.ReadAllLines(file);
-        return Facts.ToDictionary(fact => fact, fact => lines.FirstOrDefault(line => line.StartsWith(fact + ": ", StringComparison.Ordinal))?[(fact.Length + 2)..] ?? "");
+        return Facts.ToDictionary(fact => fact, fact => In(lines, fact) ?? "");
     }
+
+    /// <summary>The mod's folder the shader was in that a start ended drawing; null where none did, or the shader was the game's.</summary>
+    public string? LeftFolder() => File.Exists(file) ? In(File.ReadAllLines(file), Folder) : null;
+
+    /// <summary>What is kept under <paramref name="name"/> in <paramref name="lines"/>; null where nothing is.</summary>
+    /// <param name="lines">The file's lines.</param>
+    /// <param name="name">A fact's name, or the folder's.</param>
+    private static string? In(string[] lines, string name) =>
+        lines.FirstOrDefault(line => line.StartsWith(name + ": ", StringComparison.Ordinal))?[(name.Length + 2)..];
 
     /// <summary>Takes the facts kept away: no shader is being drawn.</summary>
     public void Clear()

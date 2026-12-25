@@ -129,6 +129,16 @@ public partial class GameLoop
             SaveFile saves = SavesOf(definition);
             InstalledMods mods = ModsOf(definition);
 
+            // A start that ended drawing a mod's shader says so first, whether or not the game's own are to be drawn again, and
+            // offers to go on with that mod off (#5733): the files are then read again as the player left them. A recording is
+            // played with the mods it was made with.
+            if (_playback is null && Renderer.Draws && ShaderCrash.OfLooks.Left() is not null)
+            {
+                AddChild(ShaderCrashScreen.Of(WordsBeforePlay(definition, OptionsOf(definition), content), ShaderCrash.OfLooks,
+                    () => Open(definition, arguments, content), mods));
+                return;
+            }
+
             // Started with --record, the session is recorded from the player's files it starts with, as they stand
             // before anything of the game reads or writes them.
             if (InputRecording.AskedFile(arguments, recordings) is { } file)
@@ -145,7 +155,7 @@ public partial class GameLoop
             // The shaders of the looks of the mods switched on are drawn before play too, once the mods are known, where what
             // this computer has compiled of them is not what is used now (#5311).
             var started = new Started(definition, options, content, saves, mods);
-            IReadOnlyList<(string From, string Text)> looks = Engine.Looks.LookShaders.In(mods.Layers(playHeld: false), definition.AllLookPieces);
+            IReadOnlyList<Engine.Looks.LookShader> looks = Engine.Looks.LookShaders.In(mods.Layers(playHeld: false), definition.AllLookPieces);
             if (ShaderSetup.LooksNeeded(looks))
             {
                 AddChild(ShaderSetup.ForLooks(WordsBeforePlay(definition, options, content), looks, () => PlayGame(started), Fail));

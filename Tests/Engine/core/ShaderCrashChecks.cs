@@ -59,6 +59,51 @@ public sealed class ShaderCrashChecks
         Expect.True(screen.GetParent() is null, "and the screen");
     }
 
+    /// <summary>After a mod's shader the screen offers to go on with that mod off, which is kept, and CONTINUE leaves it on (#5733).</summary>
+    [Check]
+    public void AfterAModsShaderTheScreenOffersToGoOnWithThatModOff()
+    {
+        using TempAssets assets = new TempAssets().With("languages/test.json", $$"""
+            { "{{ShaderCrashScreen.AskWords}}": "ask", "{{ShaderCrashScreen.UnknownWords}}": "unknown", "{{ShaderCrashScreen.ContinueWords}}": "go on",
+              "{{ShaderCrashScreen.ModOffWords}}": "without {mod}",
+              "{{ShaderCrashScreen.FactsWords}}": "{step}/{steps} {shader} {version} {shaders} {card} {driver} {renderer} {device} {system} {reason}" }
+            """);
+        string folder = Path.Combine(assets.Folder, "mods"), glow = Path.Combine(folder, "glow");
+        Directory.CreateDirectory(glow);
+        File.WriteAllText(Path.Combine(glow, InstalledMods.ManifestFile), "{ \"id\": \"glow\", \"name\": \"Glow\" }");
+        File.WriteAllText(Path.Combine(folder, "installed.json"), "{ \"mods\": [{ \"id\": \"glow\", \"on\": true }], \"sources\": [] }");
+        var crash = new ShaderCrash(Path.Combine(assets.Folder, "drawing.txt"));
+        int wentOn = 0;
+        ShaderCrashScreen Shown(string? of)
+        {
+            crash.Keep(ShaderCrash.Facts.ToDictionary(fact => fact, fact => fact), of);
+            var screen = ShaderCrashScreen.Of(GameText.Read(assets.Library, "languages/test.json"), crash, () => wentOn++, new InstalledMods(folder, static _ => true));
+            TestRunner.Stage.AddChild(screen);
+            return screen;
+        }
+
+        ShaderCrashScreen shown = Shown(Path.Combine(glow, InstalledMods.OptionsFolder, "bright"));
+        Expect.Equal("without Glow", shown.GetNode<Label>("ModOff").Text);
+        shown._Input(new InputEventKey { Keycode = Key.Enter, Pressed = true });
+        Expect.Equal(1, wentOn);
+        Expect.True(new InstalledMods(folder, static _ => true).Find("glow").On, "CONTINUE leaves the mod on");
+
+        shown = Shown(glow);
+        shown._Input(new InputEventKey { Keycode = Key.Right, Pressed = true });
+        shown._Input(new InputEventKey { Keycode = Key.Enter, Pressed = true });
+        Expect.Equal(2, wentOn);
+        Expect.False(new InstalledMods(folder, static _ => true).Find("glow").On, "the mod is off, and is kept so");
+        Expect.True(crash.Left() is null, "going on without the mod takes the facts away");
+
+        // Off already, or the game's own shader: there is no mod to switch off.
+        foreach (string? of in new[] { glow, null })
+        {
+            shown = Shown(of);
+            Expect.False(shown.HasNode("ModOff"));
+            shown.Continue();
+        }
+    }
+
     /// <summary>A native crash's report, Android's tombstone, is read for its signal, what the program said, and the calls of the thread that crashed alone.</summary>
     [Check]
     public void ANativeCrashsReportIsReadForTheThreadThatCrashed()

@@ -129,18 +129,18 @@ public static partial class LookShaders
     }
 
     /// <summary>
-    /// The shaders of every look in <paramref name="folders"/>, the folders of the mods switched on, each by where it is
-    /// from and its text with its parts put in: what is drawn before play (<see cref="ShaderSetup.ForLooks"/>). A file one
+    /// The shaders of every look in <paramref name="folders"/>, the folders of the mods switched on, each
+    /// with its parts put in: what is drawn before play (<see cref="ShaderSetup.ForLooks"/>). A file one
     /// folder holds and an earlier one holds too is the earlier one's, as the folders are laid.
     /// </summary>
     /// <param name="folders">The folders on disk, the first laid over the rest.</param>
     /// <param name="pieces">The parts a look's shader may take in, each by its name: the engine's and the game's.</param>
     /// <returns>The shaders in order of their files' paths.</returns>
     /// <exception cref="ContentException">One takes in what is not a part of a look's.</exception>
-    public static IReadOnlyList<(string From, string Text)> In(IEnumerable<string> folders, IReadOnlyDictionary<string, string> pieces)
+    public static IReadOnlyList<LookShader> In(IEnumerable<string> folders, IReadOnlyDictionary<string, string> pieces)
     {
         ArgumentNullException.ThrowIfNull(folders);
-        var found = new SortedDictionary<string, (string From, string Text)>(StringComparer.Ordinal);
+        var found = new SortedDictionary<string, LookShader>(StringComparer.Ordinal);
         foreach (string folder in folders)
         {
             string looks = Path.Combine(folder, LookFile.Folder);
@@ -150,7 +150,7 @@ public static partial class LookShaders
             {
                 string path = LookFile.Folder + "/" + Path.GetRelativePath(looks, file).Replace('\\', '/');
                 if (!found.ContainsKey(path))
-                    found[path] = ($"{folder}: {path}", Expand(path, File.ReadAllText(file), pieces).Text);
+                    found[path] = new LookShader(folder, path, Expand(path, File.ReadAllText(file), pieces).Text);
             }
         }
 

@@ -10,8 +10,8 @@ namespace Engine.Looks;
 /// </summary>
 public partial class LookShadersMode : GameMode
 {
-    /// <summary>The looks' shaders to draw, each by where it is from and its whole text.</summary>
-    private readonly IReadOnlyList<(string From, string Text)> _looks;
+    /// <summary>The looks' shaders to draw.</summary>
+    private readonly IReadOnlyList<LookShader> _looks;
 
     /// <summary>Makes the mode that takes over once they are drawn.</summary>
     private readonly Func<GameMode> _then;
@@ -23,9 +23,9 @@ public partial class LookShadersMode : GameMode
     private Exception? _failed;
 
     /// <summary>The mode that draws <paramref name="looks"/> and then has <paramref name="then"/>'s take over.</summary>
-    /// <param name="looks">The looks' shaders, each by where it is from and its whole text.</param>
+    /// <param name="looks">The looks' shaders.</param>
     /// <param name="then">Makes the mode that takes over.</param>
-    private LookShadersMode(IReadOnlyList<(string From, string Text)> looks, Func<GameMode> then) => (_looks, _then) = (looks, then);
+    private LookShadersMode(IReadOnlyList<LookShader> looks, Func<GameMode> then) => (_looks, _then) = (looks, then);
 
     /// <summary>
     /// The mode that draws the looks' shaders of the mods <paramref name="session"/> lays now and then has <paramref name="then"/>
@@ -37,7 +37,7 @@ public partial class LookShadersMode : GameMode
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(then);
-        IReadOnlyList<(string From, string Text)> looks = LookShaders.In(session.Mods.Layers(playHeld: false), session.Definition.AllLookPieces);
+        IReadOnlyList<LookShader> looks = LookShaders.In(session.Mods.Layers(playHeld: false), session.Definition.AllLookPieces);
         return ShaderSetup.LooksNeeded(looks) ? new LookShadersMode(looks, then) : then();
     }
 

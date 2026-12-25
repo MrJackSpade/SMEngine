@@ -50,8 +50,11 @@ public partial class ShaderSetup : Control
     /// <summary>What the looks' shaders of the mods switched on were last drawn for (#5311), beside <see cref="DoneFile"/>.</summary>
     private const string LooksDoneFile = "user://shader_cache/prepared_looks.txt";
 
-    /// <summary>The looks' shaders this setup draws, each by where it is from; null for a setup of the game's own.</summary>
-    private IReadOnlyList<(string From, string Text)>? _looks;
+    /// <summary>The looks' shaders this setup draws; null for a setup of the game's own.</summary>
+    private IReadOnlyList<Looks.LookShader>? _looks;
+
+    /// <summary>Where what is known of the shader being drawn is kept: the looks' apart from the game's own.</summary>
+    private ShaderCrash Crash => _looks is null ? ShaderCrash.OfDevice : ShaderCrash.OfLooks;
 
     /// <summary>The light mask of what the setup's light lights; a thing drawn unlit has none.</summary>
     private const int LitMask = 1;
@@ -105,8 +108,8 @@ public partial class ShaderSetup : Control
         Name = "Deep", Size = new Vector2I(64, 64), OwnWorld3D = true, Msaa3D = Viewport.Msaa.Msaa4X, RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
     };
 
-    /// <summary>What is drawn, one material to a step, with what it comes from: its 2D shaders, then its 3D ones.</summary>
-    private readonly List<(string From, Material? Material, bool Deep)> _steps = [];
+    /// <summary>What is drawn, one material to a step, with what it comes from, and the mod's folder a look's shader is in: its 2D shaders, then its 3D ones.</summary>
+    private readonly List<(string From, Material? Material, bool Deep, string? Folder)> _steps = [];
 
     /// <summary>The step to draw next.</summary>
     private int _next;
@@ -190,8 +193,8 @@ public partial class ShaderSetup : Control
     /// to be drawn before play (#5311): where anything is drawn and there are any, when they were not drawn as they are now, or
     /// for another version of Godot, renderer, graphics card or driver.
     /// </summary>
-    /// <param name="looks">The shaders, each by where it is from and its whole text; none for no such mod.</param>
-    public static bool LooksNeeded(IReadOnlyList<(string From, string Text)> looks)
+    /// <param name="looks">The shaders; none for no such mod.</param>
+    public static bool LooksNeeded(IReadOnlyList<Looks.LookShader> looks)
     {
         ArgumentNullException.ThrowIfNull(looks);
         return Renderer.Draws && looks.Count > 0
@@ -200,7 +203,7 @@ public partial class ShaderSetup : Control
 
     /// <summary>The version of the looks' shaders <paramref name="looks"/>: a hash of their texts.</summary>
     /// <param name="looks">The shaders, whose order counts and where they are from does not.</param>
-    private static string LooksVersion(IReadOnlyList<(string From, string Text)> looks) =>
+    private static string LooksVersion(IReadOnlyList<Looks.LookShader> looks) =>
         Convert.ToHexString(Engine.Content.TextHash.Of(string.Join("\0", looks.Select(look => look.Text))));
 
     /// <summary>A setup that draws the game's shaders, saying so in <paramref name="words"/>, and then calls <paramref name="done"/>.</summary>
@@ -220,10 +223,10 @@ public partial class ShaderSetup : Control
     /// own (#5311), saying so in <paramref name="words"/>, and then calls <paramref name="done"/>.
     /// </summary>
     /// <param name="words">The game's words, in the player's language, which hold <see cref="PreparingWords"/>.</param>
-    /// <param name="looks">The shaders, each by where it is from and its whole text.</param>
+    /// <param name="looks">The shaders.</param>
     /// <param name="done">Called once every shader is drawn; the setup has taken itself away by then.</param>
     /// <param name="failed">Called with what went wrong, should the drawing fail; the setup draws nothing more.</param>
-    public static ShaderSetup ForLooks(GameText words, IReadOnlyList<(string From, string Text)> looks, Action done, Action<Exception> failed)
+    public static ShaderSetup ForLooks(GameText words, IReadOnlyList<Looks.LookShader> looks, Action done, Action<Exception> failed)
     {
         ArgumentNullException.ThrowIfNull(looks);
         ShaderSetup setup = Of(words, done, failed);
@@ -301,20 +304,23 @@ public partial class ShaderSetup : Control
 
         // What the card's driver is known to fail at is drawn neither here nor by the game, which shows something else there.
         bool lit = !CardFault.LightingIn3D.IsHere;
-        foreach ((string from, string text) in (_looks ?? ShaderTexts).Where(shader => lit || !IsDeep(shader.Text) || IsUnlit(shader.Text)))
-            _steps.Add((from, new ShaderMaterial { Shader = KeptShaders.Of(text) }, IsDeep(text)));
+        IEnumerable<(string From, string Text, string? Folder)> shaders = _looks is null
+            ? ShaderTexts.Select(shader => (shader.From, shader.Text, (string?)null))
+            : _looks.Select(look => (look.From, look.Text, (string?)look.Folder));
+        foreach ((string from, string text, string? folder) in shaders.Where(shader => lit || !IsDeep(shader.Text) || IsUnlit(shader.Text)))
+            _steps.Add((from, new ShaderMaterial { Shader = KeptShaders.Of(text) }, IsDeep(text), folder));
         if (_looks is not null)
         {
             ShowProgress();
             return;
         }
 
-        _steps.AddRange(Materials.Value);
+        _steps.AddRange(Materials.Value.Select(made => (made.From, made.Material, made.Deep, (string?)null)));
 
         // Godot's own shaders, for a thing drawn with no material.
-        _steps.Add(("Godot's own 2D", null, false));
+        _steps.Add(("Godot's own 2D", null, false, null));
         if (lit)
-            _steps.Add(("Godot's own 3D", null, true));
+            _steps.Add(("Godot's own 3D", null, true, null));
         ShowProgress();
     }
 
@@ -365,8 +371,8 @@ public partial class ShaderSetup : Control
             return;
         }
 
-        (string from, Material? material, bool deep) = _steps[_next++];
-        ShaderCrash.OfDevice.Keep(Facts(from));
+        (string from, Material? material, bool deep, string? folder) = _steps[_next++];
+        Crash.Keep(Facts(from), folder);
         if (deep)
             DrawDeep(material);
         else
@@ -401,7 +407,7 @@ public partial class ShaderSetup : Control
     public override void _Notification(int what)
     {
         if (what == NotificationApplicationPaused || what == NotificationExitTree)
-            ShaderCrash.OfDevice.Clear();
+            Crash.Clear();
     }
 
     /// <summary>Draws a 2D material in each of the ways Godot draws a thing, each lit and unlit.</summary>
