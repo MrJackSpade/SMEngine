@@ -115,90 +115,118 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
         uniform float splash_cools = 0.0;
         // How fast what is thrown up falls back, in the game's pixels an update an update.
         const float FALL = 0.16;
-        // The splash above the surface at the game pixel p, row being its height over the surface's row: how bright what is thrown up
-        // there is, 0 for none. A splash is a crown of two thin lips standing up either side of where the player went
+        // How bright what the splash r, crossing as c says, throws up is at the game pixel p, row being its height over the surface's
+        // row, 0 for none. Each splash is looked at by its own name and none through an array: an Adreno 740 drew one of an
+        // array's at the room's left edge (#5741). A splash is a crown of two thin lips standing up either side of where the player went
         // through and sinking back, and drops flung up and out of it, each a pixel (the first few, or all that cool,
         // two) that arcs and falls back; all as high as the splash's height; and for a real plunge into a liquid that
         // throws one, a jet. A cooling drop dims as it goes.
+        float splash_of(vec4 r, vec2 c, vec2 p, float row) {
+            float lit = 0.0;
+            float u = (game_time - r.y) * 60.0;
+            if (r.w <= 0.0 || u < 0.0 || u > 90.0) {
+                return lit;
+            }
+            float dx = p.x - r.x;
+            // The crown: a lip either side of where the player goes through, just past their body, leaning outward
+            // as it stands up, two pixels thick at its foot, rising and sinking back over its first updates as it
+            // moves outward; taller on the side they go toward, which they push the liquid up against.
+            float ahead = clamp(c.x * sign(dx) * 0.35, -0.4, 0.4);
+            float rise = 3.0 + r.w * 0.15;
+            if (u < rise * 2.0) {
+                float tall = floor(r.w * 0.4 * splash_crown * (1.0 + ahead) * sin(3.14159 * u / (rise * 2.0)) + 0.5);
+                float lean = c.y + 1.0 + floor(u * 0.12) + floor(r.w / 16.0) + floor(row * 0.45);
+                float off = abs(dx) - lean;
+                if (off >= 0.0 && off < (row < 2.0 ? 2.0 : 1.0) && row < tall) {
+                    lit = max(lit, row > tall - 2.0 ? 0.9 : 0.5);
+                }
+            }
+            // Then, for a real plunge, the jet: a column thrown straight up where the player went in as the crown
+            // falls back, three pixels wide at its foot and narrowing to one at its top, and falling back itself as
+            // quickly; at its height its top breaks off as a drop that rises a little further and falls back on its
+            // own.
+            float jet_from = rise * 1.4;
+            float jet_for = 6.0 + r.w * 0.2;
+            if (splash_jet > 0.5 && r.w >= 10.0 && u > jet_from && u < jet_from + jet_for) {
+                float jet = floor(r.w * 0.45 * sin(3.14159 * (u - jet_from) / jet_for) + 0.5);
+                float half_wide = mix(2.1, 0.6, clamp(row / max(jet, 1.0), 0.0, 1.0));
+                if (abs(dx) < half_wide && row < jet) {
+                    lit = max(lit, row > jet - 2.0 ? 0.85 : 0.55);
+                }
+            }
+            if (splash_jet > 0.5 && r.w >= 10.0 && u > jet_from + jet_for * 0.5) {
+                float t = u - jet_from - jet_for * 0.5;
+                float top = floor(r.w * 0.45 + 2.0 + 0.6 * t - 0.5 * FALL * t * t);
+                if (top > 0.0 && abs(dx) < 1.0 && row >= top && row < top + 2.0) {
+                    lit = max(lit, 0.9);
+                }
+            }
+            // The drops: each flung up at its own speed and slant, more of them the higher the splash.
+            float seed = floor(r.y * 60.0 + 0.5) + r.x * 7.0;
+            int drops = int(clamp(r.w * 0.6 * splash_drops, 3.0, 16.0));
+            for (int i = 0; i < 16; i++) {
+                if (i >= drops) {
+                    break;
+                }
+                float a = whole_hash(vec2(float(i), seed));
+                float b = whole_hash(vec2(seed, float(i) + 31.0));
+                float side = (i % 2 == 0) ? -1.0 : 1.0;
+                float up = sqrt(2.0 * FALL * r.w) * (0.55 + 0.45 * a);
+                float across = side * (0.25 + 1.1 * b) * (0.5 + r.w / 40.0) + c.x * (0.3 + 0.4 * a);
+                float t = u - 2.0 - float(i % 4);
+                float h = up * t - 0.5 * FALL * t * t;
+                if (t < 0.0 || h < 0.0) {
+                    continue;
+                }
+                float size = i < 3 || splash_cools > 0.5 ? 2.0 : 1.0;
+                vec2 d = vec2(r.x + side * c.y + across * t, h);
+                if (p.x >= floor(d.x) && p.x < floor(d.x) + size && row >= floor(d.y) && row < floor(d.y) + size) {
+                    // A cooling drop dims from its glow over its flight; any other goes out over its last few updates, as it comes
+                    // back down.
+                    float flight = 2.0 * up / FALL;
+                    lit = max(lit, splash_cools > 0.5 ? mix(1.0, 0.3, clamp(t / flight, 0.0, 1.0)) : h < 3.0 ? 0.4 : i < 3 ? 0.9 : 0.6);
+                }
+            }
+            return lit;
+        }
+        // How bright what any splash throws up over the surface is at the game pixel p, row above the surface's row, 0 for none.
         float splash_at(vec2 p, float row) {
             float lit = 0.0;
             if (steady > 0.5 || game_time > rings_until) {
                 return lit;
             }
-            vec4 rings[16] = vec4[16](splash0, splash1, splash2, splash3, splash4, splash5, splash6, splash7, splash8, splash9, splash10, splash11, splash12, splash13, splash14, splash15);
-            vec2 crossings[16] = vec2[16](crossing0, crossing1, crossing2, crossing3, crossing4, crossing5, crossing6, crossing7, crossing8, crossing9, crossing10, crossing11, crossing12, crossing13, crossing14, crossing15);
-            for (int n = 0; n < 16; n++) {
-                vec4 r = rings[n];
-                float u = (game_time - r.y) * 60.0;
-                if (r.w <= 0.0 || u < 0.0 || u > 90.0) {
-                    continue;
-                }
-                float dx = p.x - r.x;
-                // The crown: a lip either side of where the player goes through, just past their body, leaning outward
-                // as it stands up, two pixels thick at its foot, rising and sinking back over its first updates as it
-                // moves outward; taller on the side they go toward, which they push the liquid up against.
-                vec2 c = crossings[n];
-                float ahead = clamp(c.x * sign(dx) * 0.35, -0.4, 0.4);
-                float rise = 3.0 + r.w * 0.15;
-                if (u < rise * 2.0) {
-                    float tall = floor(r.w * 0.4 * splash_crown * (1.0 + ahead) * sin(3.14159 * u / (rise * 2.0)) + 0.5);
-                    float lean = c.y + 1.0 + floor(u * 0.12) + floor(r.w / 16.0) + floor(row * 0.45);
-                    float off = abs(dx) - lean;
-                    if (off >= 0.0 && off < (row < 2.0 ? 2.0 : 1.0) && row < tall) {
-                        lit = max(lit, row > tall - 2.0 ? 0.9 : 0.5);
-                    }
-                }
-                // Then, for a real plunge, the jet: a column thrown straight up where the player went in as the crown
-                // falls back, three pixels wide at its foot and narrowing to one at its top, and falling back itself as
-                // quickly; at its height its top breaks off as a drop that rises a little further and falls back on its
-                // own.
-                float jet_from = rise * 1.4;
-                float jet_for = 6.0 + r.w * 0.2;
-                if (splash_jet > 0.5 && r.w >= 10.0 && u > jet_from && u < jet_from + jet_for) {
-                    float jet = floor(r.w * 0.45 * sin(3.14159 * (u - jet_from) / jet_for) + 0.5);
-                    float half_wide = mix(2.1, 0.6, clamp(row / max(jet, 1.0), 0.0, 1.0));
-                    if (abs(dx) < half_wide && row < jet) {
-                        lit = max(lit, row > jet - 2.0 ? 0.85 : 0.55);
-                    }
-                }
-                if (splash_jet > 0.5 && r.w >= 10.0 && u > jet_from + jet_for * 0.5) {
-                    float t = u - jet_from - jet_for * 0.5;
-                    float top = floor(r.w * 0.45 + 2.0 + 0.6 * t - 0.5 * FALL * t * t);
-                    if (top > 0.0 && abs(dx) < 1.0 && row >= top && row < top + 2.0) {
-                        lit = max(lit, 0.9);
-                    }
-                }
-                // The drops: each flung up at its own speed and slant, more of them the higher the splash.
-                float seed = floor(r.y * 60.0 + 0.5) + r.x * 7.0;
-                int drops = int(clamp(r.w * 0.6 * splash_drops, 3.0, 16.0));
-                for (int i = 0; i < 16; i++) {
-                    if (i >= drops) {
-                        break;
-                    }
-                    float a = whole_hash(vec2(float(i), seed));
-                    float b = whole_hash(vec2(seed, float(i) + 31.0));
-                    float side = (i % 2 == 0) ? -1.0 : 1.0;
-                    float up = sqrt(2.0 * FALL * r.w) * (0.55 + 0.45 * a);
-                    float across = side * (0.25 + 1.1 * b) * (0.5 + r.w / 40.0) + c.x * (0.3 + 0.4 * a);
-                    float t = u - 2.0 - float(i % 4);
-                    float h = up * t - 0.5 * FALL * t * t;
-                    if (t < 0.0 || h < 0.0) {
-                        continue;
-                    }
-                    float size = i < 3 || splash_cools > 0.5 ? 2.0 : 1.0;
-                    vec2 d = vec2(r.x + side * c.y + across * t, h);
-                    if (p.x >= floor(d.x) && p.x < floor(d.x) + size && row >= floor(d.y) && row < floor(d.y) + size) {
-                        // A cooling drop dims from its glow over its flight; any other goes out over its last few updates, as it comes
-                        // back down.
-                        float flight = 2.0 * up / FALL;
-                        lit = max(lit, splash_cools > 0.5 ? mix(1.0, 0.3, clamp(t / flight, 0.0, 1.0)) : h < 3.0 ? 0.4 : i < 3 ? 0.9 : 0.6);
-                    }
-                }
-            }
+            lit = max(lit, splash_of(splash0, crossing0, p, row));
+            lit = max(lit, splash_of(splash1, crossing1, p, row));
+            lit = max(lit, splash_of(splash2, crossing2, p, row));
+            lit = max(lit, splash_of(splash3, crossing3, p, row));
+            lit = max(lit, splash_of(splash4, crossing4, p, row));
+            lit = max(lit, splash_of(splash5, crossing5, p, row));
+            lit = max(lit, splash_of(splash6, crossing6, p, row));
+            lit = max(lit, splash_of(splash7, crossing7, p, row));
+            lit = max(lit, splash_of(splash8, crossing8, p, row));
+            lit = max(lit, splash_of(splash9, crossing9, p, row));
+            lit = max(lit, splash_of(splash10, crossing10, p, row));
+            lit = max(lit, splash_of(splash11, crossing11, p, row));
+            lit = max(lit, splash_of(splash12, crossing12, p, row));
+            lit = max(lit, splash_of(splash13, crossing13, p, row));
+            lit = max(lit, splash_of(splash14, crossing14, p, row));
+            lit = max(lit, splash_of(splash15, crossing15, p, row));
             return lit;
         }
         // How long, in updates, foam lasts where a splash went in.
         const float FROTHING = 24.0;
+        // How bright the foam the splash r left is at p, below whole rows under the surface's, 0 for none.
+        float foam_of(vec4 r, vec2 p, float below) {
+            float u = (game_time - r.y) * 60.0;
+            float reach = 2.0 + r.w * 0.08 + u * 0.05;
+            float dx = abs(p.x - r.x);
+            if (r.w <= 0.0 || u < 0.0 || u > FROTHING || dx >= reach) {
+                return 0.0;
+            }
+            float left = 1.0 - u / FROTHING;
+            float n = whole_hash(vec2(p.x, floor(u / 6.0) + below * 13.0 + r.x));
+            return n < left * (1.0 - dx / reach) * (0.7 - below * 0.25) ? left : 0.0;
+        }
         // Foam left on the liquid where a splash went in: a few pixels just under the surface about where it broke, thinning and gone
         // within a few tenths of a second.
         float foam_at(vec2 p, float below) {
@@ -206,23 +234,22 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
             if (steady > 0.5 || below > 2.0 || game_time > rings_until) {
                 return lit;
             }
-            vec4 rings[16] = vec4[16](splash0, splash1, splash2, splash3, splash4, splash5, splash6, splash7, splash8, splash9, splash10, splash11, splash12, splash13, splash14, splash15);
-            for (int n = 0; n < 16; n++) {
-                vec4 r = rings[n];
-                float u = (game_time - r.y) * 60.0;
-                if (r.w <= 0.0 || u < 0.0 || u > FROTHING) {
-                    continue;
-                }
-                float reach = 2.0 + r.w * 0.08 + u * 0.05;
-                float dx = abs(p.x - r.x);
-                if (dx < reach) {
-                    float left = 1.0 - u / FROTHING;
-                    float n_ = whole_hash(vec2(p.x, floor(u / 6.0) + below * 13.0 + r.x));
-                    if (n_ < left * (1.0 - dx / reach) * (0.7 - below * 0.25)) {
-                        lit = max(lit, left);
-                    }
-                }
-            }
+            lit = max(lit, foam_of(splash0, p, below));
+            lit = max(lit, foam_of(splash1, p, below));
+            lit = max(lit, foam_of(splash2, p, below));
+            lit = max(lit, foam_of(splash3, p, below));
+            lit = max(lit, foam_of(splash4, p, below));
+            lit = max(lit, foam_of(splash5, p, below));
+            lit = max(lit, foam_of(splash6, p, below));
+            lit = max(lit, foam_of(splash7, p, below));
+            lit = max(lit, foam_of(splash8, p, below));
+            lit = max(lit, foam_of(splash9, p, below));
+            lit = max(lit, foam_of(splash10, p, below));
+            lit = max(lit, foam_of(splash11, p, below));
+            lit = max(lit, foam_of(splash12, p, below));
+            lit = max(lit, foam_of(splash13, p, below));
+            lit = max(lit, foam_of(splash14, p, below));
+            lit = max(lit, foam_of(splash15, p, below));
             return lit;
         }
 
