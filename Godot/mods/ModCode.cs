@@ -149,6 +149,7 @@ public sealed class ModThings
     /// <param name="thing">The thing, which the code does not know yet.</param>
     public ModHandle Add(int module, string kind, object thing)
     {
+        Know(kind, firstUse: true);
         ModHandle handle = Code.Make(module, kind);
         _things.Add(handle.Number, thing);
         _handles[thing] = handle;
@@ -171,6 +172,7 @@ public sealed class ModThings
     /// <param name="thing">The thing.</param>
     private ModHandle Lend(string kind, object thing)
     {
+        Know(kind, firstUse: true);
         ModHandle handle = Code.Make(module: 0, kind, lent: true);
         _things[handle.Number] = thing;
         return handle;
@@ -248,6 +250,48 @@ public sealed class ModThings
     /// <param name="function">What it does.</param>
     internal void Offer(string kind, string name, OfferedToMods function) =>
         Code.Offer(kind, name, (given, results) => function(this, given, results));
+
+    /// <summary>The kinds the code has been given a thing of.</summary>
+    private readonly HashSet<string> _used = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Offers the code what things of <paramref name="kind"/> do, the first time it is given one, where it is a kind mods' code
+    /// may override: there are many of those, and a mod's code meets few.
+    /// </summary>
+    /// <param name="kind">The kind's name to code.</param>
+    /// <param name="firstUse">Whether the code is being given a thing of it.</param>
+    private void Know(string kind, bool firstUse)
+    {
+        if (firstUse && _used.Add(kind))
+        {
+            if (kind == GamesOwn)
+                Know(kind);
+            ModApi.OfferOverridable(this, kind);
+        }
+    }
+
+    /// <summary>What a thing the code knows nothing of is to it: something to keep and to give back.</summary>
+    private const string GamesOwn = "games_own";
+
+    /// <summary>
+    /// The value code is given for something of a class mods' code may override, whatever it is: a thing of a kind the code
+    /// knows as it knows it, and anything else to be kept and given back (<see cref="Kept"/>).
+    /// </summary>
+    /// <param name="value">What it is; null for nothing.</param>
+    internal ModValue Held(object? value) =>
+        value is null ? ModValue.Nil : ModApi.KindOf(value) is { } kind && ModApi.IsForLooks(kind) == ForLooks ? HandleOf(value) : ModValue.Of(Lend(GamesOwn, value));
+
+    /// <summary>What code was given to keep (<see cref="Held"/>), given back.</summary>
+    /// <typeparam name="T">The class wanted.</typeparam>
+    /// <param name="value">What the code gave.</param>
+    /// <exception cref="ArgumentException">It is something else, or gone.</exception>
+    internal T Kept<T>(ModValue value)
+    {
+        object thing = _things[value.Thing.Number];
+        if (IsGone(thing))
+            throw new ArgumentException("What was given is gone.");
+        return thing is T kept ? kept : throw new ArgumentException($"A {typeof(T).Name} is wanted here, and a {thing.GetType().Name} was given.");
+    }
 
     /// <summary>Has the code know of things of <paramref name="kind"/>, which have no function of the game's.</summary>
     /// <param name="kind">The kind's name to code.</param>
@@ -336,6 +380,16 @@ internal static class ModValues
         }
 
         return items;
+    }
+
+    /// <summary>A table of <paramref name="fields"/>, each by its name.</summary>
+    /// <param name="fields">The table's values, by the names code reads them by.</param>
+    public static ModValue Fields(params ReadOnlySpan<(string Name, ModValue Value)> fields)
+    {
+        var entries = new List<KeyValuePair<ModValue, ModValue>>(fields.Length);
+        foreach ((string name, ModValue value) in fields)
+            entries.Add(new(ModValue.Of(name), value));
+        return ModValue.Of(entries);
     }
 
     /// <summary>The fields of a table code gave for a record of <paramref name="record"/>, each by its name.</summary>
@@ -464,6 +518,45 @@ public sealed class ModPart
         arguments.CopyTo(given[1..]);
         return Things.Code.Call(function, given, results);
     }
+
+    /// <summary>What each call under way that code is answering was given, by the member's name, for the game's own of it to be given again.</summary>
+    private Dictionary<string, object?[]>? _running;
+
+    /// <summary>Notes what the call of <paramref name="name"/> that begins was given, or, as it ends, what the one it was made within was.</summary>
+    /// <param name="name">The member's name to code.</param>
+    /// <param name="given">What it was given; null for no call.</param>
+    /// <returns>What the call under way before was given; null for none.</returns>
+    internal object?[]? Run(string name, object?[]? given)
+    {
+        object?[]? before = Running(name);
+        _running ??= new(StringComparer.Ordinal);
+        if (given is null)
+            _running.Remove(name);
+        else
+            _running[name] = given;
+        return before;
+    }
+
+    /// <summary>The member whose next call the thing answers as the game's own, by its name to code; null for none.</summary>
+    private string? _itself;
+
+    /// <summary>Has the thing answer the next call of <paramref name="name"/> as the game's own, and not by its code.</summary>
+    /// <param name="name">The member's name to code, which is called at once.</param>
+    internal void AnswerItself(string name) => _itself = name;
+
+    /// <summary>Whether this call of <paramref name="name"/> is the one the thing is to answer as the game's own, which it is asked once.</summary>
+    /// <param name="name">The member's name to code.</param>
+    internal bool IsToAnswerItself(string name)
+    {
+        if (_itself != name)
+            return false;
+        _itself = null;
+        return true;
+    }
+
+    /// <summary>What the call of <paramref name="name"/> under way was given; null while there is none.</summary>
+    /// <param name="name">The member's name to code.</param>
+    internal object?[]? Running(string name) => _running?.GetValueOrDefault(name);
 
     /// <summary>The failure of code that gives no function <paramref name="name"/>, without which it can do nothing.</summary>
     /// <param name="name">The function's name.</param>

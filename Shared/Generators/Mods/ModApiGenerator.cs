@@ -22,7 +22,7 @@ namespace Engine.Mods.Generator;
 /// four.
 /// </summary>
 [Generator]
-public sealed class ModApiGenerator : IIncrementalGenerator
+public sealed partial class ModApiGenerator : IIncrementalGenerator
 {
     /// <summary>The namespace the marks are in, before each one's name.</summary>
     private const string Space = "Engine.Mods.";
@@ -168,6 +168,9 @@ public sealed class ModApiGenerator : IIncrementalGenerator
 
         /// <summary>What its code gives where it is written out as Luau's own types; null where it is not.</summary>
         public string? Written { get; set; }
+
+        /// <summary>Whether what it has is offered only once code has a thing of it: the kind of a class mods may override that is marked as no kind of its own.</summary>
+        public bool OnFirstUse { get; set; }
     }
 
     /// <summary>A function one side has for the other, as it is told of.</summary>
@@ -274,6 +277,15 @@ public sealed class ModApiGenerator : IIncrementalGenerator
                 });
         }
 
+        // A class mods' code may override is a kind by its own name where it is marked as none.
+        foreach (INamedTypeSymbol type in types.Where(IsOverridable))
+        {
+            if (type.IsSealed || type.IsStatic || (type.IsGenericType && !type.IsAbstract) || type.ContainingType is not null)
+                diagnostics.Add(Diagnostic.Create(CannotDerive, type.Locations.FirstOrDefault(), type.Name));
+            else if (Mark(type, KindAttribute) is null)
+                kinds.Add(new Kind(Snake(type.Name), type) { Summary = Summary(type), OnFirstUse = true });
+        }
+
         foreach (Kind kind in kinds)
             kind.Base = KindOf(kind.Type.BaseType, kinds);
 
@@ -281,7 +293,7 @@ public sealed class ModApiGenerator : IIncrementalGenerator
         var offering = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         foreach (INamedTypeSymbol type in types)
         {
-            if (type.GetMembers().Any(member => Mark(member, ForModsAttribute) is not null))
+            if (IsOverridable(type) || type.GetMembers().Any(member => Mark(member, ForModsAttribute) is not null))
                 offering.Add(type);
         }
 
@@ -313,6 +325,14 @@ public sealed class ModApiGenerator : IIncrementalGenerator
             List<Function> asked = [];
             sources.Add((HintOf(type, "Asks"), Asks(type, kinds, asked, diagnostics)));
             KindOf(type, kinds)?.Asked.AddRange(asked);
+        }
+
+        foreach (Kind kind in kinds.Where(kind => IsOverridable(kind.Type)))
+        {
+            kind.Asked.AddRange(AskedOf(kind.Type, kinds));
+            sources.Add((HintOf(kind.Type, "Shared"), Shared(kind.Type, kinds)));
+            if (!kind.Type.IsAbstract)
+                sources.Add((HintOf(kind.Type, "Modded"), Derived(kind.Type, kind, kinds)));
         }
 
         // A look's kinds and those of play know nothing of each other (#5311).
@@ -371,7 +391,7 @@ public sealed class ModApiGenerator : IIncrementalGenerator
     {
         string name = attribute.Name.ToString();
         name = name.Substring(name.LastIndexOf('.') + 1);
-        return name is "ModKind" or "ForMods" or "AsksMods" or "ModStandIn" or "ModRecord";
+        return name is "ModKind" or "ForMods" or "AsksMods" or "ModStandIn" or "ModRecord" or "ModOverridable";
     }
 
     /// <summary>A mark on a class or a member, with what it was given; null where it has none.</summary>
@@ -387,7 +407,7 @@ public sealed class ModApiGenerator : IIncrementalGenerator
     {
         for (; type is not null; type = type.BaseType)
         {
-            if (SymbolEqualityComparer.Default.Equals(type, from))
+            if (SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, from.OriginalDefinition))
                 return true;
         }
 
@@ -401,7 +421,7 @@ public sealed class ModApiGenerator : IIncrementalGenerator
     {
         for (; type is not null; type = type.BaseType)
         {
-            if (kinds.FirstOrDefault(kind => SymbolEqualityComparer.Default.Equals(kind.Type, type)) is { } found)
+            if (kinds.FirstOrDefault(kind => SymbolEqualityComparer.Default.Equals(kind.Type, type.OriginalDefinition)) is { } found)
                 return found;
         }
 
@@ -411,7 +431,7 @@ public sealed class ModApiGenerator : IIncrementalGenerator
     /// <summary>The name of a file generated for one class.</summary>
     /// <param name="type">The class the file adds to.</param>
     /// <param name="what">What the file adds, which tells apart two of one class: "Offers" or "Asks".</param>
-    private static string HintOf(INamedTypeSymbol type, string what) => $"{type.ToDisplayString()}.{what}.g.cs";
+    private static string HintOf(INamedTypeSymbol type, string what) => $"{type.ToDisplayString().Replace('<', '(').Replace('>', ')')}.{what}.g.cs";
 
     /// <summary>The name a member is known to code by: the one its mark gives, or its own in lower-case words joined by underscores.</summary>
     /// <param name="member">The marked member.</param>
@@ -432,7 +452,7 @@ public sealed class ModApiGenerator : IIncrementalGenerator
         code.AppendLine("    /// <summary>Offers mods' code what things of this class do for it, as methods of things of <paramref name=\"kind\"/>.</summary>");
         bool derived = false;
         for (INamedTypeSymbol? baseType = type.BaseType; baseType is not null; baseType = baseType.BaseType)
-            derived |= offering.Contains(baseType);
+            derived |= offering.Contains(baseType.OriginalDefinition);
         code.AppendLine($"    internal static {(derived ? "new " : "")}void OfferToMods(global::Engine.Mods.ModThings mod, string kind)");
         code.AppendLine("    {");
         foreach (ISymbol member in InOrder(type))
@@ -501,9 +521,12 @@ public sealed class ModApiGenerator : IIncrementalGenerator
             }
         }
 
+        if (IsOverridable(type))
+            OfferMembers(code, type, kinds, offered, diagnostics);
+
         for (INamedTypeSymbol? baseType = type.BaseType; baseType is not null; baseType = baseType.BaseType)
         {
-            if (!offering.Contains(baseType))
+            if (!offering.Contains(baseType.OriginalDefinition))
                 continue;
             code.AppendLine($"        {Name(baseType)}.OfferToMods(mod, kind);");
             break;
@@ -702,10 +725,10 @@ public sealed class ModApiGenerator : IIncrementalGenerator
                 : "    /// <summary>Offers <paramref name=\"mod\"/> what every kind of thing that is not a look's does for code.</summary>");
             code.AppendLine($"    internal static void {(forLooks ? "OfferToLooks" : "OfferTo")}(ModThings mod)");
             code.AppendLine("    {");
-            foreach (Kind kind in kinds.Where(kind => kind.ForLooks == forLooks))
+            foreach (Kind kind in kinds.Where(kind => kind.ForLooks == forLooks && !kind.OnFirstUse))
             {
                 INamedTypeSymbol? from = kind.Type;
-                while (from is not null && !offering.Contains(from))
+                while (from is not null && !offering.Contains(from.OriginalDefinition))
                     from = from.BaseType;
                 code.AppendLine(from is null ? $"        mod.Know(\"{kind.Name}\");" : $"        {Name(from)}.OfferToMods(mod, \"{kind.Name}\");");
                 if (kind.Gone is { } gone)
@@ -724,11 +747,14 @@ public sealed class ModApiGenerator : IIncrementalGenerator
         code.AppendLine("        _ => false,");
         code.AppendLine("    };");
         code.AppendLine();
+        Classes(code, kinds);
         code.AppendLine("    /// <summary>The kind <paramref name=\"thing\"/> is to code; null for what code knows nothing of.</summary>");
         code.AppendLine("    internal static string? KindOf(object? thing) => thing switch");
         code.AppendLine("    {");
+        code.AppendLine("        IModded modded => modded.ModKind,");
+        code.AppendLine("        not null when Overridden.TryGetValue(thing.GetType(), out string? kind) => kind,");
         // A class before those it derives from.
-        foreach (Kind kind in kinds.OrderByDescending(kind => Depth(kind.Type)).ThenBy(kind => kind.Name, StringComparer.Ordinal))
+        foreach (Kind kind in kinds.Where(kind => !kind.OnFirstUse).OrderByDescending(kind => Depth(kind.Type)).ThenBy(kind => kind.Name, StringComparer.Ordinal))
             code.AppendLine($"        {Name(kind.Type)} => \"{kind.Name}\",");
         code.AppendLine("        _ => null,");
         code.AppendLine("    };");
@@ -747,6 +773,8 @@ public sealed class ModApiGenerator : IIncrementalGenerator
         code.AppendLine("    public static global::System.Collections.Generic.Dictionary<string, string> Documents() => new()");
         code.AppendLine("    {");
         code.AppendLine("        [\"reference.md\"] = Reference, [\"mods.d.luau\"] = LuauTypes, [\"api.json\"] = Description,");
+        foreach (Kind kind in kinds.Where(kind => IsOverridable(kind.Type)))
+            code.AppendLine($"        [{SymbolDisplay.FormatLiteral(PageOf(kind), quote: true)}] = {SymbolDisplay.FormatLiteral(OwnPage(kind), quote: true)},");
         foreach ((string file, string text) in pages)
             code.AppendLine($"        [{SymbolDisplay.FormatLiteral(file, quote: true)}] = {SymbolDisplay.FormatLiteral(text, quote: true)},");
         code.AppendLine("    };");
@@ -855,7 +883,7 @@ public sealed class ModApiGenerator : IIncrementalGenerator
                 types.Append($"\n{written}\n");
             if (kind.Asked.Count == 0)
                 continue;
-            types.Append($"\n-- What code may give for a thing of the kind \"{kind.Name}\"; each left out does as the game does.\nexport type {Pascal(kind.Name)}Code = {{\n");
+            types.Append($"\n-- What code may give for a thing of the kind \"{kind.Name}\"; each left out does as the game does.\nexport type {Pascal(kind.Name)}Code = {(kind.Base is { Asked.Count: > 0 } also ? $"{Pascal(also.Name)}Code & " : "")}{{\n");
             foreach (Function function in kind.Asked)
                 types.Append($"{Commented(function)}    {function.Name}: ({Signature(kind, function)})?,\n");
             types.Append("    [string]: any,\n}\n");
@@ -882,19 +910,45 @@ public sealed class ModApiGenerator : IIncrementalGenerator
     {
         var text = new StringBuilder("# What the game offers mods' code\n\nWritten by the build from the game's own classes and their comments (`Shared/Generators/Mods`); not to be changed by hand.\n[All of the reference](README.md) · [How mods are made](https://github.com/MrJackSpade/SuperMetroidDecomp/wiki/How-mods-are-made)\n\nA place, a speed and a distance are numbers of the game's pixels, held to a 65536th; right and down are more. Times are in updates, sixty to a second.\n\n| Thing | What it is |\n| --- | --- |\n");
         foreach (Kind kind in kinds)
-            text.Append($"| [{kind.Name}](#{kind.Name}) | {Cell(kind.Summary)} |\n");
-        foreach (Kind kind in kinds)
-        {
-            text.Append($"\n## {kind.Name}\n\n{kind.Summary}\n");
-            if (kind.Base is { } from)
-                text.Append($"\nIt has all a [{from.Name}](#{from.Name}) has.\n");
-            Functions("What you can call", kind, kind.Offered, asked: false);
-            Functions("What your code may give", kind, kind.Asked, asked: true);
-            if (kind.Written is { } written)
-                text.Append($"\n### {kind.Name}: what your code gives\n\n```lua\n{written}\n```\n");
-        }
-
+            text.Append($"| [{kind.Name}]({LinkTo(kind, within: true)}) | {Cell(kind.Summary)} |\n");
+        foreach (Kind kind in kinds.Where(kind => !IsOverridable(kind.Type)))
+            Told(text, kind, within: true);
         return text.ToString();
+    }
+
+    /// <summary>The file of a kind's own page, for one of the many mods may override.</summary>
+    /// <param name="kind">The kind.</param>
+    private static string PageOf(Kind kind) => $"code-{kind.Name}.md";
+
+    /// <summary>Where a kind is told of, as a page links to it.</summary>
+    /// <param name="kind">The kind.</param>
+    /// <param name="within">Whether the link is on the page of all the kinds.</param>
+    private static string LinkTo(Kind kind, bool within) => IsOverridable(kind.Type) ? PageOf(kind) : $"{(within ? "" : "reference.md")}#{kind.Name}";
+
+    /// <summary>The page of one of the many kinds mods may override.</summary>
+    /// <param name="kind">The kind.</param>
+    private static string OwnPage(Kind kind)
+    {
+        var text = new StringBuilder($"# What the game offers mods' code: {kind.Name}\n\nWritten by the build from the game's own classes and their comments (`Shared/Generators/Mods`); not to be changed by hand.\n[All of the code](reference.md) · [All of the reference](README.md)\n");
+        Told(text, kind, within: false);
+        return text.ToString();
+    }
+
+    /// <summary>Writes all that is told of one kind.</summary>
+    /// <param name="text">The page.</param>
+    /// <param name="kind">The kind.</param>
+    /// <param name="within">Whether the page is that of all the kinds.</param>
+    private static void Told(StringBuilder text, Kind kind, bool within)
+    {
+        text.Append($"\n## {kind.Name}\n\n{kind.Summary}\n");
+        if (kind.Base is { } from)
+            text.Append($"\nIt has all a [{from.Name}]({LinkTo(from, within)}) has.\n");
+        if (IsOverridable(kind.Type))
+            text.Append("\nA mod's code may take the place of any of what is under \"what your code may give\", for a thing whose data names the code. What it leaves out goes on as the game's own. The game's own of each is called by its name after `base_`, as `self:base_behave()`: given what the function takes, or, where that holds a hit, nothing, as it is given again what your function was. It is for your own thing alone.\n");
+        Functions("What you can call", kind, kind.Offered, asked: false);
+        Functions("What your code may give", kind, kind.Asked, asked: true);
+        if (kind.Written is { } written)
+            text.Append($"\n### {kind.Name}: what your code gives\n\n```lua\n{written}\n```\n");
 
         void Functions(string heading, Kind kind, List<Function> functions, bool asked)
         {
@@ -921,9 +975,11 @@ public sealed class ModApiGenerator : IIncrementalGenerator
                 text.Append($"\n**Gives** {gives}{(function.ResultSays.Length > 0 ? ": " + char.ToLowerInvariant(function.ResultSays[0]) + function.ResultSays.Substring(1) : ".")}\n");
             }
         }
-
-        static string Cell(string text) => text.Replace("|", "\\|");
     }
+
+    /// <summary>Text as a cell of a table of a page holds it.</summary>
+    /// <param name="text">The words, on one line.</param>
+    private static string Cell(string text) => text.Replace("|", "\\|");
 
     /// <summary>A kind's or a record's name as Luau's types write one, each word begun with a capital.</summary>
     /// <param name="words">The name in lower-case words joined by underscores.</param>
@@ -1073,16 +1129,20 @@ public sealed class ModApiGenerator : IIncrementalGenerator
     /// <param name="type">The type of a property, a parameter or a result, or of what a list or a record of them holds.</param>
     /// <param name="kinds">Every kind code knows, one of which a class must be of to cross.</param>
     /// <param name="things">The generated expression of what the code knows of things, through which a thing's handle is found.</param>
-    private static Crossing? Cross(ITypeSymbol type, List<Kind> kinds, string things = "mod")
+    /// <param name="whole">Whether it is of a class mods' code may override, all of which crosses: a class code knows nothing of is then handed to it to keep and give back.</param>
+    private static Crossing? Cross(ITypeSymbol type, List<Kind> kinds, string things = "mod", bool whole = false)
     {
         if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } wrapped)
         {
-            if (Cross(wrapped.TypeArguments[0], kinds, things) is not { } inner)
+            if (Cross(wrapped.TypeArguments[0], kinds, things, whole) is not { } inner)
                 return null;
             return new Crossing(inner.Parts,
                 inner.To is null ? null : value => [.. inner.To($"{value}.Value").Select(each => $"{value}.HasValue ? {each} : global::Engine.Scripting.ModValue.Nil")],
                 inner.From, nullable: true, handle: inner.Handle);
         }
+
+        if (whole && type is INamedTypeSymbol { IsTupleType: true } tuple)
+            return Several(tuple, kinds, things);
 
         const string of = "global::Engine.Scripting.ModValue.Of";
         switch (type.SpecialType)
@@ -1091,8 +1151,10 @@ public sealed class ModApiGenerator : IIncrementalGenerator
                 return One("boolean", "boolean", value => $"{of}({value})", from => $"{from}.Boolean");
             case SpecialType.System_Int32:
             case SpecialType.System_Int64:
-                string whole = type.SpecialType == SpecialType.System_Int32 ? "WholeNumber" : "LongNumber";
-                return One("number", "whole number", value => $"{of}((double){value})", from => $"global::Engine.Mods.ModValues.{whole}({from})");
+                string reader = type.SpecialType == SpecialType.System_Int32 ? "WholeNumber" : "LongNumber";
+                return One("number", "whole number", value => $"{of}((double){value})", from => $"global::Engine.Mods.ModValues.{reader}({from})");
+            case SpecialType.System_UInt32 when whole:
+                return One("number", "whole number", value => $"{of}((double){value})", from => $"checked((uint)global::Engine.Mods.ModValues.LongNumber({from}))");
             case SpecialType.System_Double:
                 return One("number", "number", value => $"{of}({value})", from => $"{from}.Number");
             case SpecialType.System_Single:
@@ -1122,17 +1184,18 @@ public sealed class ModApiGenerator : IIncrementalGenerator
         }
 
         // A list crosses as a table of its values by 1 to their count; one keyed by text as a table of them by text.
-        if (ItemsOf(type) is { } items && Cross(items, kinds, things) is { Parts.Count: 1, To: not null, From: not null } item)
+        if (ItemsOf(type) is { } items && (whole ? Tabled(Cross(items, kinds, things, whole)) : Cross(items, kinds, things)) is { Parts.Count: 1, To: not null, From: not null } item)
         {
             bool none = type.NullableAnnotation == NullableAnnotation.Annotated;
             string Listed(string value) => $"global::Engine.Mods.ModValues.Listed({value}, item => {item.To("item")[0]})";
+            string array = type is IArrayTypeSymbol ? ".ToArray()" : "";
             return new Crossing([("", $"{{{item.Parts[0].Luau}}}", $"table, a list of {item.Parts[0].Neutral}")],
                 value => [none ? $"{value} is null ? global::Engine.Scripting.ModValue.Nil : {Listed(value)}" : Listed(value)],
-                from => $"global::Engine.Mods.ModValues.ListOf({from[0]}, entry => {item.From(["entry"])})", none, handle: item.Handle);
+                from => $"global::Engine.Mods.ModValues.ListOf({from[0]}, entry => {item.From(["entry"])}){array}", none, handle: item.Handle);
         }
 
         // A list of what is only given to code is only given to code.
-        if (ItemsOf(type) is { } toldItems && Cross(toldItems, kinds, things) is { Parts.Count: 1, To: not null, From: null, Handle: true } toldItem)
+        if (ItemsOf(type) is { } toldItems && Cross(toldItems, kinds, things, whole) is { Parts.Count: 1, To: not null, From: null, Handle: true } toldItem)
         {
             bool none = type.NullableAnnotation == NullableAnnotation.Annotated;
             string Listed(string value) => $"global::Engine.Mods.ModValues.Listed({value}, item => {toldItem.To("item")[0]})";
@@ -1140,7 +1203,7 @@ public sealed class ModApiGenerator : IIncrementalGenerator
                 value => [none ? $"{value} is null ? global::Engine.Scripting.ModValue.Nil : {Listed(value)}" : Listed(value)], null, none, handle: true);
         }
 
-        if (TextKeyedOf(type) is { } keyed && Cross(keyed, kinds, things) is { Parts.Count: 1, To: not null, From: not null } value)
+        if (TextKeyedOf(type) is { } keyed && Cross(keyed, kinds, things, whole) is { Parts.Count: 1, To: not null, From: not null } value)
         {
             bool none = type.NullableAnnotation == NullableAnnotation.Annotated;
             string Keyed(string each) => $"global::Engine.Mods.ModValues.Keyed({each}, item => {value.To("item")[0]})";
@@ -1162,26 +1225,54 @@ public sealed class ModApiGenerator : IIncrementalGenerator
             case "Engine.Shared.PixelVelocity":
             case "Engine.Shared.PixelOffset":
                 return new Crossing([("x", "number", "number"), ("y", "number", "number")], value => [X(value), Y(value)], from => $"new {Name(type)}({Pixels(from[0])}, {Pixels(from[1])})");
+            case "Engine.Shared.PixelRect" when whole:
+                return new Crossing([("left", "number", "whole number"), ("top", "number", "whole number"), ("width", "number", "whole number"), ("height", "number", "whole number")],
+                    value => [$"{of}((double){value}.Left)", $"{of}((double){value}.Top)", $"{of}((double){value}.Width)", $"{of}((double){value}.Height)"],
+                    from => $"new {Name(type)}({string.Join(", ", from.Select(each => $"global::Engine.Mods.ModValues.WholeNumber({each})"))})");
+            case "Engine.Shared.Countdown" when whole:
+                return One("number", "whole number of updates left", value => $"{of}((double){value}.Remaining)", from => $"global::Engine.Shared.Countdown.Of(global::Engine.Mods.ModValues.WholeNumber({from}))");
+            case "Godot.Vector2I" when whole:
+                return new Crossing([("x", "number", "whole number"), ("y", "number", "whole number")], value => [$"{of}((double){value}.X)", $"{of}((double){value}.Y)"],
+                    from => $"new {Name(type)}(global::Engine.Mods.ModValues.WholeNumber({from[0]}), global::Engine.Mods.ModValues.WholeNumber({from[1]}))");
             case "Engine.Shared.Hit":
                 return new Crossing([("damage", "number", "whole number"), ("kinds", "string", "text, the hit's kinds with a space between each"),
                     ("from_x", "number?", "number or nil, where it came from"), ("from_y", "number?", "number or nil, where it came from")],
                     value => [$"{of}((double){value}.Damage)", $"{of}(string.Join(' ', {value}.Kinds.Select(static kind => kind.Name)))",
                         $"{value}.From is {{ }} from{value} ? {X("from" + value)} : global::Engine.Scripting.ModValue.Nil", $"{value}.From is {{ }} down{value} ? {Y("down" + value)} : global::Engine.Scripting.ModValue.Nil"], null);
+            case "Engine.Collision.Collider" or "Engine.Collision.Collider?" when whole:
+                bool noPart = type.NullableAnnotation == NullableAnnotation.Annotated;
+                return new Crossing([("", "string", "text, the name of the part")], value => [noPart ? $"{value} is null ? global::Engine.Scripting.ModValue.Nil : {of}({value}.Name.ToString())" : $"{of}({value}.Name.ToString())"],
+                    from => $"global::Engine.Mods.ModClass.Part(self, {from[0]})", noPart);
             case "Engine.Collision.Collider":
                 return One("string", "text, the name of the part", value => $"{of}({value}.Name.ToString())", null);
             case "Engine.Collision.MoveResult":
-                return One("boolean", "boolean, whether it was stopped", value => $"{of}({value}.Blocked)", null);
+                return One("boolean", "boolean, whether it was stopped", value => $"{of}({value}.Blocked)", whole ? from => $"global::Engine.Mods.ModClass.Moved({from})" : null);
+            case "Godot.Color" when whole:
+                return new Crossing([("red", "number", "number, 0 to 1"), ("green", "number", "number, 0 to 1"), ("blue", "number", "number, 0 to 1"), ("alpha", "number", "number, 0 to 1")],
+                    value => [$"{of}((double){value}.R)", $"{of}((double){value}.G)", $"{of}((double){value}.B)", $"{of}((double){value}.A)"],
+                    from => $"new {Name(type)}((float){from[0]}.Number, (float){from[1]}.Number, (float){from[2]}.Number, (float){from[3]}.Number)");
+            case "Godot.Rect2I" when whole:
+                return new Crossing([("left", "number", "whole number"), ("top", "number", "whole number"), ("width", "number", "whole number"), ("height", "number", "whole number")],
+                    value => [$"{of}((double){value}.Position.X)", $"{of}((double){value}.Position.Y)", $"{of}((double){value}.Size.X)", $"{of}((double){value}.Size.Y)"],
+                    from => $"new {Name(type)}({string.Join(", ", from.Select(each => $"global::Engine.Mods.ModValues.WholeNumber({each})"))})");
         }
+
+        // What else a class mods' code may override has: a set of values of the game's, or something to be run, is code's to keep and to give back.
+        if (whole && type is { TypeKind: TypeKind.Struct or TypeKind.Delegate or TypeKind.TypeParameter, IsRefLikeType: false })
+            return GamesOwn(type, things);
 
         if (type.TypeKind is TypeKind.Class or TypeKind.Interface)
         {
             Kind? kind = KindOf(type, kinds);
             bool absent = type.NullableAnnotation == NullableAnnotation.Annotated || kind is null;
+            if (kind is null && whole)
+                return GamesOwn(type, things);
+
             if (kind is null && type.TypeKind == TypeKind.Class)
                 return null;
             string named = kind is null ? "any" : Pascal(kind.Name);
             return new Crossing([("", named, kind?.Name ?? "a thing of any kind")], value => [$"{things}.HandleOf({value})"],
-                kind is null ? null : from => $"mod.The<{Name(kind.Type)}>({from[0]})", absent, handle: true);
+                kind is null ? null : from => $"mod.The<{Name(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated))}>({from[0]})", absent, handle: true);
         }
 
         return null;
@@ -1317,7 +1408,7 @@ public sealed class ModApiGenerator : IIncrementalGenerator
         code.AppendLine();
         code.AppendLine($"namespace {type.ContainingNamespace.ToDisplayString()};");
         code.AppendLine();
-        code.AppendLine($"partial class {type.Name}");
+        code.AppendLine($"partial class {type.Name}{(type.IsGenericType ? $"<{string.Join(", ", type.TypeParameters.Select(parameter => parameter.Name))}>" : "")}");
         code.AppendLine("{");
         return code;
     }

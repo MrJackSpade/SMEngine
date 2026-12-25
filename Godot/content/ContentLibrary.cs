@@ -253,8 +253,24 @@ public sealed class ContentLibrary
     /// <param name="forEditing">Whether it goes on being an instance of its scene, as Godot's editor needs it to be.</param>
     /// <returns>The scene's root, in no tree yet; the definition's values are not given to it here.</returns>
     /// <exception cref="ContentException">There is no such definition, or it names no scene.</exception>
-    public Node MakeFrom(string definition, bool forEditing = false) =>
-        LoadScene(SceneOf(definition)).Instantiate(forEditing ? PackedScene.GenEditState.Instance : PackedScene.GenEditState.Disabled);
+    public Node MakeFrom(string definition, bool forEditing = false)
+    {
+        string scene = SceneOf(definition);
+        if (forEditing)
+            return LoadScene(scene).Instantiate(PackedScene.GenEditState.Instance);
+        string code = CodeOfDefinition(definition);
+        if (code.Length == 0)
+            return LoadScene(scene).Instantiate();
+        Node made = Mods.ModClass.SceneOf(scene, LoadScene(scene)).Instantiate();
+        // A thing with no data file of its own, as an item, is told its code here.
+        if (made is World.RoomObject placed)
+            placed.Code = code;
+        return made;
+    }
+
+    /// <summary>The file of a mod's code that the definition at <paramref name="definition"/> names; empty for none.</summary>
+    /// <param name="definition">The definition's path in the tree; empty for a thing with none.</param>
+    internal string CodeOfDefinition(string definition) => definition.Length == 0 ? "" : Data<DefinitionData>(definition).Code ?? "";
 
     /// <summary>Makes an enemy from the definition at <paramref name="definition"/>, whose values it reads as it enters a room.</summary>
     /// <param name="definition">The definition's path in the tree.</param>

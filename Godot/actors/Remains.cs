@@ -193,13 +193,13 @@ public partial class Remains : Node2D, IRoomEntity, Core.ISoundSource, Engine.Lo
 
         // The drop is rolled wherever the remains lie, and the pickup takes the place they held. Remains the game
         // says leave no drop have rolled for nothing.
-        PickupType? drop = Pickup.Roll(room, _drops);
+        PickupType? drop = Pickups.Roll(room, _drops);
         Pickup? pickup = null;
         // The enemy they came from, where the room's looks were told its death, forgotten by them now (#5311).
         Engine.Looks.SeenEnemy? leftBy = room.Looks?.LeftBy(this);
         if (drop is not null && room.Session.Definition.RemainsLeaveDrop(room, this))
         {
-            pickup = Pickup.Of(drop, Position);
+            pickup = Pickups.Of(drop, Position);
             room.SpawnInPlaceOf(this, pickup);
             if (room.TellsLooks)
                 pickup.TellMade(room, leftBy);

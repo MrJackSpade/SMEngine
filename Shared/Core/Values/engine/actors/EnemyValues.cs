@@ -7,6 +7,9 @@ public partial class EnemyValues
     /// <summary>The scene a thing placed by this file is made from (<see cref="DefinitionData"/>); none for values no thing is placed by.</summary>
     public string? Scene { get; set; }
 
+    /// <summary>The file of code, by its path in the mod, whose functions take the place of the enemy's own of their names; what it has none of goes on as the enemy's own.</summary>
+    public string? Code { get; set; }
+
     /// <summary>How much damage destroys it.</summary>
     [Engine.Json.JsonName("health")]
     public int MaxHealth { get; set; } = 1;

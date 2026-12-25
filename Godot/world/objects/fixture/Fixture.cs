@@ -1,3 +1,4 @@
+using Engine.Mods;
 using Engine.Shared;
 using Godot;
 
@@ -17,26 +18,27 @@ namespace Engine.World.Objects;
 /// hidden as it is drawn, so that it follows the layout on the update the layout changes. How deep it lies, how it is
 /// lit (<c>LitAsOneBody</c> on its visual, a <c>BlocksLight</c> beside it) and how it is turned are its scene's to say.
 /// </remarks>
+[ModOverridable]
 public partial class Fixture : RoomObject, ISetInRock
 {
     /// <summary>The timeline of its data file that it shows.</summary>
     [Export]
-    public string Look { get; set; } = "idle";
+    public virtual string Look { get; set; } = "idle";
 
     /// <summary>The change to the room's layout it is shown only while applied, by the change's name; empty for none.</summary>
     [Export]
-    public string ShownWhileChanged { get; set; } = "";
+    public virtual string ShownWhileChanged { get; set; } = "";
 
     /// <summary>The changes to the room's layout it is hidden while any of is applied, by their names; empty for none.</summary>
     [Export]
-    public string[] HiddenWhileChanged { get; set; } = [];
+    public virtual string[] HiddenWhileChanged { get; set; } = [];
 
     /// <summary>
     /// The way out of the room, by name, that it is the doorway of; empty for none. Where the world's layout leads that
     /// way nowhere the room walls it up (<see cref="Room"/>), and this goes with it, as the door's cap does.
     /// </summary>
     [Export]
-    public string DoorwayOf { get; set; } = "";
+    public virtual string DoorwayOf { get; set; } = "";
 
     /// <inheritdoc/>
     public override void _Ready() => SetProcess(false);
@@ -57,7 +59,7 @@ public partial class Fixture : RoomObject, ISetInRock
     public override void _Process(double delta) => ShowWhereTheLayoutSays();
 
     /// <summary>Shows or hides it by the changes to the room's layout it goes by.</summary>
-    private void ShowWhereTheLayoutSays()
+    protected virtual void ShowWhereTheLayoutSays()
     {
         Terrain terrain = Room.Terrain;
         Visible = (ShownWhileChanged.Length == 0 || terrain.IsPatchApplied(ShownWhileChanged))

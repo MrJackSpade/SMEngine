@@ -62,7 +62,9 @@ public sealed class ScriptedEnemyChecks
         world.Assets.With("drifter.json", Values);
         // The session lays the mods installed as it begins, so the folder is laid once it has begun.
         world.Session.Content.LayOver([mod.Folder]);
-        var enemy = new ScriptedEnemy { Name = "Drifter", DataFile = "drifter.json" };
+        // Made as the game makes a thing whose data names code.
+        var enemy = (ScriptedEnemy)ModApi.ClassFor(typeof(ScriptedEnemy))!.Make();
+        (enemy.Name, enemy.DataFile) = ("Drifter", "drifter.json");
         StandInWorld.AddCollider(enemy, ColliderRole.Body, new PixelRect(-8, -8, 16, 16));
         StandInWorld.AddCollider(enemy, ColliderRole.Hurtbox, new PixelRect(-8, -8, 16, 16));
         world.Place(enemy, 160, 40);

@@ -41,6 +41,9 @@ public sealed class PickupType
     /// <summary>The sound asked for as it is collected, by name; empty for none.</summary>
     public string Sound { get; private init; } = "";
 
+    /// <summary>The file of a mod's code whose functions take the place of its pickups' own; empty for none.</summary>
+    public string Code { get; private init; } = "";
+
     /// <summary>Whether a player carrying <paramref name="inventory"/> has a use for it: room for some of what it gives.</summary>
     /// <param name="inventory">The amounts the player holds and how much of each they can.</param>
     public bool IsUsefulTo(Inventory inventory) =>
@@ -63,7 +66,7 @@ public sealed class PickupType
         return new PickupType
         {
             Name = Name, AddsTo = AddsTo, ThenTo = ThenTo, Quantity = quantity, LastsUpdates = LastsUpdates, Size = Size,
-            Picture = Picture, Timeline = Timeline, Sound = Sound,
+            Picture = Picture, Timeline = Timeline, Sound = Sound, Code = Code,
         };
     }
 
@@ -95,6 +98,7 @@ public sealed class PickupType
             Picture = data.Picture ?? "",
             Timeline = data.Timeline ?? "",
             Sound = data.Sound ?? "",
+            Code = data.Code ?? "",
         };
         if (type.Quantity <= 0 || type.LastsUpdates <= 0 || type.Size <= 0)
             throw new InvalidDataException($"The pickup {data.Name} gives a quantity, a lifetime or a size that is not positive.");

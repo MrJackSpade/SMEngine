@@ -1,4 +1,5 @@
 using Engine.Content;
+using Engine.Mods;
 using Engine.World;
 using Godot;
 
@@ -10,20 +11,23 @@ namespace Engine.Actors;
 /// values are and uses them.
 /// </summary>
 /// <typeparam name="TValues">The class its data file is read as.</typeparam>
+[ModOverridable]
 public abstract partial class ValuedProjectile<TValues> : Projectile
     where TValues : class, Engine.Json.IJsonDocument, new()
 {
+    /// <summary>The values its data file gives it; null until it is launched.</summary>
     private TValues? _values;
 
     /// <summary>The data file its values are read from (<see cref="Values"/>).</summary>
     [Export(PropertyHint.File)]
-    public string DataFile { get; set; } = "";
+    public virtual string DataFile { get; set; } = "";
 
     /// <summary>The values its data file gives it.</summary>
     /// <exception cref="InvalidOperationException">It has not been launched, so has read none.</exception>
     public virtual TValues Values => _values ?? throw new InvalidOperationException($"{Name} has not read its data file.");
 
     /// <summary>A set of values of the class its kind reads its data file as: a kind whose values derive from <typeparamref name="TValues"/> makes its own.</summary>
+    /// <returns>The values, all as they are where the data file gives none.</returns>
     protected virtual TValues NewValues() => new();
 
     /// <summary>
@@ -38,7 +42,7 @@ public abstract partial class ValuedProjectile<TValues> : Projectile
     }
 
     /// <inheritdoc/>
-    protected sealed override void BeforeLaunched(Room room)
+    protected override void BeforeLaunched(Room room)
     {
         ContentLibrary content = room.Content;
         if (DataFile.Length == 0 && MayNameNoDataFile)

@@ -247,13 +247,13 @@ public sealed partial class CombatChecks
         world.Player.Inventory.SetCapacity("rockets", 10);
         PickupType type = PickupType.Read(world.Assets.Library, "pickups/rocket.json");
 
-        world.Room.Spawn(Pickup.Of(type, PixelPosition.FromWhole(42, 70)));
+        world.Room.Spawn(Pickups.Of(type, PixelPosition.FromWhole(42, 70)));
         world.Step(1);
         Expect.Equal(2, world.Player.Inventory.Amount("rockets"));
         world.Step(1);
         Expect.Equal(0, world.Room.Pickups.Count);
 
-        world.Room.Spawn(Pickup.Of(type, PixelPosition.FromWhole(200, 70)));
+        world.Room.Spawn(Pickups.Of(type, PixelPosition.FromWhole(200, 70)));
         world.Step(7);
         Expect.Equal(0, world.Room.Pickups.Count);
         Expect.Equal(2, world.Player.Inventory.Amount("rockets"));
@@ -264,7 +264,7 @@ public sealed partial class CombatChecks
     public void AShotTravelsHurtsTheEnemyItMeetsAndEnds()
     {
         using var world = WorldWithEnemy(out StandInEnemy enemy);
-        var shot = Projectile.Of(
+        var shot = Projectiles.Of(
             new Hit(30, HitSide.Player, new HitKind("bomb")), PixelPosition.FromWhole(60, 72),
             new PixelVelocity(Pixels.FromWhole(4), Pixels.Zero), new ProjectileSettings(), world.Player);
         world.Room.Spawn(shot);
@@ -287,7 +287,7 @@ public sealed partial class CombatChecks
         world.Room.Rules.Add(new MomentRule { On = "player_hurt", By = "Thrower", Records = ["hurt_by_thrower"] });
         world.Setup();
         var thrower = new Godot.Node2D { Name = "Thrower" };
-        var shot = Projectile.Of(
+        var shot = Projectiles.Of(
             new Hit(10, HitSide.Enemies, new HitKind("debris")) { Source = thrower }, PixelPosition.FromWhole(60, 72),
             new PixelVelocity(Pixels.FromWhole(-4), Pixels.Zero), new ProjectileSettings(), launcher: null);
         world.Room.Spawn(shot);
@@ -309,7 +309,7 @@ public sealed partial class CombatChecks
         var second = world.Place(new StandInEnemy { Name = "Second", DataFile = "enemy.json" }, 180, 72);
         world.Setup();
         var settings = new ProjectileSettings { MeetingTarget = ProjectileTarget.PassesThrough };
-        world.Room.Spawn(Projectile.Of(
+        world.Room.Spawn(Projectiles.Of(
             new Hit(30, HitSide.Player, new HitKind("bomb")), PixelPosition.FromWhole(60, 72),
             new PixelVelocity(Pixels.FromWhole(2), Pixels.Zero), settings, world.Player));
 
@@ -344,14 +344,14 @@ public sealed partial class CombatChecks
         Expect.Equal(HitResult.Touched, struck.TakeHit(new Hit(30, HitSide.Player, new HitKind("bomb")), part));
 
         var piercing = new ProjectileSettings { MeetingTarget = ProjectileTarget.PassesThrough };
-        world.Room.Spawn(Projectile.Of(
+        world.Room.Spawn(Projectiles.Of(
             new Hit(30, HitSide.Player, new HitKind("bomb")), PixelPosition.FromWhole(60, 72),
             new PixelVelocity(Pixels.FromWhole(2), Pixels.Zero), piercing, world.Player));
         world.Step(80);
         Expect.Equal(100, struck.Health.Current);
         Expect.Equal(70, behind.Health.Current);
 
-        var ending = Projectile.Of(
+        var ending = Projectiles.Of(
             new Hit(30, HitSide.Player, new HitKind("bomb")), PixelPosition.FromWhole(60, 72),
             new PixelVelocity(Pixels.FromWhole(2), Pixels.Zero), new ProjectileSettings(), world.Player);
         world.Room.Spawn(ending);
@@ -369,7 +369,7 @@ public sealed partial class CombatChecks
 
         using (var stops = new StandInWorld(walled).StartAt(24, 80).Setup())
         {
-            var shot = Projectile.Of(new Hit(1, HitSide.Player, Beam), PixelPosition.FromWhole(60, 72),
+            var shot = Projectiles.Of(new Hit(1, HitSide.Player, Beam), PixelPosition.FromWhole(60, 72),
                 new PixelVelocity(Pixels.FromWhole(4), Pixels.Zero), new ProjectileSettings(), stops.Player);
             stops.Room.Spawn(shot);
             stops.Step(30);
@@ -378,7 +378,7 @@ public sealed partial class CombatChecks
         }
 
         using var passes = new StandInWorld(walled).StartAt(24, 80).Setup();
-        var through = Projectile.Of(new Hit(1, HitSide.Player, Beam), PixelPosition.FromWhole(60, 72),
+        var through = Projectiles.Of(new Hit(1, HitSide.Player, Beam), PixelPosition.FromWhole(60, 72),
             new PixelVelocity(Pixels.FromWhole(4), Pixels.Zero),
             new ProjectileSettings { MeetingTerrain = ProjectileTerrain.PassesThrough, ViewMargin = -1 }, passes.Player);
         passes.Room.Spawn(through);
@@ -394,7 +394,7 @@ public sealed partial class CombatChecks
         using var world = new StandInWorld(
             "................", "................", "................", "................", "........S.......", "################")
             .StartAt(24, 80).Setup();
-        world.Room.Spawn(Projectile.Of(new Hit(1, HitSide.Player, new HitKind("shot")), PixelPosition.FromWhole(60, 72),
+        world.Room.Spawn(Projectiles.Of(new Hit(1, HitSide.Player, new HitKind("shot")), PixelPosition.FromWhole(60, 72),
             new PixelVelocity(Pixels.FromWhole(4), Pixels.Zero),
             new ProjectileSettings { MeetingTerrain = ProjectileTerrain.EndsAndHits }, world.Player));
         world.Step(30);
@@ -406,7 +406,7 @@ public sealed partial class CombatChecks
     public void AShotLastsOnlyAsLongAsItsSettingsSay()
     {
         using var world = new StandInWorld(OpenRoom).StartAt(24, 80).Setup();
-        var shot = Projectile.Of(new Hit(1, HitSide.Player, Beam), PixelPosition.FromWhole(60, 40),
+        var shot = Projectiles.Of(new Hit(1, HitSide.Player, Beam), PixelPosition.FromWhole(60, 40),
             new PixelVelocity(Pixels.FromParts(0, 1000), Pixels.Zero), new ProjectileSettings { LastsUpdates = 5 }, world.Player);
         world.Room.Spawn(shot);
         world.Step(4);
@@ -425,7 +425,7 @@ public sealed partial class CombatChecks
             .With("smoke.json", """{ "steps": [ { "picture": "", "updates": 100 } ] }""")
             .With("trail_right.json", """{ "first_after": 4, "every": 2, "steps": [ { "leaves": [ { "effect": "smoke.json", "at": { "x": 0, "y": -8 } } ] } ] }""");
         world.StartAt(24, 80).Setup();
-        world.Room.Spawn(Projectile.Of(new Hit(1, HitSide.Player, Beam), PixelPosition.FromWhole(60, 40), new PixelVelocity(Pixels.FromWhole(1), Pixels.Zero),
+        world.Room.Spawn(Projectiles.Of(new Hit(1, HitSide.Player, Beam), PixelPosition.FromWhole(60, 40), new PixelVelocity(Pixels.FromWhole(1), Pixels.Zero),
             new ProjectileSettings { Timeline = "shot.json", Trail = "trail_{direction}.json" }, world.Player));
         int[] Left() => [.. world.Room.GetChildren().OfType<Effect>().Select(puff => puff.Position.X.Whole)];
         world.Step(3);

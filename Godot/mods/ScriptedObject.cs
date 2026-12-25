@@ -10,18 +10,13 @@ namespace Engine.Mods;
 /// anything that can be told is.
 /// </summary>
 [ModKind("scripted_object")]
-[ModStandIn]
-public sealed partial class ScriptedObject : Creature, ITriggerTarget
+[ModOverridable]
+public partial class ScriptedObject : Creature, ITriggerTarget
 {
     /// <inheritdoc/>
-    /// <remarks>Its cues are its mod's code's, and what listens for a cue reached.</remarks>
-    protected override bool TakesAnyCue => true;
-
-    /// <summary>What <see cref="Code"/> gives; null until it is first asked for, and once the thing has left the tree.</summary>
-    private ModPart? _code;
-
-    /// <summary>The code its data names, opened the first time it is asked for.</summary>
-    private ModPart Code => _code ??= new ModPart(Room.Content, Values.Code, this);
+    /// <remarks>What it does is its code's to say, all of it.</remarks>
+    protected override void Behave() =>
+        throw (this is IModded modded ? modded.Lacks("behave") : new InvalidOperationException($"{DataFile} names no code for \"{Name}\"."));
 
     /// <inheritdoc/>
     public override ScriptedObjectValues Values => (ScriptedObjectValues)base.Values;
@@ -40,22 +35,16 @@ public sealed partial class ScriptedObject : Creature, ITriggerTarget
     /// <param name="name">The number's name among the definition's <c>numbers</c>.</param>
     /// <returns>The number.</returns>
     /// <exception cref="ArgumentException">It gives none.</exception>
-    [ForMods]
-    private double Number(string name) => ModData.Number(Values.Numbers, name, DataFile);
+    protected virtual double Number(string name) => ModData.Number(Values.Numbers, name, DataFile);
 
     /// <summary>It is told <paramref name="what"/> by a trigger of the room, a rule, or other code.</summary>
     /// <param name="what">The word it is told.</param>
-    [AsksMods("on_told")]
-    private partial void Told(string what);
-
-    /// <inheritdoc/>
-    public void Triggered(string what) => Told(what);
-
-    /// <inheritdoc/>
-    public override void _ExitTree()
+    [ModName("on_told")]
+    protected virtual void Told(string what)
     {
-        base._ExitTree();
-        _code?.LetGo();
-        _code = null;
     }
+
+    /// <summary>Told a word by a trigger of the room, a rule or other code, which its own code is told.</summary>
+    /// <param name="what">The word.</param>
+    public virtual void Triggered(string what) => Told(what);
 }

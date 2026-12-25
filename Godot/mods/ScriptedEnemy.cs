@@ -14,18 +14,13 @@ namespace Engine.Mods;
 /// with the role of its name.
 /// </summary>
 [ModKind("scripted_enemy")]
-[ModStandIn]
-public sealed partial class ScriptedEnemy : Enemy
+[ModOverridable]
+public partial class ScriptedEnemy : Enemy
 {
     /// <inheritdoc/>
-    /// <remarks>Its cues are its mod's code's, and what listens for a cue reached.</remarks>
-    protected override bool TakesAnyCue => true;
-
-    /// <summary>What <see cref="Code"/> gives; null until it is first asked for, and once the enemy has left the tree.</summary>
-    private ModPart? _code;
-
-    /// <summary>The code its data names, opened the first time it is asked for.</summary>
-    private ModPart Code => _code ??= new ModPart(Room.Content, Values.Code, this);
+    /// <remarks>What it does is its code's to say, all of it.</remarks>
+    protected override void Behave() =>
+        throw (this is IModded modded ? modded.Lacks("behave") : new InvalidOperationException($"{DataFile} names no code for the enemy \"{Name}\"."));
 
     /// <inheritdoc/>
     public override ScriptedEnemyValues Values => (ScriptedEnemyValues)base.Values;
@@ -54,24 +49,14 @@ public sealed partial class ScriptedEnemy : Enemy
     /// </summary>
     /// <param name="name">The pose, by its name among the definition's <c>poses</c>.</param>
     /// <exception cref="InvalidOperationException">Its data gives no such pose.</exception>
-    [ForMods]
-    private void TakePose(string name) =>
+    protected virtual void TakePose(string name) =>
         (_poses ?? throw new InvalidOperationException($"{DataFile} gives no poses.")).Take(name);
 
     /// <summary>The number its data file gives under <paramref name="name"/> in its <c>numbers</c>.</summary>
     /// <param name="name">The number's name among the definition's <c>numbers</c>.</param>
     /// <returns>The number.</returns>
     /// <exception cref="ArgumentException">It gives none.</exception>
-    [ForMods]
-    private double Number(string name) => ModData.Number(Values.Numbers, name, DataFile);
-
-    /// <inheritdoc/>
-    public override void _ExitTree()
-    {
-        base._ExitTree();
-        _code?.LetGo();
-        _code = null;
-    }
+    protected virtual double Number(string name) => ModData.Number(Values.Numbers, name, DataFile);
 }
 
 /// <summary>What the data of a mod's scripted things gives their code.</summary>

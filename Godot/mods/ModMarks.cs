@@ -75,6 +75,26 @@ public sealed class AsksModsAttribute(string? name = null) : Attribute
 }
 
 /// <summary>
+/// Mods' code may take the place of any method or property of this class, a thing at a time (#5731). A class deriving from
+/// it is written from this mark by <c>Shared/Generators/Mods</c>, and a thing whose data names <c>code</c> is made as that:
+/// each member the code has a function for is the code's, and every other the class's own. Code may also call its members,
+/// the game's own of each by its name after <c>base_</c>, and read and set its fields. Everything the class declares is
+/// virtual, but for its fields and its constructors, and has a comment, which is what the makers of mods read; the build
+/// fails on what is not, and on what does not cross to code.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class ModOverridableAttribute : Attribute;
+
+/// <summary>Mods' code calls this member of a class it may override (<see cref="ModOverridableAttribute"/>) by <paramref name="name"/>, in place of its own name in lower-case words joined by underscores.</summary>
+/// <param name="name">What code calls it.</param>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Method)]
+public sealed class ModNameAttribute(string name) : Attribute
+{
+    /// <summary>What code calls it.</summary>
+    public string Name { get; } = name;
+}
+
+/// <summary>
 /// This class stands in for what a mod's code is: each member of its bases marked <see cref="AsksModsAttribute"/> is asked
 /// of the code, through the class's own <see cref="ModPart"/>, which it names <c>Code</c>; and so is each partial method of
 /// its own so marked.

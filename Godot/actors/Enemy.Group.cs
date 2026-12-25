@@ -24,46 +24,44 @@ public abstract partial class Enemy
 
     /// <summary>The group it belongs to, by its name, which the others of the group in its room share; empty for none.</summary>
     [Export]
-    public string Group { get; set; } = "";
+    public virtual string Group { get; set; } = "";
 
     /// <summary>What it does when another member of its group is destroyed.</summary>
     [Export]
-    public GroupEnd WhenGroupMemberDies { get; set; } = GroupEnd.GoesOn;
+    public virtual GroupEnd WhenGroupMemberDies { get; set; } = GroupEnd.GoesOn;
 
     /// <summary>Whether it is put in a status, as frozen, when another member of its group is, for as long.</summary>
     [Export]
-    public bool TakesGroupStatus { get; set; }
+    public virtual bool TakesGroupStatus { get; set; }
 
     /// <summary>
     /// Whether its health is one pool with the other members' that say so: a hit that takes health from one takes it
     /// from each, and when the one struck is destroyed by it they are destroyed too.
     /// </summary>
     [Export]
-    public bool SharesGroupHealth { get; set; }
+    public virtual bool SharesGroupHealth { get; set; }
 
     /// <summary>
     /// Whether it is ready for what its group waits to do together: it says so itself, and
     /// <see cref="GroupIsReady"/> answers for them all.
     /// </summary>
-    public bool IsReadyForGroup { get; protected set; }
+    public virtual bool IsReadyForGroup { get; protected set; }
 
     /// <summary>
     /// The other members of its group that are in its room and alive, in the order they take their turns; none for an
     /// enemy in no group.
     /// </summary>
-    protected IEnumerable<Enemy> GroupMembers => Room.EnemiesInGroup(Group).Where(other => other != this);
-
-    /// <summary>The other members of its group that are of kind <typeparamref name="T"/>, alive and in its room.</summary>
-    protected IEnumerable<T> GroupMembersOf<T>()
-        where T : Enemy => GroupMembers.OfType<T>();
+    protected virtual IEnumerable<Enemy> GroupMembers => Room.EnemiesInGroup(Group).Where(other => other != this);
 
     /// <summary>Whether it and every other live member of its group are ready (<see cref="IsReadyForGroup"/>).</summary>
-    protected bool GroupIsReady => IsReadyForGroup && GroupMembers.All(member => member.IsReadyForGroup);
+    protected virtual bool GroupIsReady => IsReadyForGroup && GroupMembers.All(member => member.IsReadyForGroup);
 
+    /// <summary>Whether it is being given a status by its group now, so that it does not give the status back to the group in its turn.</summary>
     private bool _takingGroupStatus;
 
     /// <summary>Its destruction, told to its group: each member does what it says it does then.</summary>
-    private void TellGroupOfDeath(bool sharedHealthSpent)
+    /// <param name="sharedHealthSpent">Whether it died because the health it shares with its group ran out, which the others that share it die of too.</param>
+    protected virtual void TellGroupOfDeath(bool sharedHealthSpent)
     {
         foreach (Enemy member in GroupMembers.ToList())
         {
@@ -77,7 +75,9 @@ public abstract partial class Enemy
     }
 
     /// <summary>A status it was put in, given to the members of its group that take the group's.</summary>
-    private void GiveGroupStatus(string status, int updates)
+    /// <param name="status">The status's name, as "frozen".</param>
+    /// <param name="updates">How many updates the status lasts.</param>
+    protected virtual void GiveGroupStatus(string status, int updates)
     {
         if (_takingGroupStatus)
             return;
@@ -90,7 +90,8 @@ public abstract partial class Enemy
     }
 
     /// <summary>Health a hit took from it, taken from the pool it shares.</summary>
-    private void TakeFromGroupHealth(int damage)
+    /// <param name="damage">How much energy the hit took from it.</param>
+    protected virtual void TakeFromGroupHealth(int damage)
     {
         if (!SharesGroupHealth)
             return;

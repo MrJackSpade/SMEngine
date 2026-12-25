@@ -1,4 +1,5 @@
 using Engine.Actors.Components;
+using Engine.Mods;
 using Godot;
 
 namespace Engine.World.Objects;
@@ -14,6 +15,7 @@ namespace Engine.World.Objects;
 /// Its pictures are drawn jetting left, or up. The scene of one that jets right has its visual turned over left for right,
 /// and that of one that jets down top for bottom, by a scale of exactly -1, so that each pixel lies on a pixel (#5512).
 /// </remarks>
+[ModOverridable]
 public partial class SteamVent : Hazard
 {
     /// <summary>What a look sees of it, once asked.</summary>
@@ -21,7 +23,7 @@ public partial class SteamVent : Hazard
 
     /// <summary>The way its jet points: a step of one left, right, up or down.</summary>
     [Export]
-    public Vector2I Points { get; set; } = Vector2I.Up;
+    public virtual Vector2I Points { get; set; } = Vector2I.Up;
 
     /// <inheritdoc/>
     protected override void OnEnterRoom()
@@ -32,7 +34,7 @@ public partial class SteamVent : Hazard
     }
 
     /// <summary>The name of the picture it shows now, without its folder or kind; empty while it shows none.</summary>
-    private string ShownName
+    protected virtual string ShownName
     {
         get
         {
@@ -42,10 +44,10 @@ public partial class SteamVent : Hazard
     }
 
     /// <summary>Whether it jets now: its timeline shows its jet, bursting, lengthening or full.</summary>
-    public bool Jetting => ShownName.Contains("_jet", StringComparison.Ordinal);
+    public virtual bool Jetting => ShownName.Contains("_jet", StringComparison.Ordinal);
 
     /// <summary>The way its jet points, a step of one across or down; none while it shows no picture.</summary>
-    public Vector2? Way => ShownName.Length == 0 ? null : (Vector2)Points;
+    public virtual Vector2? Way => ShownName.Length == 0 ? null : (Vector2)Points;
 
     /// <summary>What a look that draws in its place sees of it: where it is, what it is, whether it jets now and which way.</summary>
     public override object Seen => _seenVent ??= new SeenSteamVent(this);

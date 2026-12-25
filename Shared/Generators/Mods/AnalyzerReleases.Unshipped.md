@@ -15,3 +15,6 @@ RM0007 | Mods | Error | A data class is neither told of nor said to be none of a
 RM0008 | Mods | Error | A list of names is neither told of nor said to be none of a mod's
 RM0009 | Mods | Error | The comments of the shared core are not given to the generator
 RM0010 | Mods | Error | A member marked for mods joins a look's kind and one of play
+RM0011 | Mods | Error | A member of a class mods may override is not virtual
+RM0012 | Mods | Error | Two members of a class mods may override have one name to code
+RM0013 | Mods | Error | A class mods may override cannot be derived from

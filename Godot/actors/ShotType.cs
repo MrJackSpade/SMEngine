@@ -57,7 +57,7 @@ public sealed class ShotType
     /// <summary>The scene of its projectile, when the projectile is a class of its own; empty for a plain projectile.</summary>
     public string Scene { get; }
 
-    /// <summary>The file of a mod's code that behaves for its projectile (<see cref="Mods.ScriptedShot"/>); empty for one the game's own behaves for.</summary>
+    /// <summary>The file of a mod's code whose functions take the place of its projectile's own; empty for none.</summary>
     public string Code { get; }
 
     /// <summary>How the shot's projectile behaves.</summary>
@@ -72,7 +72,7 @@ public sealed class ShotType
     /// </summary>
     /// <param name="data">The shot's values as its file writes them; one that lists no kinds is of <see cref="HitKind.Contact"/>.</param>
     /// <param name="content">The game's content, which the kind of shot keeps.</param>
-    /// <exception cref="InvalidDataException">It gives a negative damage or a hit that carries no kind, or both a scene and code.</exception>
+    /// <exception cref="InvalidDataException">It gives a negative damage or a hit that carries no kind.</exception>
     public static ShotType From(ShotData data, ContentLibrary content)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -80,8 +80,6 @@ public sealed class ShotType
         List<HitKind> kinds = data.Kinds is { } given ? [.. given.Select(kind => new HitKind(kind))] : [HitKind.Contact];
         if (data.Damage < 0 || kinds.Count == 0)
             throw new InvalidDataException("A shot gives a negative damage, or a hit that carries no kind.");
-        if (data.Scene is not null && data.Code is not null)
-            throw new InvalidDataException("A shot gives both a scene and code, either of which says how its projectile behaves.");
         return new ShotType(
             data.Damage,
             kinds,
@@ -147,12 +145,19 @@ public sealed class ShotType
     /// <summary>Makes the shot's projectile: one of its scene, or a plain one.</summary>
     private Projectile Make()
     {
-        if (Code.Length > 0)
-            return new Mods.ScriptedShot(Code) { Name = "Projectile" };
+        bool coded = Code.Length > 0;
         if (Scene.Length == 0)
-            return new Projectile { Name = "Projectile" };
-        Node root = _content.LoadScene(Scene).Instantiate();
-        return root as Projectile
+        {
+            Projectile plain = coded ? (Projectile)Mods.ModClass.For(typeof(Projectile)).Make() : new Projectile();
+            (plain.Name, plain.CodeFile) = ("Projectile", Code);
+            return plain;
+        }
+
+        PackedScene scene = _content.LoadScene(Scene);
+        Node root = (coded ? Mods.ModClass.SceneOf(Scene, scene) : scene).Instantiate();
+        Projectile made = root as Projectile
             ?? throw new InvalidOperationException($"The projectile scene \"{Scene}\" has a {root.GetType().Name} at its root, not a Projectile.");
+        made.CodeFile = Code;
+        return made;
     }
 }

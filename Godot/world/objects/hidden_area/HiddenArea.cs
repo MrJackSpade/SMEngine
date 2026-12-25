@@ -1,3 +1,4 @@
+using Engine.Mods;
 using Engine.Shared;
 using Godot;
 
@@ -22,6 +23,7 @@ namespace Engine.World.Objects;
 /// which lie over the dark past the room's edges too, so it looks as that does (<see cref="RoomDepth.NotThere"/>, #4602);
 /// a cover of the room's rock lies over them, as the rock would (<see cref="RoomDepth.HiddenUnderRock"/>, #4534).
 /// </remarks>
+[ModOverridable]
 public partial class HiddenArea : RoomObject
 {
     /// <summary>How many updates it takes to fade away once revealed.</summary>
@@ -29,11 +31,11 @@ public partial class HiddenArea : RoomObject
 
     /// <summary>What it hides until it is revealed, each a rectangle in the room's own pixels.</summary>
     [Export]
-    public Godot.Collections.Array<Rect2I> Hides { get; set; } = [];
+    public virtual Godot.Collections.Array<Rect2I> Hides { get; set; } = [];
 
     /// <summary>The places that reveal it when the player's middle is within one, each a rectangle in the room's own pixels.</summary>
     [Export]
-    public Godot.Collections.Array<Rect2I> Reveals { get; set; } = [];
+    public virtual Godot.Collections.Array<Rect2I> Reveals { get; set; } = [];
 
     /// <summary>
     /// What reveals it wherever the player is: true as the room is entered, an escape's route, revealed from a boss's
@@ -41,18 +43,18 @@ public partial class HiddenArea : RoomObject
     /// is played, what lies above a boss, revealed as it is beaten (#5189). None for one revealed by its places alone.
     /// </summary>
     [Export]
-    public Condition? RevealedWhen { get; set; }
+    public virtual Condition? RevealedWhen { get; set; }
 
     /// <summary>
     /// The picture it covers with, in the room's set of graphics (<c>{graphics}</c> in its path), laid again and again
     /// across what it hides from the room's corner, so its pattern keeps to the room's own; empty covers with black.
     /// </summary>
     [Export]
-    public string Cover { get; set; } = "";
+    public virtual string Cover { get; set; } = "";
 
     /// <summary>The part of <see cref="Cover"/> laid again and again: the whole picture where it has no size.</summary>
     [Export]
-    public Rect2I CoverPart { get; set; }
+    public virtual Rect2I CoverPart { get; set; }
 
     /// <summary>
     /// Where the room's own tiles it covers with lie, whole tiles in the room's own pixels: those tiles, as they are
@@ -61,7 +63,7 @@ public partial class HiddenArea : RoomObject
     /// with <see cref="Cover"/>.
     /// </summary>
     [Export]
-    public Rect2I CoverFrom { get; set; }
+    public virtual Rect2I CoverFrom { get; set; }
 
     /// <summary>The picture it covers with; null for black.</summary>
     private Texture2D? _coverPicture;
@@ -98,7 +100,8 @@ public partial class HiddenArea : RoomObject
     }
 
     /// <summary>Whether the player's middle is within one of the places that reveal it.</summary>
-    private bool PlayerIsInAReveal()
+    /// <returns>True while it is.</returns>
+    protected virtual bool PlayerIsInAReveal()
     {
         PixelPosition player = Room.Player.Position;
         var at = new Vector2I(player.X.Whole, player.Y.Whole);
@@ -151,7 +154,7 @@ public partial class HiddenArea : RoomObject
     /// Covers what it hides with the room's tiles in <see cref="CoverFrom"/>, each tile of it the one that lies as far
     /// into that rectangle, counted again and again from the room's corner.
     /// </summary>
-    private void DrawRoomTiles()
+    protected virtual void DrawRoomTiles()
     {
         Terrain terrain = Room.Terrain;
         int size = terrain.TileSize;

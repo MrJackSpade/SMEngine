@@ -35,8 +35,8 @@ public sealed class RoomBuilder(ContentLibrary content, IReadOnlyList<PlacedKind
     /// <summary>The ending of a room's file.</summary>
     public const string Ending = ".room";
 
-    /// <summary>What a room's file calls what a thing is, what defines it, where it stands, what stands on it, and all the room's things.</summary>
-    internal const string Kind = "kind", Definition = "definition", At = "at", Parts = "parts", Things = "things";
+    /// <summary>What a room's file calls what a thing is, what defines it, where it stands, what stands on it, all the room's things, and the mod's code that takes the place of its own.</summary>
+    internal const string Kind = "kind", Definition = "definition", At = "at", Parts = "parts", Things = "things", Code = "code";
 
     /// <summary>
     /// The settings a definition's path is given to, the first of them the thing made from it has: the type it is of, as an
@@ -79,7 +79,8 @@ public sealed class RoomBuilder(ContentLibrary content, IReadOnlyList<PlacedKind
     /// <param name="Steps">What is done to it once it is made, in order.</param>
     /// <param name="OnlyLook">What a look's <c>load_</c> function names it by; null for a thing play needs.</param>
     /// <param name="HandsSeen">Whether a look that takes its place is handed what it sees of it, not only its name.</param>
-    private sealed record Thing(string Name, string? Definition, PlacedKind? Kind, IReadOnlyList<Step> Steps, string? OnlyLook, bool HandsSeen);
+    /// <param name="Coded">Whether the room names code for it, so that it is made as the class whose members code answers.</param>
+    private sealed record Thing(string Name, string? Definition, PlacedKind? Kind, IReadOnlyList<Step> Steps, string? OnlyLook, bool HandsSeen, bool Coded);
 
     /// <summary>What is done to a thing as it is made, in the order its file says it.</summary>
     private abstract record Step;
@@ -178,6 +179,7 @@ public sealed class RoomBuilder(ContentLibrary content, IReadOnlyList<PlacedKind
 
         // A thing only looked at is known by what it is as its plan is read, so that a room built of the plan is given its
         // place and not the thing (#5311).
+        bool coded = thing[Code] is JsonText && (made is RoomObject or Actors.Enemy);
         string? onlyLook = made is Looks.IOnlyLook only ? only.LookName : null;
         bool handsSeen = made is Looks.ISeenInItsPlace;
         try
@@ -208,7 +210,7 @@ public sealed class RoomBuilder(ContentLibrary content, IReadOnlyList<PlacedKind
             made.Free();
         }
 
-        return new Thing(name, file, kind, steps, onlyLook, handsSeen);
+        return new Thing(name, file, kind, steps, onlyLook, handsSeen, coded);
     }
 
     /// <summary>The step that gives a thing one setting, its value read as the thing's class takes it.</summary>
@@ -265,6 +267,8 @@ public sealed class RoomBuilder(ContentLibrary content, IReadOnlyList<PlacedKind
     private Node Made(Thing thing)
     {
         Node made = thing.Definition is { } file ? content.MakeFrom(file, forEditing) : thing.Kind!.Make();
+        if (thing.Coded && !forEditing)
+            made = Mods.ModClass.Over(made);
         Lay(made, thing.Steps);
         made.Name = thing.Name;
         return made;

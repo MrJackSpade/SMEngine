@@ -1,4 +1,5 @@
 using Engine.Actors;
+using Engine.Mods;
 using Engine.Shared;
 using Godot;
 
@@ -14,6 +15,7 @@ namespace Engine.World.Objects;
 /// Spawners that share a set of places (<see cref="PlaceSet"/>) never hold the same one at once. One that finds no
 /// place its rule allows makes nothing on that update and tries again on the next.
 /// </remarks>
+[ModOverridable]
 public partial class Spawner : RoomObject
 {
     /// <summary>How a spawner with several places chooses among those no other holds.</summary>
@@ -37,38 +39,39 @@ public partial class Spawner : RoomObject
 
     /// <summary>The definition of the enemy it produces, a data file of the assets.</summary>
     [Export]
-    public string Spawns { get; set; } = "";
+    public virtual string Spawns { get; set; } = "";
 
     /// <summary>How many updates pass between one enemy and the next.</summary>
     [Export]
-    public int IntervalUpdates { get; set; } = 120;
+    public virtual int IntervalUpdates { get; set; } = 120;
 
     /// <summary>How many of its enemies may be alive at once.</summary>
     [Export]
-    public int MaxAlive { get; set; } = 1;
+    public virtual int MaxAlive { get; set; } = 1;
 
     /// <summary>The places its enemies may be made at, in the room's pixels, in the order they are looked through; none for its own place alone.</summary>
     [Export]
-    public Godot.Collections.Array<Vector2I> Places { get; set; } = [];
+    public virtual Godot.Collections.Array<Vector2I> Places { get; set; } = [];
 
     /// <summary>How it chooses among its places.</summary>
     [Export]
-    public PlaceChoice Chooses { get; set; } = PlaceChoice.InTurn;
+    public virtual PlaceChoice Chooses { get; set; } = PlaceChoice.InTurn;
 
     /// <summary>The name of the set of places it shares with other spawners of the room, which then never hold the same place at once; empty for places of its own.</summary>
     [Export]
-    public string PlaceSet { get; set; } = "";
+    public virtual string PlaceSet { get; set; } = "";
 
+    /// <summary>What it keeps of the enemies it made: which are alive, and its wait before the next.</summary>
     private readonly Brood _brood = new();
 
     /// <summary>How many of its enemies are alive.</summary>
-    public int AliveCount => _brood.Alive.Count;
+    public virtual int AliveCount => _brood.Alive.Count;
 
     /// <summary>The place its enemy was made at and still holds, counted from none; below nothing when it holds none.</summary>
-    public int HeldPlace { get; protected set; } = -1;
+    public virtual int HeldPlace { get; protected set; } = -1;
 
     /// <summary>The place it last took; below nothing before it has taken one.</summary>
-    protected int LastPlace { get; set; } = -1;
+    protected virtual int LastPlace { get; set; } = -1;
 
     /// <inheritdoc/>
     protected override void OnEnterRoom()
@@ -91,7 +94,8 @@ public partial class Spawner : RoomObject
     /// Takes back an enemy it made that has come home: the enemy is taken out of the room with no death, the place it
     /// held is free, and it is made again after the spawner's interval.
     /// </summary>
-    public void TakeBack(Enemy enemy)
+    /// <param name="enemy">The enemy, one this spawner made.</param>
+    public virtual void TakeBack(Enemy enemy)
     {
         _brood.TakeBack(enemy);
         if (AliveCount == 0)
@@ -99,7 +103,7 @@ public partial class Spawner : RoomObject
     }
 
     /// <summary>Produces one of its enemies, at its place or the one of its places it takes, and waits its interval before the next.</summary>
-    private void Produce()
+    protected virtual void Produce()
     {
         if (Places.Count > 0 && !PlacesItself)
         {
@@ -112,6 +116,7 @@ public partial class Spawner : RoomObject
     }
 
     /// <summary>Makes one of its enemies.</summary>
+    /// <returns>The enemy, in no room yet.</returns>
     protected virtual Enemy CreateEnemy()
     {
         return Room.Content.MakeEnemy(Spawns);
@@ -124,14 +129,18 @@ public partial class Spawner : RoomObject
     protected virtual PixelRect ViewForPlaces => Room.Session.PlayView;
 
     /// <summary>Whether <paramref name="other"/> shares its places, so that the two never hold the same one: it names the same set.</summary>
+    /// <param name="other">Another spawner of the room.</param>
+    /// <returns>True where they share them.</returns>
     protected virtual bool SharesPlacesWith(Spawner other) => PlaceSet.Length > 0 && other.PlaceSet == PlaceSet;
 
     /// <summary>
     /// Chooses and holds the place its next enemy is made at, by <paramref name="view"/> and its rule: the place, in
     /// the room's pixels, or null where its rule allows none now.
     /// </summary>
+    /// <param name="view">The view the place is chosen by, in the room's pixels.</param>
+    /// <returns>The place; none where its rule allows none now.</returns>
     /// <exception cref="InvalidOperationException">It has no places.</exception>
-    protected Vector2I? TakePlace(PixelRect view)
+    protected virtual Vector2I? TakePlace(PixelRect view)
     {
         if (Places.Count == 0)
             throw new InvalidOperationException($"The spawner \"{Name}\" has no places for its enemies to be made at.");
@@ -148,6 +157,9 @@ public partial class Spawner : RoomObject
     /// Which of its places its next enemy is made at, by its rule (<see cref="Chooses"/>): none of those in
     /// <paramref name="taken"/>, which the spawners it shares them with hold; below nothing for none.
     /// </summary>
+    /// <param name="view">The view the place is chosen by, in the room's pixels.</param>
+    /// <param name="taken">The places it may not have, by their numbers.</param>
+    /// <returns>The place's number among its places, from 0; less than nothing for none.</returns>
     protected virtual int ChoosePlace(PixelRect view, IReadOnlySet<int> taken)
     {
         List<int> free = [.. Enumerable.Range(0, Places.Count).Where(place => !taken.Contains(place))];

@@ -1,6 +1,7 @@
 using Engine.Actors;
 using Engine.Actors.Components;
 using Engine.Content;
+using Engine.Mods;
 using Engine.Shared;
 using Godot;
 
@@ -14,6 +15,7 @@ namespace Engine.World.Objects;
 /// look moves on: a region holds for the updates of its step, each an update after the step shows, as an enemy's touch
 /// is tried before the enemy takes its turn.
 /// </remarks>
+[ModOverridable]
 public partial class Hazard : RoomObject, Engine.Looks.IDrawnByLook
 {
     /// <inheritdoc/>
@@ -23,7 +25,7 @@ public partial class Hazard : RoomObject, Engine.Looks.IDrawnByLook
     /// A look draws a hazard in its place (#5311) by <c>draw_</c> and the name of its definition's file: <c>draw_ceres_steam_up</c>
     /// for one of <c>objects/ceres_steam_up.json</c>.
     /// </summary>
-    public string LookName => Path.GetFileNameWithoutExtension(DataFile);
+    public virtual string LookName => Path.GetFileNameWithoutExtension(DataFile);
 
     /// <summary>Whether its pictures are shown, not made clear for a look drawn in its place.</summary>
     private bool _showsOwn = true;
@@ -33,7 +35,7 @@ public partial class Hazard : RoomObject, Engine.Looks.IDrawnByLook
     /// read by everything of play as ever.
     /// </summary>
     /// <param name="shown">Whether its own pictures are seen; false while a look draws it in their place.</param>
-    public void ShowOwn(bool shown)
+    public virtual void ShowOwn(bool shown)
     {
         if (_showsOwn == shown)
             return;
@@ -53,7 +55,7 @@ public partial class Hazard : RoomObject, Engine.Looks.IDrawnByLook
 
     /// <summary>The hazard's width and height, in pixels; its top-left is where it stands.</summary>
     [Export]
-    public Vector2I Size { get; set; } = new(16, 16);
+    public virtual Vector2I Size { get; set; } = new(16, 16);
 
     /// <summary>
     /// The most updates it stays out of sight, covering nothing, once the room is entered: it draws a number from 1
@@ -61,7 +63,7 @@ public partial class Hazard : RoomObject, Engine.Looks.IDrawnByLook
     /// there at once.
     /// </summary>
     [Export]
-    public int StartsWithinUpdates { get; set; }
+    public virtual int StartsWithinUpdates { get; set; }
 
     /// <summary>The timelines its data names, of which it shows "rest".</summary>
     private TimelineSet _timelines = TimelineSet.None;
@@ -79,7 +81,7 @@ public partial class Hazard : RoomObject, Engine.Looks.IDrawnByLook
     private int _startsIn;
 
     /// <summary>The region of the room the hazard covers; empty while it covers nothing.</summary>
-    public PixelRect Area => _safe
+    public virtual PixelRect Area => _safe
         ? new PixelRect(Position.X.Whole, Position.Y.Whole, 0, 0)
         : _reach is { } reach
             ? reach.MovedBy(Position.X.Whole, Position.Y.Whole)
@@ -130,7 +132,7 @@ public partial class Hazard : RoomObject, Engine.Looks.IDrawnByLook
     /// Hits the player if they are in the region it covers. Its touch is an enemy's: a player whose body is an attack
     /// (a body power at work) is not hit by it, and it, which nothing destroys, takes nothing of the attack.
     /// </summary>
-    private void Touch()
+    protected virtual void Touch()
     {
         Player player = Room.Player;
         if (!Area.Overlaps(player.BodyRect) || player.BodyPowers.Any(power => power.IsActive))
@@ -145,7 +147,7 @@ public partial class Hazard : RoomObject, Engine.Looks.IDrawnByLook
     }
 
     /// <summary>Moves what shows it on by one update and acts on its cues.</summary>
-    private void StepLook()
+    protected virtual void StepLook()
     {
         foreach (string cue in StepShownLook())
         {
@@ -162,7 +164,7 @@ public partial class Hazard : RoomObject, Engine.Looks.IDrawnByLook
     /// <param name="cue">The whole cue, as "area:-8:0:16:32".</param>
     /// <returns>The region, measured from where the hazard stands.</returns>
     /// <exception cref="InvalidOperationException">It is not four whole numbers, or its width or height is below zero.</exception>
-    private PixelRect ReachOf(string cue)
+    protected virtual PixelRect ReachOf(string cue)
     {
         string[] parts = cue.Split(':');
         if (parts.Length != 5 || !int.TryParse(parts[1], out int left) || !int.TryParse(parts[2], out int top)
@@ -172,7 +174,7 @@ public partial class Hazard : RoomObject, Engine.Looks.IDrawnByLook
     }
 
     /// <summary>Shows its timeline at rest, if its data has one.</summary>
-    private void ShowAtRest()
+    protected virtual void ShowAtRest()
     {
         if (_timelines.Has("rest"))
             ShowLook(_timelines.Get("rest"));

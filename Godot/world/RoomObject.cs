@@ -21,14 +21,28 @@ namespace Engine.World;
 /// </code>
 /// </remarks>
 [ModKind("object")]
-public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsDefinition, Core.ISoundSource
+[ModOverridable]
+public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsDefinition, Core.ISoundSource, IHasModCode
 {
+    /// <inheritdoc/>
+    (ContentLibrary Content, string File)? IHasModCode.ModCode => _room is null ? null : (_room.Content, Code.Length > 0 ? Code : _room.Content.CodeOfDefinition(DataFile));
+
+    /// <inheritdoc/>
+    public override void _ExitTree() => (this as IModded)?.LetGoOfCode();
+
     /// <summary>
     /// The data file its values are read from (<see cref="Values"/>); none for a kind that takes nothing from one, as
     /// an item, which reads its item type, and a map station do: it keeps its kind's own values and reads nothing.
     /// </summary>
     [Export(PropertyHint.File)]
-    public string DataFile { get; set; } = "";
+    public virtual string DataFile { get; set; } = "";
+
+    /// <summary>
+    /// The file of a mod's code whose functions take the place of its own, by its path in the mod, given where it is placed:
+    /// for this one alone, in place of what its data file names. Empty for what its data file names.
+    /// </summary>
+    [Export]
+    public virtual string Code { get; set; } = "";
 
     /// <summary>Its values, read as it enters its room; null before.</summary>
     private RoomObjectValues? _values;
@@ -37,48 +51,47 @@ public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsD
     public virtual RoomObjectValues Values => _values ?? throw new InvalidOperationException($"{Name} has not read its data file.");
 
     /// <summary>A set of values of the class its kind reads its data file as: a kind with values of its own makes its own.</summary>
+    /// <returns>The values, all as they are where the data file gives none.</returns>
     protected virtual RoomObjectValues NewValues() => new();
 
-    /// <inheritdoc/>
+    /// <summary>The condition it is in its room by, asked as the room is set up; none for a thing that is always there.</summary>
     [Export]
-    public Condition? PresentWhen { get; set; }
+    public virtual Condition? PresentWhen { get; set; }
 
     /// <summary>
     /// The name this thing is remembered by in progress, when what happens to it must outlast the room; empty when
     /// nothing about it is remembered. Unique across the whole game.
     /// </summary>
     [Export]
-    public string RememberedAs { get; set; } = "";
+    public virtual string RememberedAs { get; set; } = "";
 
     /// <summary>The room it has entered; null before.</summary>
     private Room? _room;
 
     /// <summary>Where it is, exactly.</summary>
-    [ForMods(Settable = true)]
-    public new PixelPosition Position { get; set; }
+    public new virtual PixelPosition Position { get; set; }
 
     /// <summary>The room it is in.</summary>
-    [ForMods]
-    public Room Room => _room ?? throw new InvalidOperationException($"The room object \"{Name}\" is not in a room.");
+    public virtual Room Room => _room ?? throw new InvalidOperationException($"The room object \"{Name}\" is not in a room.");
 
     /// <summary>What the settings it reads are read from (<see cref="ConfigurationAttribute"/>): the configuration of the game it is in.</summary>
-    protected IConfiguration Configuration => Room.Session.Configuration;
+    protected virtual IConfiguration Configuration => Room.Session.Configuration;
 
     /// <summary>Whether progress remembers this thing's fact.</summary>
-    [ForMods]
-    protected bool IsRemembered => RememberedAs.Length > 0 && Room.Session.Progress.Has(RememberedAs);
+    protected virtual bool IsRemembered => RememberedAs.Length > 0 && Room.Session.Progress.Has(RememberedAs);
 
     /// <summary>Reads its values from its data file, as <paramref name="content"/> gives it.</summary>
     /// <param name="content">The files as its room reads them, with any mods laid over them.</param>
-    private void ReadDefinition(ContentLibrary content)
+    protected virtual void ReadDefinition(ContentLibrary content)
     {
         RoomObjectValues values = content.Data(DataFile, NewValues);
         _values = values;
         ContentLibrary.Made(DataFile, () => ReadValues(content));
     }
 
-    /// <inheritdoc/>
-    public void EnterRoom(Room room)
+    /// <summary>Takes its place in a room: it reads its data and gives its pictures theirs.</summary>
+    /// <param name="room">The room it enters, which it is a child of already.</param>
+    public virtual void EnterRoom(Room room)
     {
         _room = room;
         Position = EntityNode.StartingPlace(this, Position);
@@ -119,14 +132,13 @@ public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsD
     }
 
     /// <summary>Called once as the object enters its room, after its values are loaded: it asks progress about itself and sets itself up.</summary>
-    [AsksMods]
     protected virtual void OnEnterRoom()
     {
     }
 
     /// <summary>Whether this one takes its turn among the enemies, as where it is placed says.</summary>
     [Export]
-    public bool TurnsWithEnemies { get; set; }
+    public virtual bool TurnsWithEnemies { get; set; }
 
     /// <summary>
     /// Whether, taking its turn among the enemies, it takes one only while its place lies within the window the
@@ -134,11 +146,11 @@ public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsD
     /// <see cref="TurnHalfWidth"/>), as an enemy that is not always active does: outside it, it stands as it was.
     /// </summary>
     [Export]
-    public bool TurnsOnlyInView { get; set; }
+    public virtual bool TurnsOnlyInView { get; set; }
 
     /// <summary>For one that takes its turn only in view: how far to either side of its place the window is widened for it.</summary>
     [Export]
-    public int TurnHalfWidth { get; set; }
+    public virtual int TurnHalfWidth { get; set; }
 
     /// <summary>
     /// Whether it takes its turn among the enemies, in the order all joined the room: before the player moves, and
@@ -148,17 +160,17 @@ public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsD
     public virtual bool ActsWithEnemies => TurnsWithEnemies;
 
     /// <summary>Plays one update of the object.</summary>
-    internal void Step() => OnStep();
+    [ModName("take_turn")]
+    internal virtual void Step() => OnStep();
 
     /// <summary>
     /// Finds what the player has done to the object on this update, as the room's objects are about to take their
     /// turns, whether or not they are held still (<see cref="Stopped.Objects"/>): a touch is found in their movement at
     /// once, though what follows from it waits for the object's own turn.
     /// </summary>
-    internal void MeetPlayer() => OnMeetPlayer();
+    internal virtual void MeetPlayer() => OnMeetPlayer();
 
     /// <summary>What this object finds of the player on this update (<see cref="MeetPlayer"/>): nothing, unless a kind says so.</summary>
-    [AsksMods]
     protected virtual void OnMeetPlayer()
     {
     }
@@ -171,8 +183,7 @@ public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsD
     /// <summary>Asks for a sound from where it stands; nothing for no name.</summary>
     /// <param name="sound">The sound, by its name: its file is <c>sounds/</c>, the name, and <c>.ogg</c>.</param>
     /// <param name="channel">The channel it is heard on; the room objects' own when not given.</param>
-    [ForMods]
-    protected void Sound(string sound, string channel = "objects")
+    protected virtual void Sound(string sound, string channel = "objects")
     {
         ArgumentNullException.ThrowIfNull(sound);
         if (sound.Length > 0)
@@ -180,30 +191,32 @@ public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsD
     }
 
     /// <summary>Records this thing's fact in progress, if it is remembered.</summary>
-    protected void Remember()
+    protected virtual void Remember()
     {
         if (RememberedAs.Length > 0)
             Room.Session.Progress.Record(RememberedAs);
     }
 
     /// <summary>What plays the look it shows on its visuals (<see cref="ShowLook"/>); null while it plays none.</summary>
-    protected TimelinePlayer? ShownLook { get; private set; }
+    protected virtual TimelinePlayer? ShownLook { get; private set; }
 
     /// <summary>Starts <paramref name="timeline"/> as the look it shows, from its first picture, and shows that on each of its visuals.</summary>
-    protected void ShowLook(FrameTimeline timeline)
+    /// <param name="timeline">The timeline to show.</param>
+    protected virtual void ShowLook(FrameTimeline timeline)
     {
         ShownLook = new TimelinePlayer(timeline);
         ShowLookNow();
     }
 
     /// <summary>Plays no look from here on. Its visuals stay as they are.</summary>
-    protected void ShowNoLook() => ShownLook = null;
+    protected virtual void ShowNoLook() => ShownLook = null;
 
     /// <summary>
     /// Moves the look it shows on by one update and shows where it has come to. Returns the cues reached, for the
     /// kind to act on; none where it plays no look.
     /// </summary>
-    protected IReadOnlyList<string> StepShownLook()
+    /// <returns>The cues reached, in order.</returns>
+    protected virtual IReadOnlyList<string> StepShownLook()
     {
         if (ShownLook is not { } look)
             return [];
@@ -213,14 +226,14 @@ public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsD
     }
 
     /// <summary>Moves the look it shows on by one update, as <see cref="StepShownLook"/> does, for a kind that knows no cue: one reached is an error.</summary>
-    protected void StepLookWithNoCues()
+    protected virtual void StepLookWithNoCues()
     {
         foreach (string cue in StepShownLook())
             throw Cue.Unknown(cue, $"The object \"{Name}\"");
     }
 
     /// <summary>Shows on each of its visuals the picture its look has come to.</summary>
-    protected void ShowLookNow()
+    protected virtual void ShowLookNow()
     {
         if (ShownLook is not { } look)
             return;
@@ -228,6 +241,6 @@ public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsD
             visual.Show(look.Shown);
     }
 
-    /// <inheritdoc/>
-    public void ShowPosition() => EntityNode.Show(this, Position);
+    /// <summary>Puts its node where it is, so that it is drawn there.</summary>
+    public virtual void ShowPosition() => EntityNode.Show(this, Position);
 }

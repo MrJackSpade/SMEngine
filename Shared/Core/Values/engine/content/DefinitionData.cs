@@ -10,4 +10,7 @@ public sealed partial class DefinitionData
 {
     /// <summary>The scene, a path of the project's: one of the kinds of thing the game has.</summary>
     public string? Scene { get; set; }
+
+    /// <summary>The file of a mod's code that takes the place of members of its class; none for a thing that is the game's own.</summary>
+    public string? Code { get; set; }
 }

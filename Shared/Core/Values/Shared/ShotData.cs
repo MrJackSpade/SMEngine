@@ -4,7 +4,7 @@ namespace Engine.Values;
 [Engine.Json.JsonSerializable]
 public sealed partial class ShotData
 {
-    /// <summary>The file of code that behaves for its projectile, by its path in the mod, in place of a scene (#4979); none for one the game's own behaves for.</summary>
+    /// <summary>The file of code, by its path in the mod, whose functions take the place of its projectile's own of their names; what it has none of goes on as its projectile's own.</summary>
     public string? Code { get; set; }
 
     /// <summary>The damage it does.</summary>

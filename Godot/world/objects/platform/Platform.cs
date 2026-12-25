@@ -1,5 +1,6 @@
 using Engine.Actors;
 using Engine.Collision;
+using Engine.Mods;
 using Engine.Shared;
 using Godot;
 
@@ -19,6 +20,7 @@ namespace Engine.World.Objects;
 /// turn: taking its turn with the enemies (<see cref="RoomObject.TurnsWithEnemies"/>), before the player has moved, what
 /// it gives is part of the player's own move of that update; otherwise the player is moved at once.
 /// </remarks>
+[ModOverridable]
 public partial class Platform : RoomObject, ITriggerTarget
 {
     /// <summary>What sets a platform moving.</summary>
@@ -64,51 +66,55 @@ public partial class Platform : RoomObject, ITriggerTarget
 
     /// <summary>What sets it moving.</summary>
     [Export]
-    public Beginning Begins { get; set; }
+    public virtual Beginning Begins { get; set; }
 
     /// <summary>For one set off by time, how many updates pass; for one that waits for the player, how near they must come, in pixels across.</summary>
     [Export]
-    public int BeginsAt { get; set; }
+    public virtual int BeginsAt { get; set; }
 
     /// <summary>How far, and which way, the far end of its line lies from its home, in pixels.</summary>
     [Export]
-    public Vector2I Travels { get; set; } = new(0, -32);
+    public virtual Vector2I Travels { get; set; } = new(0, -32);
 
     /// <summary>How fast it goes, in pixels an update.</summary>
     [Export]
-    public double Speed { get; set; } = 1;
+    public virtual double Speed { get; set; } = 1;
 
     /// <summary>How fast it comes home, in pixels an update; at the pace it goes, where this is nothing.</summary>
     [Export]
-    public double ReturnSpeed { get; set; }
+    public virtual double ReturnSpeed { get; set; }
 
     /// <summary>How many updates it rests at the far end before coming home; negative to stay there until told.</summary>
     [Export]
-    public int RestsAtFarEnd { get; set; } = -1;
+    public virtual int RestsAtFarEnd { get; set; } = -1;
 
     /// <summary>How many updates it rests at its home before it waits to be set off again; negative to stay there until told.</summary>
     [Export]
-    public int RestsAtHome { get; set; } = -1;
+    public virtual int RestsAtHome { get; set; } = -1;
 
     /// <summary>Whether, on its way out or at the far end, it comes home as soon as no one stands on it.</summary>
     [Export]
-    public bool ReturnsWhenLeft { get; set; }
+    public virtual bool ReturnsWhenLeft { get; set; }
 
     /// <summary>How many pixels over its top a rider's feet may be while they still stand on it (<see cref="Riders.IsRidden"/>).</summary>
     [Export]
-    public int RiderReach { get; set; }
+    public virtual int RiderReach { get; set; }
 
     /// <summary>What it is doing.</summary>
-    public Doing Does { get; private set; }
+    public virtual Doing Does { get; private set; }
 
+    /// <summary>The end of its line it was placed at.</summary>
     private PixelPosition _home;
+    /// <summary>The updates left of its rest at an end of its line.</summary>
     private Countdown _wait;
+    /// <summary>Whether its rest is one it stays in, going no further.</summary>
     private bool _stays;
 
     /// <summary>Whether the player stands on it.</summary>
-    public bool IsRidden => Riders.IsRidden(Solid, Room.Player, RiderReach);
+    public virtual bool IsRidden => Riders.IsRidden(Solid, Room.Player, RiderReach);
 
-    private Collider Solid => EntityNode.ColliderOf(this, ColliderRole.Solid)
+    /// <summary>What it is stood on by; a platform with no solid collider is an error.</summary>
+    protected virtual Collider Solid => EntityNode.ColliderOf(this, ColliderRole.Solid)
         ?? throw new InvalidOperationException($"The platform \"{Name}\" has no solid collider to be stood on.");
 
     /// <inheritdoc/>
@@ -118,8 +124,9 @@ public partial class Platform : RoomObject, ITriggerTarget
         WaitAtHome();
     }
 
-    /// <inheritdoc/>
-    public void Triggered(string what)
+    /// <summary>Told a word by a trigger of the room, a rule or another thing of it.</summary>
+    /// <param name="what">The word; one it does not know is an error.</param>
+    public virtual void Triggered(string what)
     {
         if (what != Start)
             throw new InvalidOperationException($"The platform \"{Name}\" is told to \"{what}\", which it does not know.");
@@ -169,14 +176,15 @@ public partial class Platform : RoomObject, ITriggerTarget
     }
 
     /// <summary>Waits at its home to be set off, counting from now where it is set off by time.</summary>
-    private void WaitAtHome()
+    protected virtual void WaitAtHome()
     {
         Does = Doing.Waiting;
         _wait = Countdown.Of(Begins == Beginning.AfterUpdates ? BeginsAt : 0);
     }
 
     /// <summary>Whether what sets it off has come.</summary>
-    private bool IsSetOff()
+    /// <returns>True once it has.</returns>
+    protected virtual bool IsSetOff()
     {
         switch (Begins)
         {
@@ -196,7 +204,9 @@ public partial class Platform : RoomObject, ITriggerTarget
     }
 
     /// <summary>Begins a rest of <paramref name="updates"/> at an end of its line; a negative rest is one it stays in.</summary>
-    private void Rest(Doing at, int updates)
+    /// <param name="at">Which rest it is, by the end it is at.</param>
+    /// <param name="updates">How many updates it lasts; less than nothing for one it stays in.</param>
+    protected virtual void Rest(Doing at, int updates)
     {
         Does = at;
         _stays = updates < 0;
@@ -204,7 +214,8 @@ public partial class Platform : RoomObject, ITriggerTarget
     }
 
     /// <summary>Counts its wait down by one update, and returns whether it is over.</summary>
-    private bool Rested()
+    /// <returns>True once it is over.</returns>
+    protected virtual bool Rested()
     {
         _wait = _wait.Stepped();
         return _wait.IsOver;
@@ -214,7 +225,10 @@ public partial class Platform : RoomObject, ITriggerTarget
     /// Moves it one update's way toward <paramref name="goal"/> and returns whether it has arrived. Whoever stood on it
     /// before it moved goes with it by the whole pixels it moved.
     /// </summary>
-    private bool MoveToward(PixelPosition goal, double pace)
+    /// <param name="goal">Where it is going.</param>
+    /// <param name="pace">How fast it goes, in pixels an update.</param>
+    /// <returns>True once it has arrived.</returns>
+    protected virtual bool MoveToward(PixelPosition goal, double pace)
     {
         bool ridden = IsRidden;
         PixelPosition before = Position;

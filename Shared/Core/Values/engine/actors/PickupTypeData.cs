@@ -4,6 +4,9 @@ namespace Engine.Values;
 [Engine.Json.JsonSerializable]
 public sealed partial class PickupTypeData
 {
+    /// <summary>The file of code, by its path in the mod, whose functions take the place of the pickup's own of their names; what it has none of goes on as the pickup's own.</summary>
+    public string? Code { get; set; }
+
     /// <summary>Its name.</summary>
     public string Name { get; set; } = "";
 

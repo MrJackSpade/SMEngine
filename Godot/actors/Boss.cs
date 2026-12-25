@@ -1,3 +1,4 @@
+using Engine.Mods;
 using Godot;
 
 namespace Engine.Actors;
@@ -14,30 +15,32 @@ namespace Engine.Actors;
 /// a tail or a body of segments a <see cref="Components.Chain"/>; what its death scatters
 /// <see cref="Enemy.DropScattered"/>. What it does to its room it tells the things listed on it.
 /// </remarks>
+[ModOverridable]
 public abstract partial class Boss : Enemy
 {
     /// <summary>The music of the fight, by name; none where it is not named.</summary>
     [Export]
-    public string FightMusic { get; set; } = "";
+    public virtual string FightMusic { get; set; } = "";
 
     /// <summary>The music once the fight is won, by name; none where it is not named.</summary>
     [Export]
-    public string VictoryMusic { get; set; } = "";
+    public virtual string VictoryMusic { get; set; } = "";
 
     /// <summary>Asks for the fight's music, where it is named.</summary>
-    protected void AskFightMusic() => AskMusic(FightMusic);
+    protected virtual void AskFightMusic() => AskMusic(FightMusic);
 
     /// <summary>
     /// Records the fight won, for a boss that stays where it is after it or goes in a way of its own: what its
     /// encounter and the room's own things wait on. One that dies (<see cref="Enemy.Die"/>) is recorded by its death.
     /// </summary>
-    protected void RecordWon() => Room.MarkGone(Name);
+    protected virtual void RecordWon() => Room.MarkGone(Name);
 
     /// <summary>Asks for the music of the fight's being won, where it is named.</summary>
-    protected void AskVictoryMusic() => AskMusic(VictoryMusic);
+    protected virtual void AskVictoryMusic() => AskMusic(VictoryMusic);
 
     /// <summary>Asks for the music named <paramref name="music"/>; nothing for no name.</summary>
-    protected void AskMusic(string music)
+    /// <param name="music">The music's name, as the sound files call it; empty for none.</param>
+    protected virtual void AskMusic(string music)
     {
         ArgumentNullException.ThrowIfNull(music);
         if (music.Length > 0)

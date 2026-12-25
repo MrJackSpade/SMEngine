@@ -1,5 +1,6 @@
 using Engine.Actors;
 using Engine.Content;
+using Engine.Mods;
 using Engine.Shared;
 using Engine.World;
 using Godot;
@@ -20,6 +21,7 @@ namespace Engine.Actors;
 /// middle lies each way, "sometimes:" with a timeline it turns to one time in four, and "sound:" with a sound's
 /// name.
 /// </remarks>
+[ModOverridable]
 public partial class CuedProjectile : ValuedProjectile<CuedProjectileValues>
 {
     /// <summary>A shot may take nothing from a data file: it then keeps its kind's own values and reads nothing.</summary>
@@ -32,13 +34,13 @@ public partial class CuedProjectile : ValuedProjectile<CuedProjectileValues>
     private bool _harmless;
 
     /// <summary>The speed it moves itself at.</summary>
-    protected PixelVelocity Speed { get; set; }
+    protected virtual PixelVelocity Speed { get; set; }
 
     /// <summary>Whether it is moving itself at the moment.</summary>
-    protected bool Moving { get; set; } = true;
+    protected virtual bool Moving { get; set; } = true;
 
     /// <summary>Where it began, or last came to rest.</summary>
-    protected PixelPosition Origin { get; set; }
+    protected virtual PixelPosition Origin { get; set; }
 
     /// <summary>Takes from its values, once they are read, the timelines it changes to.</summary>
     protected override void OnValuesRead()
@@ -67,7 +69,7 @@ public partial class CuedProjectile : ValuedProjectile<CuedProjectileValues>
     }
 
     /// <inheritdoc/>
-    protected sealed override void BeforeTravel(Room room)
+    protected override void BeforeTravel(Room room)
     {
         if (Moving)
             Move(room);
@@ -80,11 +82,13 @@ public partial class CuedProjectile : ValuedProjectile<CuedProjectileValues>
     }
 
     /// <summary>Called for a cue that is not one every such projectile knows.</summary>
+    /// <param name="room">The room it is in.</param>
+    /// <param name="cue">The cue, its name and what follows it.</param>
     protected virtual void OnOwnCue(Room room, Cue cue) =>
         throw new InvalidOperationException($"A {GetType().Name} does not know the cue \"{cue.Text}\".");
 
     /// <inheritdoc/>
-    protected sealed override void OnCue(Room room, string cue)
+    protected override void OnCue(Room room, string cue)
     {
         Cue parts = Cue.Of(cue);
         switch (parts[0])
@@ -142,13 +146,13 @@ public partial class CuedProjectile : ValuedProjectile<CuedProjectileValues>
 
     /// <summary>Changes it to one of the timelines its data names.</summary>
     /// <param name="name">The name the data lists it by under "timelines"; one it does not list is an error.</param>
-    protected void ShowTimeline(string name) => PlayTimeline(_timelines.TryGetValue(name, out string? file)
+    protected virtual void ShowTimeline(string name) => PlayTimeline(_timelines.TryGetValue(name, out string? file)
         ? file
         : throw new InvalidOperationException($"The data of a {GetType().Name} names no timeline \"{name}\"."));
 
     /// <summary>Stops it where it is, harmless, on the timeline of its meeting something.</summary>
     /// <param name="timeline">The name its data lists that timeline by, as <see cref="ShowTimeline"/> takes it.</param>
-    protected void Burst(string timeline)
+    protected virtual void Burst(string timeline)
     {
         _harmless = true;
         Moving = false;
@@ -157,10 +161,12 @@ public partial class CuedProjectile : ValuedProjectile<CuedProjectileValues>
 
     /// <summary>Whether a speed has run away with it: one so fast is taken out of the room.</summary>
     /// <param name="speed">The speed along one axis, in pixels an update; only one rightward or downward counts, from 16 up.</param>
-    protected static bool IsRunaway(Pixels speed) => speed >= Pixels.FromWhole(16);
+    /// <returns>True for a speed that fast.</returns>
+    protected virtual bool IsRunaway(Pixels speed) => speed >= Pixels.FromWhole(16);
 
     /// <summary>A speed slowed by a drag toward rest, which may carry it past rest.</summary>
     /// <param name="speed">The speed along one axis, in pixels an update.</param>
     /// <param name="drag">How much is taken off it in one update.</param>
-    protected static Pixels Dragged(Pixels speed, Pixels drag) => speed.IsNegative ? speed + drag : speed - drag;
+    /// <returns>The speed after the drag.</returns>
+    protected virtual Pixels Dragged(Pixels speed, Pixels drag) => speed.IsNegative ? speed + drag : speed - drag;
 }

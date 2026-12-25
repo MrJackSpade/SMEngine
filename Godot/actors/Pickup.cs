@@ -1,4 +1,5 @@
 using Engine.Actors.Components;
+using Engine.Content;
 using Engine.Mods;
 using Engine.Shared;
 using Engine.World;
@@ -11,7 +12,8 @@ namespace Engine.Actors;
 /// out; taken or run out, the place it held is held a pause longer (<see cref="Room.HoldPlaceOf"/>). It records nothing in progress; a permanent upgrade is an item, not a pickup.
 /// </summary>
 [ModKind("pickup")]
-public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Looks.IDrawnByLook
+[ModOverridable]
+public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Looks.IDrawnByLook, IHasModCode
 {
     /// <summary>What it gives and how it looks, set as it is made (<see cref="Of"/>).</summary>
     private PickupType? _type;
@@ -28,30 +30,32 @@ public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Loo
     /// <summary>What draws it; null until it is in a room, and for a type that shows nothing.</summary>
     private ActorVisual? _visual;
 
-    /// <summary>A pickup of <paramref name="type"/> lying centred on <paramref name="at"/>.</summary>
+    /// <summary>Makes it a pickup of <paramref name="type"/> lying centred on <paramref name="at"/>. Called once, before it is spawned into its room.</summary>
     /// <param name="type">What it gives, how long it lies and how it looks.</param>
     /// <param name="at">Its middle, in the room.</param>
-    public static Pickup Of(PickupType type, PixelPosition at)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-        return new Pickup { _type = type, Position = at, Name = "Pickup" };
-    }
-
-    /// <summary>How many more updates the pickup lies before it is gone.</summary>
-    public int UpdatesLeft => _left.Remaining;
-
-    /// <summary>The pickup's type.</summary>
-    public PickupType Type => _type ?? throw new InvalidOperationException("The pickup has no type.");
-
-    /// <summary>Where its middle is, exactly.</summary>
-    [ForMods(Settable = true)]
-    public new PixelPosition Position { get; set; }
-
-    /// <summary>The pixels the pickup covers, in the room.</summary>
-    public PixelRect Area => PixelRect.Around(Position.X.Whole, Position.Y.Whole, Type.Size / 2, Type.Size / 2);
+    internal virtual void LieAs(PickupType type, PixelPosition at) => (_type, Position) = (type, at);
 
     /// <inheritdoc/>
-    public void EnterRoom(Room room)
+    (ContentLibrary Content, string File)? IHasModCode.ModCode => _room is null ? null : (_room.Content, Type.Code);
+
+    /// <inheritdoc/>
+    public override void _ExitTree() => (this as IModded)?.LetGoOfCode();
+
+    /// <summary>How many more updates the pickup lies before it is gone.</summary>
+    public virtual int UpdatesLeft => _left.Remaining;
+
+    /// <summary>The pickup's type.</summary>
+    public virtual PickupType Type => _type ?? throw new InvalidOperationException("The pickup has no type.");
+
+    /// <summary>Where its middle is, exactly.</summary>
+    public new virtual PixelPosition Position { get; set; }
+
+    /// <summary>The pixels the pickup covers, in the room.</summary>
+    public virtual PixelRect Area => PixelRect.Around(Position.X.Whole, Position.Y.Whole, Type.Size / 2, Type.Size / 2);
+
+    /// <summary>Takes its place in a room: it begins to count down its time, and shows its first picture.</summary>
+    /// <param name="room">The room it enters, which it is a child of already.</param>
+    public virtual void EnterRoom(Room room)
     {
         _room = room;
 
@@ -86,19 +90,19 @@ public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Loo
         room.JoinDrawn(this, LookName);
     }
 
-    /// <inheritdoc/>
+    /// <summary>What a look draws it by: the same name, <c>pickup</c>, for every drop.</summary>
     /// <remarks>Every drop's is the same, <c>pickup</c>.</remarks>
-    public string LookName => "pickup";
+    public virtual string LookName => "pickup";
 
     /// <summary>Whether its picture is shown, not made clear for a look drawn in its place.</summary>
     private bool _showsOwn = true;
 
     /// <summary>Whether its picture is shown, rather than made clear while a look draws in its place (#5311): one a look draws so the game's own looks pass over.</summary>
-    internal bool ShowsOwnPicture => _showsOwn;
+    internal virtual bool ShowsOwnPicture => _showsOwn;
 
     /// <summary>Its picture is shown, or made clear, as the look that draws in its place has it (#5311).</summary>
     /// <param name="shown">True to show it; false to make it clear while the look draws in its place.</param>
-    public void ShowOwn(bool shown)
+    public virtual void ShowOwn(bool shown)
     {
         if (_showsOwn == shown)
             return;
@@ -109,18 +113,18 @@ public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Loo
     /// <summary>What a look sees of it, once asked.</summary>
     private Engine.Looks.SeenPickup? _seen;
 
-    /// <inheritdoc/>
-    public object Seen => _seen ??= new Engine.Looks.SeenPickup(this);
+    /// <summary>What a look sees of it.</summary>
+    public virtual object Seen => _seen ??= new Engine.Looks.SeenPickup(this);
 
     /// <summary>
     /// The picture it shows now, by its name as it is shown: one laid from a piece of another thing's picture, turned, by the
     /// name of what is laid, so that what draws it by this name draws what is seen (#5535). Empty while it shows none: for
     /// a look drawn in its place.
     /// </summary>
-    internal string ShownPicture => _visual is { ShownPicture: not null } visual ? visual.ShownName : "";
+    internal virtual string ShownPicture => _visual is { ShownPicture: not null } visual ? visual.ShownName : "";
 
     /// <summary>Where the picture it shows now lies in the room, in whole pixels, as it is drawn; none while it shows none: for a look drawn in its place.</summary>
-    internal PixelRect? ShownPictureRect
+    internal virtual PixelRect? ShownPictureRect
     {
         get
         {
@@ -133,44 +137,13 @@ public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Loo
     }
 
     /// <summary>The picture it shows now, as a look is handed one, fixed as it is now; none while it shows none: for a look drawn in its place.</summary>
-    internal Engine.Looks.SeenPicture? ShownSeen => _visual is { } visual && _room is { } room ? Engine.Looks.SeenPicture.Of(visual, room) : null;
+    internal virtual Engine.Looks.SeenPicture? ShownSeen => _visual is { } visual && _room is { } room ? Engine.Looks.SeenPicture.Of(visual, room) : null;
 
     /// <summary>Whether the picture it shows now is its flash, a picture with a map to flash by: for a look drawn in its place.</summary>
-    internal bool ShowsFlash => _visual?.ShownMap(FlashMap) is not null;
+    internal virtual bool ShowsFlash => _visual?.ShownMap(FlashMap) is not null;
 
     /// <summary>The name of the map beside a picture that a pickup flashes by: <c>name.flash.png</c> beside <c>name.png</c>.</summary>
     public const string FlashMap = "flash";
-
-    /// <summary>
-    /// Rolls <paramref name="table"/> for the player of <paramref name="room"/> and leaves what it gives at
-    /// <paramref name="at"/>, as <paramref name="from"/> leaves it where an enemy does. Returns the pickup left, if any.
-    /// </summary>
-    /// <param name="room">The room it is left in; with none of its places free, nothing is rolled or left.</param>
-    /// <param name="table">The chances of each pickup and of nothing.</param>
-    /// <param name="at">Where its middle lies in the room.</param>
-    /// <param name="from">The enemy that leaves it, which only the room's looks are told of; null where none does.</param>
-    public static Pickup? Dropped(Room room, DropTable table, PixelPosition at, Enemy? from = null)
-    {
-        ArgumentNullException.ThrowIfNull(room);
-        ArgumentNullException.ThrowIfNull(table);
-
-        // With no place free for it the drop is not made, and not rolled either.
-        if (!room.HasFreePlace)
-            return null;
-        PickupType? drop = Roll(room, table);
-        if (drop is null)
-        {
-            // A drop that comes to nothing still holds the place found for it, for the pause of a spent drop.
-            if (room.Session.Definition.SpentDropUpdates > 0)
-                room.Spawn(Effect.HoldingPlace(at, room.Session.Definition.SpentDropUpdates));
-            return null;
-        }
-
-        Pickup pickup = Of(drop, at);
-        if (room.Spawn(pickup) && room.TellsLooks)
-            pickup.TellMade(room, from is null ? null : room.Looks!.SeenOf(from));
-        return pickup;
-    }
 
     /// <summary>
     /// Tells the room's looks that it was left in the room (#5311), by <paramref name="from"/>, the enemy it came from as they
@@ -178,27 +151,11 @@ public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Loo
     /// </summary>
     /// <param name="room">The room it was left in, whose looks are told.</param>
     /// <param name="from">The enemy it came from; null for a drop of anything else.</param>
-    internal void TellMade(Room room, Engine.Looks.SeenEnemy? from) =>
+    internal virtual void TellMade(Room room, Engine.Looks.SeenEnemy? from) =>
         room.Signal(Engine.Looks.LookSignals.DropMade, Middle, new Engine.Looks.DropFacts((Engine.Looks.SeenPickup)Seen, from));
 
-    /// <summary>
-    /// Rolls <paramref name="table"/> for the player of <paramref name="room"/>: the drop it gives, as the game leaves
-    /// it (<see cref="Engine.Core.GameDefinition.DropLeft"/>), or none for a roll of nothing.
-    /// </summary>
-    /// <param name="room">The room, whose session's random numbers are drawn and whose player's needs are gone by.</param>
-    /// <param name="table">The chances of each pickup and of nothing.</param>
-    public static PickupType? Roll(Room room, DropTable table)
-    {
-        ArgumentNullException.ThrowIfNull(room);
-        ArgumentNullException.ThrowIfNull(table);
-        Inventory inventory = room.Player.Inventory;
-        string? drop = table.Roll(room.Session.Random, inventory, file => PickupType.Read(room.Content, file).IsUsefulTo(inventory),
-            room.Session.Definition.PlayRules.DropRollOfNoneDrawnAgain);
-        return drop is null ? null : room.Session.Definition.DropLeft(room.Session, PickupType.Read(room.Content, drop));
-    }
-
     /// <summary>Gives the pickup to the player now, as something that reaches out for it does.</summary>
-    public void Collect()
+    public virtual void Collect()
     {
         Room room = _room ?? throw new InvalidOperationException("The pickup is not in a room.");
         if (room.IsLeaving(this))
@@ -216,7 +173,8 @@ public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Loo
     /// Plays one update: the pickup ages first, and is gone on the update its time ends, touched or not; otherwise it
     /// is collected if the player touches it.
     /// </summary>
-    internal void Step()
+    [ModName("take_turn")]
+    internal virtual void Step()
     {
         Room room = _room ?? throw new InvalidOperationException("The pickup is not in a room.");
         _left = _left.Stepped();
@@ -242,7 +200,7 @@ public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Loo
     }
 
     /// <summary>The middle of what of the room it takes up, where a look is told it was taken or ran out (#5311).</summary>
-    private PixelPosition Middle
+    protected virtual PixelPosition Middle
     {
         get
         {
@@ -252,8 +210,8 @@ public partial class Pickup : Node2D, IRoomEntity, Core.ISoundSource, Engine.Loo
     }
 
     /// <summary>It as a look is told of it as it is taken or runs out (#5311): what of the room it takes up and the colours of the pictures it shows, as they are now.</summary>
-    private Engine.Looks.ThingFacts LookFacts => new(Engine.Looks.LookRect.Of(Area), Engine.Looks.LookColour.OfShown(EntityNode.ChildrenOf<ActorVisual>(this)));
+    protected virtual Engine.Looks.ThingFacts LookFacts => new(Engine.Looks.LookRect.Of(Area), Engine.Looks.LookColour.OfShown(EntityNode.ChildrenOf<ActorVisual>(this)));
 
-    /// <inheritdoc/>
-    public void ShowPosition() => EntityNode.Show(this, Position);
+    /// <summary>Puts its node where it is, so that it is drawn there.</summary>
+    public virtual void ShowPosition() => EntityNode.Show(this, Position);
 }

@@ -3,6 +3,7 @@ using Engine.Actors.Components;
 using Engine.Collision;
 using Engine.Content;
 using Engine.Input;
+using Engine.Mods;
 using Engine.Shared;
 using Godot;
 
@@ -17,6 +18,7 @@ namespace Engine.World.Objects;
 /// <remarks>
 /// A station the player runs against is solid: the solid collider of its scene is given the station's own area.
 /// </remarks>
+[ModOverridable]
 public partial class Station : RoomObject, IShowsWork
 {
     /// <summary>What a station does when it has finished working.</summary>
@@ -69,7 +71,7 @@ public partial class Station : RoomObject, IShowsWork
         var named = new HashSet<string>(StringComparer.Ordinal);
         foreach (string amount in Values.Refills)
         {
-            if (!AmountName().IsMatch(amount) || !named.Add(amount))
+            if (!StationWords.AmountName().IsMatch(amount) || !named.Add(amount))
             {
                 throw new ContentException(DataFile,
                     $"refills \"{amount}\": each amount it fills is named once, as an amount's name is written.");
@@ -77,17 +79,13 @@ public partial class Station : RoomObject, IShowsWork
         }
     }
 
-    /// <summary>How an amount's name is written: lower-case words joined by underscores.</summary>
-    [System.Text.RegularExpressions.GeneratedRegex("^[a-z0-9]+(_[a-z0-9]+)*$")]
-    private static partial System.Text.RegularExpressions.Regex AmountName();
-
     /// <summary>What the station does.</summary>
     [Export]
-    public Does Kind { get; set; }
+    public virtual Does Kind { get; set; }
 
     /// <summary>How the player comes to use it.</summary>
     [Export]
-    public Use HowUsed { get; set; }
+    public virtual Use HowUsed { get; set; }
 
     /// <summary>
     /// Whether one who stands in it is taken on the update after the one they first stood plainly in it on, not on
@@ -95,118 +93,118 @@ public partial class Station : RoomObject, IShowsWork
     /// turn. Read only by a station used by standing in it.
     /// </summary>
     [Export]
-    public bool TakesOnUpdateAfter { get; set; }
+    public virtual bool TakesOnUpdateAfter { get; set; }
 
     /// <summary>The station's width and height, in pixels; its top-left is where it stands.</summary>
     [Export]
-    public Vector2I Size { get; set; } = new(32, 48);
+    public virtual Vector2I Size { get; set; } = new(32, 48);
 
     /// <summary>How many updates the station works for.</summary>
     [Export]
-    public int WorkUpdates { get; set; } = 60;
+    public virtual int WorkUpdates { get; set; } = 60;
 
     /// <summary>
     /// For a station that saves, how many updates it works for in place of <see cref="WorkUpdates"/> where the game has
     /// its saves made fast.
     /// </summary>
     [Export]
-    public int FastSaveUpdates { get; set; } = 60;
+    public virtual int FastSaveUpdates { get; set; } = 60;
 
     /// <summary>
     /// For a station that saves: the entry point of its room a game saved here resumes at. Empty for the station
     /// itself.
     /// </summary>
     [Export]
-    public string ResumesAt { get; set; } = "";
+    public virtual string ResumesAt { get; set; } = "";
 
     /// <summary>The message that asks whether to use it, by name, answered yes or no; empty when it does not ask.</summary>
     [Export]
-    public string AsksFirst { get; set; } = "";
+    public virtual string AsksFirst { get; set; } = "";
 
     /// <summary>The message shown once it has finished, by name; empty for none.</summary>
     [Export]
-    public string DoneMessage { get; set; } = "";
+    public virtual string DoneMessage { get; set; } = "";
 
     /// <summary>How many updates that message stays up before it can be dismissed.</summary>
     [Export]
-    public int MessageHoldUpdates { get; set; }
+    public virtual int MessageHoldUpdates { get; set; }
 
     /// <summary>
     /// Whether the game pauses, on its pause screen, once that message has been dismissed. The station then keeps
     /// hold of the player until that pause has ended.
     /// </summary>
     [Export]
-    public bool PausesAfter { get; set; }
+    public virtual bool PausesAfter { get; set; }
 
     /// <summary>
     /// For one that pauses the game, how many updates it waits before it does where its message is not shown
     /// (<see cref="Engine.Core.GameDefinition.ShowsDoneMessage"/>), keeping hold of the player meanwhile.
     /// </summary>
     [Export]
-    public int PauseWaitUpdates { get; set; }
+    public virtual int PauseWaitUpdates { get; set; }
 
     /// <summary>The data file of the timeline its visuals show at rest; empty for none.</summary>
     [Export(PropertyHint.File)]
-    public string RestTimeline { get; set; } = "";
+    public virtual string RestTimeline { get; set; } = "";
 
     /// <summary>
     /// The data file of the timeline its visuals show while it works; empty for a station whose display at rest runs
     /// on unbroken through its work.
     /// </summary>
     [Export(PropertyHint.File)]
-    public string WorkingTimeline { get; set; } = "";
+    public virtual string WorkingTimeline { get; set; } = "";
 
     /// <summary>
     /// The data file of the timeline its visuals show at rest once it has nothing more to do: a map station whose
     /// area's map is revealed. Empty for the one it shows at rest.
     /// </summary>
     [Export(PropertyHint.File)]
-    public string DoneTimeline { get; set; } = "";
+    public virtual string DoneTimeline { get; set; } = "";
 
     /// <summary>The data file of the timeline of an effect it leaves as it starts to work; empty for none.</summary>
     [Export(PropertyHint.File)]
-    public string WorkingEffect { get; set; } = "";
+    public virtual string WorkingEffect { get; set; } = "";
 
     /// <summary>
     /// The data file of the timeline of the effect it leaves instead when the player uses it from its right side;
     /// empty for the same one.
     /// </summary>
     [Export(PropertyHint.File)]
-    public string WorkingEffectOnRight { get; set; } = "";
+    public virtual string WorkingEffectOnRight { get; set; } = "";
 
     /// <summary>Where that effect is left, in pixels from where the station stands.</summary>
     [Export]
-    public Vector2I WorkingEffectAt { get; set; }
+    public virtual Vector2I WorkingEffectAt { get; set; }
 
     /// <summary>
     /// Whether that effect holds one of the room's places for what its enemies launch and leave, and so is not left
     /// when none is free (<see cref="Room.Spawn(Node2D)"/>). It does not, unless the station says.
     /// </summary>
     [Export]
-    public bool WorkingEffectHoldsPlace { get; set; }
+    public virtual bool WorkingEffectHoldsPlace { get; set; }
 
     /// <summary>The sound of it starting to work, by name; empty for none.</summary>
     [Export]
-    public string StartSound { get; set; } = "";
+    public virtual string StartSound { get; set; } = "";
 
     /// <summary>
     /// The sound that cuts its start sound short, by name, asked for as its work ends before that sound would have: as
     /// a save made unasked is left, or a fast save is done (<see cref="SaveEase"/>). Empty for none.
     /// </summary>
     [Export]
-    public string StopSound { get; set; } = "";
+    public virtual string StopSound { get; set; } = "";
 
     /// <summary>The sound of it finishing, by name; empty for none.</summary>
     [Export]
-    public string DoneSound { get; set; } = "";
+    public virtual string DoneSound { get; set; } = "";
 
     /// <summary>How many updates after it has finished that sound is asked for; none for the update it finishes on.</summary>
     [Export]
-    public int DoneSoundAfter { get; set; }
+    public virtual int DoneSoundAfter { get; set; }
 
     /// <summary>How many updates after it has finished it takes no one: until it has come back to rest.</summary>
     [Export]
-    public int RestUpdates { get; set; }
+    public virtual int RestUpdates { get; set; }
 
     /// <summary>The updates of its work still to come, while it is busy.</summary>
     private Countdown _working = Countdown.Over;
@@ -280,15 +278,11 @@ public partial class Station : RoomObject, IShowsWork
     /// <summary>Whether its first update in the room is still to come: what it showed as the room was set up stands through that one.</summary>
     private bool _beforeFirstUpdate;
 
-    /// <inheritdoc/>
-    public float? WorkDone => _finished ? 1 : _busy ? 1 - _working.Remaining / (float)_workLength : null;
-
-    /// <summary>The fact recorded when an area's map is revealed, for <paramref name="area"/>.</summary>
-    /// <param name="area">The area's name, as the world's layout gives it to a room.</param>
-    public static string MapRevealedFact(string area) => $"map revealed: {area}";
+    /// <summary>How much of its work it has done, from 0 to 1; none while it is not working.</summary>
+    public virtual float? WorkDone => _finished ? 1 : _busy ? 1 - _working.Remaining / (float)_workLength : null;
 
     /// <summary>The region of the room the station covers.</summary>
-    public PixelRect Area => new(Position.X.Whole, Position.Y.Whole, Size.X, Size.Y);
+    public virtual PixelRect Area => new(Position.X.Whole, Position.Y.Whole, Size.X, Size.Y);
 
     /// <inheritdoc/>
     protected override void OnEnterRoom()
@@ -485,18 +479,19 @@ public partial class Station : RoomObject, IShowsWork
     /// Whether the station asks before it works: one that has a question, unless it saves and the game has its saves
     /// made without one (<see cref="SaveEase.NoPrompt"/>).
     /// </summary>
-    private bool Asks => AsksFirst.Length > 0 && !Eases(SaveEase.NoPrompt);
+    protected virtual bool Asks => AsksFirst.Length > 0 && !Eases(SaveEase.NoPrompt);
 
     /// <summary>
     /// Whether the station has a question and the game has it skipped (<see cref="SaveEase.NoPrompt"/>).
     /// </summary>
-    private bool SkipsQuestion => AsksFirst.Length > 0 && Eases(SaveEase.NoPrompt);
+    protected virtual bool SkipsQuestion => AsksFirst.Length > 0 && Eases(SaveEase.NoPrompt);
 
     /// <summary>
     /// Whether it saves, and the game eases its saves so now (<see cref="Engine.Core.GameDefinition.SaveEaseOf"/>).
     /// </summary>
     /// <param name="ease">One way a save may be eased, as that it is made without its question.</param>
-    private bool Eases(SaveEase ease) => Kind == Does.Saves && Room.Session.Definition.SaveEaseOf(Room.Session).HasFlag(ease);
+    /// <returns>True where it does.</returns>
+    protected virtual bool Eases(SaveEase ease) => Kind == Does.Saves && Room.Session.Definition.SaveEaseOf(Room.Session).HasFlag(ease);
 
     /// <summary>
     /// Whether the player, held by a save made unasked, asks to leave it on this update: a press of left, right or
@@ -504,7 +499,8 @@ public partial class Station : RoomObject, IShowsWork
     /// see this update's (<see cref="Player.SeeInput"/>).
     /// </summary>
     /// <param name="player">Who it holds, asked for the input they were shown on this update.</param>
-    private static bool LeavesUnaskedSave(Player player)
+    /// <returns>True where they ask to.</returns>
+    protected virtual bool LeavesUnaskedSave(Player player)
     {
         GameInput input = player.InputBefore;
         return input.WasPressed(GameAction.Left) || input.WasPressed(GameAction.Right) || input.WasPressed(GameAction.Jump);
@@ -515,7 +511,7 @@ public partial class Station : RoomObject, IShowsWork
     /// </summary>
     /// <param name="effect">The data file of the effect its work is to leave; empty for none.</param>
     /// <param name="held">Whether it holds the player already.</param>
-    private void AskOrBegin(string effect, bool held)
+    protected virtual void AskOrBegin(string effect, bool held)
     {
         if (Asks)
         {
@@ -532,7 +528,7 @@ public partial class Station : RoomObject, IShowsWork
     /// Ends what its work began before they would have ended on their own: puts away the effect its work showed, where
     /// it showed one and it is still shown, and cuts its start sound short (<see cref="StopSound"/>).
     /// </summary>
-    private void CutWorkShort()
+    protected virtual void CutWorkShort()
     {
         Sound(StopSound);
         if (_workingEffect is { } effect && IsInstanceValid(effect) && !effect.IsQueuedForDeletion() && !Room.IsLeaving(effect))
@@ -547,7 +543,7 @@ public partial class Station : RoomObject, IShowsWork
     /// </summary>
     /// <param name="effect">The data file of the effect its work is to leave after a yes; empty for none.</param>
     /// <param name="held">Whether it holds the player already, and so lets go of them after a no.</param>
-    private void Ask(string effect, bool held)
+    protected virtual void Ask(string effect, bool held)
     {
         _asking = true;
         Room.Session.RequestQuestion(AsksFirst, yes =>
@@ -592,7 +588,8 @@ public partial class Station : RoomObject, IShowsWork
     /// station and against it, aiming straight ahead.
     /// </summary>
     /// <param name="player">Who may have run into it, their move of this update made.</param>
-    private Facing? SideRunAgainst(Player player)
+    /// <returns>The side; none when they have not.</returns>
+    protected virtual Facing? SideRunAgainst(Player player)
     {
         if (!player.MovedAgainstWall || player.Aim != Aim.Forward)
             return null;
@@ -608,7 +605,8 @@ public partial class Station : RoomObject, IShowsWork
 
     /// <summary>Whether the player stands against either side of the station, whatever they do there.</summary>
     /// <param name="player">Whose body is looked at: whether its left or right edge meets the station's, level with it.</param>
-    private bool Beside(Player player)
+    /// <returns>True while they do.</returns>
+    protected virtual bool Beside(Player player)
     {
         PixelRect area = Area, body = player.BodyRect;
         return body.Bottom > area.Top && body.Top < area.Bottom && (body.Right == area.Left || body.Left == area.Right);
@@ -619,7 +617,7 @@ public partial class Station : RoomObject, IShowsWork
     /// runs against it is held as they stood against it, and goes on so as they are let go.
     /// </summary>
     /// <param name="player">Who is to use it, put in the state of one using a station until they are let go.</param>
-    private void Hold(Player player)
+    protected virtual void Hold(Player player)
     {
         bool standsIn = HowUsed == Use.StandingIn;
         // Only the whole of their place across is moved, to its middle: what they had of a pixel is kept, across and down.
@@ -630,7 +628,7 @@ public partial class Station : RoomObject, IShowsWork
 
     /// <summary>Begins its work: the save asked for, unless it is one made unasked, its working look and sound begun, and its effect left.</summary>
     /// <param name="effect">The data file of the effect's timeline; empty for none.</param>
-    private void BeginWork(string effect)
+    protected virtual void BeginWork(string effect)
     {
         // A save is made as the work begins, its question answered: what the work
         // then shows and sounds comes after it, and a game ended meanwhile is saved all the same.
@@ -654,7 +652,7 @@ public partial class Station : RoomObject, IShowsWork
     }
 
     /// <summary>Asks for the game to be saved, to resume at this station or at the entry point it names.</summary>
-    private void RequestSave() => Room.Session.RequestSave(Room.SceneFilePath, ResumesAt.Length > 0 ? ResumesAt : Name);
+    protected virtual void RequestSave() => Room.Session.RequestSave(Room.SceneFilePath, ResumesAt.Length > 0 ? ResumesAt : Name);
 
     /// <summary>
     /// Whether the station has anything to do for the player: a refill station does nothing for one who is full,
@@ -662,6 +660,7 @@ public partial class Station : RoomObject, IShowsWork
     /// revealed.
     /// </summary>
     /// <param name="player">Who would use it, whose inventory says whether they are full.</param>
+    /// <returns>True where it has something to do.</returns>
     protected virtual bool CanBeUsed(Player player) => Kind switch
     {
         Does.Refills => Values.WorksWhenFull || Values.Refills.Any(amount => !player.Inventory.IsFull(amount)),
@@ -670,15 +669,15 @@ public partial class Station : RoomObject, IShowsWork
     };
 
     /// <summary>Whether the map of the area the room lies in has been revealed.</summary>
-    private bool MapIsRevealed => Room.Place.Area.Length > 0 && Room.Session.Progress.Has(MapRevealedFact(Room.Place.Area));
+    protected virtual bool MapIsRevealed => Room.Place.Area.Length > 0 && Room.Session.Progress.Has(StationWords.MapRevealedFact(Room.Place.Area));
 
     /// <summary>Shows the station at rest: as one with nothing more to do, where it has a look for that and it is so.</summary>
-    private void ShowAtRest() =>
+    protected virtual void ShowAtRest() =>
         Show(DoneTimeline.Length > 0 && Kind == Does.RevealsMap && MapIsRevealed ? DoneTimeline : RestTimeline);
 
     /// <summary>Grants or records the station's result.</summary>
     /// <param name="player">Who used it, whose inventory a refill fills.</param>
-    private void Finish(Player player)
+    protected virtual void Finish(Player player)
     {
         switch (Kind)
         {
@@ -690,7 +689,7 @@ public partial class Station : RoomObject, IShowsWork
             case Does.RevealsMap:
                 if (Room.Place.Area.Length == 0)
                     throw new InvalidOperationException($"The map station \"{Name}\" is in a room that is in no area.");
-                Room.Session.Progress.Record(MapRevealedFact(Room.Place.Area));
+                Room.Session.Progress.Record(StationWords.MapRevealedFact(Room.Place.Area));
                 break;
             case Does.Refills:
                 foreach (string amount in Values.Refills)
@@ -703,7 +702,7 @@ public partial class Station : RoomObject, IShowsWork
 
     /// <summary>Starts its visuals on a timeline; empty leaves them as they are.</summary>
     /// <param name="timeline">The timeline's data file, played from its start.</param>
-    private void Show(string timeline)
+    protected virtual void Show(string timeline)
     {
         if (timeline.Length == 0)
             return;

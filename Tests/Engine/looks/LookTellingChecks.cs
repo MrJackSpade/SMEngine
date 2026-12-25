@@ -833,7 +833,7 @@ public sealed class LookTellingChecks
         PickupType type = PickupType.Read(world.Assets.Library, "pickups/rocket.json");
 
         // Out of the player's reach, it runs out on its fifth update: told it ran out, then, and not taken.
-        var lying = Pickup.Of(type, PixelPosition.FromWhole(200, 70));
+        var lying = Pickups.Of(type, PixelPosition.FromWhole(200, 70));
         world.Room.Spawn(lying);
         PixelRect lay = lying.Area;
         for (int update = 0; update < 4; update++)
@@ -848,7 +848,7 @@ public sealed class LookTellingChecks
         Expect.Equal(0, world.Room.Pickups.Count);
 
         // At the player, it is taken on the next update, and told then.
-        var drop = Pickup.Of(type, PixelPosition.FromWhole(42, 70));
+        var drop = Pickups.Of(type, PixelPosition.FromWhole(42, 70));
         world.Room.Spawn(drop);
         world.Room.Looks!.AfterUpdate(played: true);
         PixelRect area = drop.Area;
@@ -991,7 +991,7 @@ public sealed class LookTellingChecks
         using var world = new StandInWorld(Rows).StartAt(40, 80);
         Begin(world, mod);
         var hit = new Hit(0, HitSide.Enemies, HitKind.Contact);
-        world.Room.Spawn(Projectile.Of(hit, PixelPosition.FromWhole(60, 50), PixelVelocity.Zero, new ProjectileSettings(), null));
+        world.Room.Spawn(Projectiles.Of(hit, PixelPosition.FromWhole(60, 50), PixelVelocity.Zero, new ProjectileSettings(), null));
         world.Room.Looks!.DrawFrame();
 
         var shot = new FiledShot { Name = "Pellet" };

@@ -92,7 +92,7 @@ public sealed class ProjectileCourseChecks
         using var world = new StandInWorld(OpenRoom).StartAt(40, 80);
         world.Setup();
         var settings = new ProjectileSettings { Course = new EasedCourse(PixelVelocity.Zero, Whole(1)), MeetingTerrain = ProjectileTerrain.PassesThrough };
-        Projectile projectile = Projectile.Of(new Hit(1, HitSide.Enemies, HitKind.Contact), PixelPosition.FromWhole(150, 30), new PixelVelocity(Whole(4), Pixels.Zero), settings, null);
+        Projectile projectile = Projectiles.Of(new Hit(1, HitSide.Enemies, HitKind.Contact), PixelPosition.FromWhole(150, 30), new PixelVelocity(Whole(4), Pixels.Zero), settings, null);
         Expect.True(world.Room.Spawn(projectile));
 
         world.Step(10);

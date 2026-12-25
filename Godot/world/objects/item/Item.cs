@@ -1,6 +1,7 @@
 using Engine.Actors;
 using Engine.Actors.Components;
 using Engine.Collision;
+using Engine.Mods;
 using Engine.Shared;
 using Godot;
 
@@ -20,10 +21,11 @@ namespace Engine.World.Objects;
 /// in the room until it does.
 /// </para>
 /// </summary>
+[ModOverridable]
 public partial class Item : RoomObject, IFinishesAfterMessages
 {
     /// <summary>How far its pickup has gone.</summary>
-    private enum Stage
+    protected internal enum Stage
     {
         /// <summary>It lies in the room, covered or not, and has not been collected.</summary>
         Lying,
@@ -44,24 +46,27 @@ public partial class Item : RoomObject, IFinishesAfterMessages
     /// </summary>
     private bool _touched;
 
+    /// <summary>Whether it lies in the room, covered or not, and has not been collected.</summary>
+    internal virtual bool LiesUntaken => _stage == Stage.Lying;
+
     /// <summary>Something of the room told as its pickup ends; nothing when it names nothing.</summary>
     [Export]
-    public NodePath Tells { get; set; } = new();
+    public virtual NodePath Tells { get; set; } = new();
 
     /// <summary>What <see cref="Tells"/> is told.</summary>
     [Export]
-    public string TellsWhat { get; set; } = "";
+    public virtual string TellsWhat { get; set; } = "";
 
     /// <summary>
     /// The data file of the item type authored here: the template of the world's layout, which play asks what lies here
     /// (<see cref="WorldLayout.ItemAt"/>).
     /// </summary>
     [Export(PropertyHint.File)]
-    public string TypeFile { get; set; } = "";
+    public virtual string TypeFile { get; set; } = "";
 
     /// <summary>Its width and height, in pixels; it is centred on where it stands.</summary>
     [Export]
-    public Vector2I Size { get; set; } = new(16, 16);
+    public virtual Vector2I Size { get; set; } = new(16, 16);
 
     /// <summary>What it is, by the world's layout and not by <see cref="TypeFile"/>; null before it enters its room.</summary>
     private ItemType? _type;
@@ -73,16 +78,16 @@ public partial class Item : RoomObject, IFinishesAfterMessages
     private PixelRect? _held;
 
     /// <summary>The item's type.</summary>
-    public ItemType Type => _type ?? throw new InvalidOperationException($"The item \"{Name}\" is not in a room.");
+    public virtual ItemType Type => _type ?? throw new InvalidOperationException($"The item \"{Name}\" is not in a room.");
 
     /// <summary>The pixels the item covers, in the room.</summary>
-    public PixelRect Area => PixelRect.Around(Position.X.Whole, Position.Y.Whole, Size.X / 2, Size.Y / 2);
+    public virtual PixelRect Area => PixelRect.Around(Position.X.Whole, Position.Y.Whole, Size.X / 2, Size.Y / 2);
 
     /// <summary>
     /// Whether something covers the item, so that it can be neither seen nor touched: terrain, or a barrier that
     /// stands over it and has not finished opening, however passable the barrier is as it opens.
     /// </summary>
-    public bool IsCovered => Room.Terrain.IsSolidIn(Area, SlopeTreatment.Wall)
+    public virtual bool IsCovered => Room.Terrain.IsSolidIn(Area, SlopeTreatment.Wall)
         || Room.Objects.OfType<Barrier>().Any(barrier => !barrier.HasOpened && barrier.Covers(Area));
 
     /// <summary>
@@ -90,7 +95,7 @@ public partial class Item : RoomObject, IFinishesAfterMessages
     /// in a container and over no item in the open or hidden in scenery. It is collected as its type has
     /// one so held (<see cref="ItemType.InShell"/>).
     /// </summary>
-    public bool LiesInShell => Room.Objects.OfType<Barrier>().Any(barrier => barrier.Covers(Area));
+    public virtual bool LiesInShell => Room.Objects.OfType<Barrier>().Any(barrier => barrier.Covers(Area));
 
     /// <inheritdoc/>
     protected override void OnEnterRoom()
@@ -125,27 +130,6 @@ public partial class Item : RoomObject, IFinishesAfterMessages
             ShowNoLook();
         _held = Area;
         Room.Collision.HoldBlock(Area);
-    }
-
-    /// <summary>
-    /// Strikes the items of <paramref name="room"/> that lie, uncovered, in <paramref name="square"/> with
-    /// <paramref name="hit"/>, as what strikes the room's blocks there strikes the block an item lies in: one whose type
-    /// is struck by a kind the hit carries (<see cref="ItemType.StruckBy"/>) raises a room object, which takes one of
-    /// the room's object places for one turn and does nothing more, as players see a bombed item fill them while the
-    /// room's objects are held still (#4108).
-    /// </summary>
-    /// <param name="room">The room struck, whose object places the items struck take.</param>
-    /// <param name="hit">What strikes, of which only the kinds count.</param>
-    /// <param name="square">Where it strikes, in the room's pixels; an item it overlaps at all is struck.</param>
-    public static void StrikeIn(Room room, Hit hit, PixelRect square)
-    {
-        ArgumentNullException.ThrowIfNull(room);
-        ArgumentNullException.ThrowIfNull(hit);
-        foreach (Item item in room.Objects.OfType<Item>())
-        {
-            if (item._stage == Stage.Lying && item.Area.Overlaps(square) && !item.IsCovered && hit.CarriesAny(item.Type.StruckBy))
-                room.ObjectPlaces.TakeForOneTurn();
-        }
     }
 
     /// <summary>
@@ -243,8 +227,8 @@ public partial class Item : RoomObject, IFinishesAfterMessages
         Room.FinishAfterMessages(this);
     }
 
-    /// <inheritdoc/>
-    public void FinishAfterMessages()
+    /// <summary>Ends its pickup, once every message shown for it has been read.</summary>
+    public virtual void FinishAfterMessages()
     {
         foreach (ActorVisual visual in EntityNode.ChildrenOf<ActorVisual>(this))
             visual.SetShown(false);

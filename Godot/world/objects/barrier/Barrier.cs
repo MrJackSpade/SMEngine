@@ -1,6 +1,7 @@
 using Engine.Actors.Components;
 using Engine.Collision;
 using Engine.Content;
+using Engine.Mods;
 using Engine.Shared;
 using Godot;
 
@@ -33,6 +34,7 @@ namespace Engine.World.Objects;
 /// "plain_" before each of those names where its data has one, and is opened by the kinds its data lists under
 /// "plain_opened_by", or by any hit where it lists none: a red door's cap comes back as a blue one.
 /// </remarks>
+[ModOverridable]
 public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Actors.Components.IDarkened, ISetInRock
 {
     /// <inheritdoc/>
@@ -68,14 +70,14 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     }
 
     /// <summary>The amount each accepted hit kind takes off, by the kind's name. A kind not listed does nothing.</summary>
-    public Dictionary<string, int> DamagedBy { get; set; } = [];
+    public virtual Dictionary<string, int> DamagedBy { get; set; } = [];
 
     /// <summary>The sound of a hit it does not take, by name; empty for none.</summary>
-    public string RefusedSound { get; set; } = "";
+    public virtual string RefusedSound { get; set; } = "";
 
     /// <summary>A condition that holds the barrier shut while it is false; null when nothing does.</summary>
     [Export]
-    public Condition? HeldShutBy { get; set; }
+    public virtual Condition? HeldShutBy { get; set; }
 
     /// <summary>
     /// A condition that holds the barrier open while it is true, from the room's setting up on: it stands open,
@@ -85,34 +87,34 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// the player until something has happened is held so.
     /// </summary>
     [Export]
-    public Condition? HeldOpenBy { get; set; }
+    public virtual Condition? HeldOpenBy { get; set; }
 
     /// <summary>
     /// Whether one let go (<see cref="HeldOpenBy"/>) waits to be shut until the player is clear of where it stands, so
     /// that it never shuts on them.
     /// </summary>
     [Export]
-    public bool ShutsOnceClear { get; set; }
+    public virtual bool ShutsOnceClear { get; set; }
 
     /// <summary>What an open barrier does.</summary>
     [Export]
-    public ComesBackWhen ComesBack { get; set; } = ComesBackWhen.NextSetup;
+    public virtual ComesBackWhen ComesBack { get; set; } = ComesBackWhen.NextSetup;
 
     /// <summary>How the barrier is set up once it has been opened and remembered.</summary>
     [Export]
-    public RememberedAsWhat Remembered { get; set; }
+    public virtual RememberedAsWhat Remembered { get; set; }
 
     /// <summary>The fact that, once recorded, has it set up plain, as one opened and remembered so (<see cref="RememberedAsWhat.Plain"/>); empty for none.</summary>
     [Export]
-    public string PlainOnce { get; set; } = "";
+    public virtual string PlainOnce { get; set; } = "";
 
     /// <summary>The things told when it opens.</summary>
     [Export]
-    public Godot.Collections.Array<NodePath> TellsWhenOpened { get; set; } = [];
+    public virtual Godot.Collections.Array<NodePath> TellsWhenOpened { get; set; } = [];
 
     /// <summary>What they are told.</summary>
     [Export]
-    public string TellsWhat { get; set; } = "open";
+    public virtual string TellsWhat { get; set; } = "open";
 
     /// <summary>
     /// The entry point of its room whose use has it stand open as the room is set up and close behind the player:
@@ -120,7 +122,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// until the step of that look that shuts it. One that is open anyway stays open. Empty for none.
     /// </summary>
     [Export]
-    public string ClosesBehindEntry { get; set; } = "";
+    public virtual string ClosesBehindEntry { get; set; } = "";
 
     /// <summary>
     /// How near the player must come, in whole pixels both across and down from where it stands, for it to open by
@@ -131,7 +133,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// held shut, shows itself shutting.
     /// </summary>
     [Export]
-    public int OpensWhenNear { get; set; }
+    public virtual int OpensWhenNear { get; set; }
 
     /// <summary>Whether it is shut and has yet to show itself on its first turn (<see cref="Engine.Values.BarrierValues.ShownOnFirstTurn"/>).</summary>
     private bool _unshown;
@@ -186,17 +188,18 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     private readonly HashSet<HitKind> _plainOpenedBy = [];
 
     /// <summary>Whether the barrier is open.</summary>
-    public bool IsOpen { get; private set; }
+    public virtual bool IsOpen { get; private set; }
 
     /// <summary>Whether the barrier is open and has finished showing itself opening.</summary>
-    public bool HasOpened => IsOpen && !_opening;
+    public virtual bool HasOpened => IsOpen && !_opening;
 
     /// <summary>Whether the barrier's solid part, where it stands, lies over any of <paramref name="area"/>, blocking just now or not.</summary>
     /// <param name="area">A part of the room, in its pixels, as what an item takes up or the player's body.</param>
-    public bool Covers(PixelRect area) => EntityNode.ColliderOf(this, ColliderRole.Solid) is { } solid && solid.RoomRect.Overlaps(area);
+    /// <returns>True where it lies over any of it.</returns>
+    public virtual bool Covers(PixelRect area) => EntityNode.ColliderOf(this, ColliderRole.Solid) is { } solid && solid.RoomRect.Overlaps(area);
 
     /// <summary>Whether the barrier is held shut by its condition right now.</summary>
-    public bool IsSealed => !IsOpen && ConditionHoldsShut;
+    public virtual bool IsSealed => !IsOpen && ConditionHoldsShut;
 
     /// <summary>Whether what of it gives off light gives none now: while it is held shut, unless its kind says otherwise.</summary>
     public virtual bool IsDark => IsSealed;
@@ -205,7 +208,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// Whether its condition would hold it shut right now, open or not. One set up plain, opened once and
     /// remembered, is held by no condition any more.
     /// </summary>
-    private bool ConditionHoldsShut => !_plain && HeldShutBy is not null && !HeldShutBy.IsTrue(Room);
+    protected virtual bool ConditionHoldsShut => !_plain && HeldShutBy is not null && !HeldShutBy.IsTrue(Room);
 
     /// <inheritdoc/>
     protected override void ReadValues(ContentLibrary content)
@@ -300,7 +303,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     }
 
     /// <summary>Shows the look it rests in as it stands: open, held shut (shutting first where it shows that), or closed.</summary>
-    private void ShowAsItStands() => Show(IsOpen ? "open" : IsSealed ? _timelines.Has("sealing") ? "sealing" : "sealed" : "closed");
+    protected virtual void ShowAsItStands() => Show(IsOpen ? "open" : IsSealed ? _timelines.Has("sealing") ? "sealing" : "sealed" : "closed");
 
     /// <summary>
     /// What its data says of the hits that take no notice of it or that it swallows ("reactions", as an enemy's are
@@ -309,14 +312,19 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// </summary>
     private Reactions _reactions = Reactions.None;
 
-    /// <inheritdoc/>
-    public bool IsHitBy(HitSide side) => side != HitSide.Enemies && !IsOpen && !_unshown;
+    /// <summary>Whether hits of a side can land on it now: not the enemies', and none while it is open or not shown yet.</summary>
+    /// <param name="side">Whose hit it is: the player's, the enemies' or the room's.</param>
+    /// <returns>True where one can.</returns>
+    public virtual bool IsHitBy(HitSide side) => side != HitSide.Enemies && !IsOpen && !_unshown;
 
     /// <summary>Its blocks are the room's.</summary>
-    public bool IsOfTheRoom => true;
+    public virtual bool IsOfTheRoom => true;
 
-    /// <inheritdoc/>
-    public HitResult TakeHit(Hit hit, Collider part)
+    /// <summary>Takes a hit that landed on it, which opens it, wears it down or does nothing, as its data says of the hit's kinds.</summary>
+    /// <param name="hit">The hit.</param>
+    /// <param name="part">The part of it the hit landed on.</param>
+    /// <returns>What became of the hit.</returns>
+    public virtual HitResult TakeHit(Hit hit, Collider part)
     {
         if (IsOpen)
             return HitResult.Ignored;
@@ -362,7 +370,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// taken once the player's shots have all moved, before the player moves, and it takes one that came later as its
     /// own turn begins.
     /// </summary>
-    internal void TakeLastHit()
+    internal virtual void TakeLastHit()
     {
         if (_lastHit is > 0 and int damage && !IsOpen)
             TakeDamage(damage);
@@ -371,7 +379,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
 
     /// <summary>Takes <paramref name="damage"/> from the last hit that came to it: hurt by it, or opened once its health is gone.</summary>
     /// <param name="damage">How much of its health goes, above zero.</param>
-    private void TakeDamage(int damage)
+    protected virtual void TakeDamage(int damage)
     {
         _health -= damage;
         if (_health > 0)
@@ -388,7 +396,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// Has the barrier stand open already, gone from the room, with no opening to show and nothing told or remembered:
     /// as one remembered open is set up, and as play begun in a room where it was opened before finds it.
     /// </summary>
-    internal void StandOpen()
+    internal virtual void StandOpen()
     {
         IsOpen = true;
         SetSolid(false);
@@ -396,7 +404,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     }
 
     /// <summary>Opens the barrier: it stops blocking, is recorded as gone, and is remembered if it is one that is.</summary>
-    public void Open()
+    public virtual void Open()
     {
         if (IsOpen)
             return;
@@ -428,13 +436,13 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     }
 
     /// <summary>Tells everything it tells when it opens.</summary>
-    private void Tell()
+    protected virtual void Tell()
     {
         this.Tell(TellsWhenOpened, TellsWhat);
     }
 
     /// <summary>Closes the barrier at full strength.</summary>
-    public void Close()
+    public virtual void Close()
     {
         if (!IsOpen)
             return;
@@ -444,7 +452,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
 
     /// <summary>Shuts it where it stands, at full strength, whatever it goes on showing; its closing is heard unless <paramref name="heard"/> says not.</summary>
     /// <param name="heard">Whether its closing sound is asked for.</param>
-    private void Shut(bool heard = true)
+    protected virtual void Shut(bool heard = true)
     {
         IsOpen = false;
         _opening = false;
@@ -504,7 +512,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     }
 
     /// <summary>Whether the player is nearer than <see cref="OpensWhenNear"/> both across and down, by the whole pixels each stands on.</summary>
-    private bool PlayerIsNear =>
+    protected virtual bool PlayerIsNear =>
         Math.Abs(Room.Player.Position.X.Whole - Position.X.Whole) < OpensWhenNear &&
         Math.Abs(Room.Player.Position.Y.Whole - Position.Y.Whole) < OpensWhenNear;
 
@@ -513,7 +521,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// played from this very update. Coming out of a look it rests in, it looks about it: shut, it opens if the
     /// player is near and nothing holds it shut; open, it closes if they are not near, or if it is held shut.
     /// </summary>
-    private void FollowNearLook()
+    protected virtual void FollowNearLook()
     {
         switch (_showingName)
         {
@@ -570,7 +578,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// takes its turn: its solid part stands out the update, stopping the player once more, and is taken away as its
     /// next turn begins. Nothing else of it is met from now on.
     /// </summary>
-    private void LetThrough()
+    protected virtual void LetThrough()
     {
         if (!ActsWithEnemies)
         {
@@ -593,7 +601,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// be read until its own turn runs.
     /// </summary>
     /// <param name="what">"open", "close" or "toggle"; any other word is an error once it is taken up.</param>
-    public void Triggered(string what)
+    public virtual void Triggered(string what)
     {
         ArgumentNullException.ThrowIfNull(what);
         if (Room.HoldsStill(Stopped.Objects))
@@ -608,7 +616,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// <summary>Does what it is told: opens, closes, or toggles between them.</summary>
     /// <param name="what">"open", "close" or "toggle", which is lost on one that has not come to rest.</param>
     /// <exception cref="ArgumentException">It is any other word.</exception>
-    private void TakeUp(string what)
+    protected virtual void TakeUp(string what)
     {
         switch (what)
         {
@@ -636,7 +644,8 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
 
     /// <summary>How much a hit takes off: the most that any kind it carries takes off, or what any hit does.</summary>
     /// <param name="hit">What struck it, of which only the kinds count, not its own damage.</param>
-    private int DamageFrom(Hit hit)
+    /// <returns>How much is taken off; none for a hit it does not answer.</returns>
+    protected virtual int DamageFrom(Hit hit)
     {
         int most = 0;
         bool listed = false;
@@ -656,7 +665,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// way on the update after its last, as a frame of it gives way to the next: one that opens stops blocking then,
     /// and what follows shows from that update.
     /// </summary>
-    private void StepLook()
+    protected virtual void StepLook()
     {
         if (_showing is null)
             return;
@@ -722,12 +731,13 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
 
     /// <summary>Whether the next step of <paramref name="showing"/> would shut it, let go, on a player it is to wait for.</summary>
     /// <param name="showing">What plays its look, held where it is while this says so.</param>
-    private bool WaitsToShut(TimelinePlayer showing) =>
+    /// <returns>True while it is to wait.</returns>
+    protected virtual bool WaitsToShut(TimelinePlayer showing) =>
         ShutsOnceClear && IsOpen && _showingName == "let_go" && showing.IsAtStepStart && showing.Current.Cues.Contains("shut") && Covers(Room.Player.BodyRect);
 
     /// <summary>Takes up the look of that name and plays its first update on this one.</summary>
     /// <param name="name">The look's name, as <see cref="Show"/> takes it.</param>
-    private void Take(string name)
+    protected virtual void Take(string name)
     {
         Show(name);
         if (_showing is not null)
@@ -736,7 +746,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
 
     /// <summary>Shows the timeline of that name, if its data has one; a look it has none for falls back to "closed" or shows nothing.</summary>
     /// <param name="name">The look, as "closed" or "opening"; a plain barrier's own timeline for it is found by this name too.</param>
-    private void Show(string name)
+    protected virtual void Show(string name)
     {
         // A plain one has its own timeline for a look, where its data gives one.
         string Named(string look) => _plain && _timelines.Has("plain_" + look) ? "plain_" + look : look;
@@ -777,7 +787,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// ("close_sound") or any sound by name ("sound:").
     /// </summary>
     /// <param name="cues">The cues of the step just reached, done in order; one it does not know is passed over.</param>
-    private void StandAs(IEnumerable<string> cues)
+    protected virtual void StandAs(IEnumerable<string> cues)
     {
         const string height = "solid_height:", ends = "solid_ends:";
         foreach (string cue in cues)
@@ -823,7 +833,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     private PixelRect? _solidWhole;
 
     /// <summary>The second of its solid colliders, which is the far end of a solid part that is only its two ends.</summary>
-    private Collider? FarSolid => EntityNode.CollidersOf(this).Where(collider => collider.Role == ColliderRole.Solid).Skip(1).FirstOrDefault();
+    protected virtual Collider? FarSolid => EntityNode.CollidersOf(this).Where(collider => collider.Role == ColliderRole.Solid).Skip(1).FirstOrDefault();
 
     /// <summary>
     /// Makes its solid part only <paramref name="each"/> pixels at each end of its length, down it when it is taller
@@ -831,7 +841,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
     /// solid collider of its own, which a barrier that stands so must have.
     /// </summary>
     /// <param name="each">How many pixels long each end is; zero for a solid part that is whole.</param>
-    private void ShapeSolidEnds(int each)
+    protected virtual void ShapeSolidEnds(int each)
     {
         if (EntityNode.ColliderOf(this, ColliderRole.Solid) is not { } near || _solidWhole is not { } whole)
             return;
@@ -856,7 +866,7 @@ public partial class Barrier : RoomObject, IHittable, ITriggerTarget, Engine.Act
 
     /// <summary>Turns the barrier's solid and its hurtboxes on or off together.</summary>
     /// <param name="solid">Whether it stands in the way, and can be hit, from now on.</param>
-    private void SetSolid(bool solid)
+    protected virtual void SetSolid(bool solid)
     {
         _solidStandsOut = false;
         foreach (Collider collider in EntityNode.CollidersOf(this))

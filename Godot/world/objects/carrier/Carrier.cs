@@ -1,5 +1,6 @@
 using Engine.Actors;
 using Engine.Input;
+using Engine.Mods;
 using Engine.Shared;
 using Godot;
 
@@ -16,6 +17,7 @@ namespace Engine.World.Objects;
 /// the name its <see cref="Ride"/> gives: the carrier of that name in the room reached begins at the far end of its
 /// own line with the player on it, comes to its home, and lets them go there.
 /// </remarks>
+[ModOverridable]
 public partial class Carrier : RoomObject
 {
     /// <summary>How a carrier comes to take the player.</summary>
@@ -40,46 +42,47 @@ public partial class Carrier : RoomObject
 
     /// <summary>The size of the area the player stands in to be taken, in pixels, about its place.</summary>
     [Export]
-    public Vector2I Size { get; set; } = new(32, 16);
+    public virtual Vector2I Size { get; set; } = new(32, 16);
 
     /// <summary>How it comes to take the player.</summary>
     [Export]
-    public Taking Takes { get; set; } = Taking.StoodOn;
+    public virtual Taking Takes { get; set; } = Taking.StoodOn;
 
     /// <summary>The action that asks it, by its name, where it takes the player when asked.</summary>
     [Export]
-    public string AskedBy { get; set; } = "up";
+    public virtual string AskedBy { get; set; } = "up";
 
     /// <summary>Where the player's place is held, from the carrier's own, in pixels.</summary>
     [Export]
-    public Vector2I HoldsAt { get; set; }
+    public virtual Vector2I HoldsAt { get; set; }
 
     /// <summary>Its line: where its far end lies from its home, in pixels.</summary>
     [Export]
-    public Vector2I Travels { get; set; } = new(0, -64);
+    public virtual Vector2I Travels { get; set; } = new(0, -64);
 
     /// <summary>How far it goes each update, in pixels.</summary>
     [Export]
-    public float Speed { get; set; } = 1;
+    public virtual float Speed { get; set; } = 1;
 
     /// <summary>The way out it hands the player to at its line's far end; empty for one that lets them go there.</summary>
     [Export]
-    public NodePath Exit { get; set; } = new();
+    public virtual NodePath Exit { get; set; } = new();
 
     /// <summary>The name of the ride it shares with the carrier in the room its way out leads to; empty for one that begins and ends no ride.</summary>
     [Export]
-    public string Ride { get; set; } = "";
+    public virtual string Ride { get; set; } = "";
 
     /// <summary>What it is doing.</summary>
-    public Doing Does { get; private set; }
+    public virtual Doing Does { get; private set; }
 
     /// <summary>Whether it stands at its line's far end, and not at its home.</summary>
-    public bool IsAtFarEnd { get; private set; }
+    public virtual bool IsAtFarEnd { get; private set; }
 
+    /// <summary>The end of its line it began at, and the end it is on its way to.</summary>
     private PixelPosition _home, _goal;
 
     /// <summary>The area the player stands in to be taken.</summary>
-    public PixelRect Area => new(Position.X.Whole - Size.X / 2, Position.Y.Whole - Size.Y / 2, Size.X, Size.Y);
+    public virtual PixelRect Area => new(Position.X.Whole - Size.X / 2, Position.Y.Whole - Size.Y / 2, Size.X, Size.Y);
 
     /// <inheritdoc/>
     protected override void OnEnterRoom()
@@ -130,10 +133,11 @@ public partial class Carrier : RoomObject
     }
 
     /// <summary>Where its line's far end is.</summary>
-    private PixelPosition FarEnd => _home + PixelOffset.FromWhole(Travels.X, Travels.Y);
+    protected virtual PixelPosition FarEnd => _home + PixelOffset.FromWhole(Travels.X, Travels.Y);
 
     /// <summary>Takes hold of the player and sets off for the other end of its line.</summary>
-    private void Take(Player player)
+    /// <param name="player">The player, who is held until it is there.</param>
+    protected virtual void Take(Player player)
     {
         player.Hold();
         player.Position = Position + PixelOffset.FromWhole(HoldsAt.X, HoldsAt.Y);
