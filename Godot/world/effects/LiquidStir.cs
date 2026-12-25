@@ -105,6 +105,50 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
         uniform vec2 crossing13;
         uniform vec2 crossing14;
         uniform vec2 crossing15;
+        // Each splash is asked for by its place in a loop, and never by a local array, which an Adreno 740 misread (#5741), nor
+        // written out one by one, which made the shader so long that the same card drew it at ten frames a second.
+        // The splash in the place n.
+        vec4 splash_at_place(int n) {
+            switch (n) {
+                case 0: return splash0;
+                case 1: return splash1;
+                case 2: return splash2;
+                case 3: return splash3;
+                case 4: return splash4;
+                case 5: return splash5;
+                case 6: return splash6;
+                case 7: return splash7;
+                case 8: return splash8;
+                case 9: return splash9;
+                case 10: return splash10;
+                case 11: return splash11;
+                case 12: return splash12;
+                case 13: return splash13;
+                case 14: return splash14;
+                default: return splash15;
+            }
+        }
+        // How what threw the splash in the place n went.
+        vec2 crossing_at(int n) {
+            switch (n) {
+                case 0: return crossing0;
+                case 1: return crossing1;
+                case 2: return crossing2;
+                case 3: return crossing3;
+                case 4: return crossing4;
+                case 5: return crossing5;
+                case 6: return crossing6;
+                case 7: return crossing7;
+                case 8: return crossing8;
+                case 9: return crossing9;
+                case 10: return crossing10;
+                case 11: return crossing11;
+                case 12: return crossing12;
+                case 13: return crossing13;
+                case 14: return crossing14;
+                default: return crossing15;
+            }
+        }
         // The time of the look clock the last of them is over by, past which none needs looking at.
         uniform float rings_until = -1.0;
         // The liquid's feel: how tall a crown, how many drops, 1 where a plunge throws a jet, and 1 where its drops cool as they
@@ -116,8 +160,7 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
         // How fast what is thrown up falls back, in the game's pixels an update an update.
         const float FALL = 0.16;
         // How bright what the splash r, crossing as c says, throws up is at the game pixel p, row being its height over the surface's
-        // row, 0 for none. Each splash is looked at by its own name and none through an array: an Adreno 740 drew one of an
-        // array's at the room's left edge (#5741). A splash is a crown of two thin lips standing up either side of where the player went
+        // row, 0 for none. A splash is a crown of two thin lips standing up either side of where the player went
         // through and sinking back, and drops flung up and out of it, each a pixel (the first few, or all that cool,
         // two) that arcs and falls back; all as high as the splash's height; and for a real plunge into a liquid that
         // throws one, a jet. A cooling drop dims as it goes.
@@ -195,22 +238,9 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
             if (steady > 0.5 || game_time > rings_until) {
                 return lit;
             }
-            lit = max(lit, splash_of(splash0, crossing0, p, row));
-            lit = max(lit, splash_of(splash1, crossing1, p, row));
-            lit = max(lit, splash_of(splash2, crossing2, p, row));
-            lit = max(lit, splash_of(splash3, crossing3, p, row));
-            lit = max(lit, splash_of(splash4, crossing4, p, row));
-            lit = max(lit, splash_of(splash5, crossing5, p, row));
-            lit = max(lit, splash_of(splash6, crossing6, p, row));
-            lit = max(lit, splash_of(splash7, crossing7, p, row));
-            lit = max(lit, splash_of(splash8, crossing8, p, row));
-            lit = max(lit, splash_of(splash9, crossing9, p, row));
-            lit = max(lit, splash_of(splash10, crossing10, p, row));
-            lit = max(lit, splash_of(splash11, crossing11, p, row));
-            lit = max(lit, splash_of(splash12, crossing12, p, row));
-            lit = max(lit, splash_of(splash13, crossing13, p, row));
-            lit = max(lit, splash_of(splash14, crossing14, p, row));
-            lit = max(lit, splash_of(splash15, crossing15, p, row));
+            for (int n = 0; n < 16; n++) {
+                lit = max(lit, splash_of(splash_at_place(n), crossing_at(n), p, row));
+            }
             return lit;
         }
         // How long, in updates, foam lasts where a splash went in.
@@ -234,22 +264,9 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
             if (steady > 0.5 || below > 2.0 || game_time > rings_until) {
                 return lit;
             }
-            lit = max(lit, foam_of(splash0, p, below));
-            lit = max(lit, foam_of(splash1, p, below));
-            lit = max(lit, foam_of(splash2, p, below));
-            lit = max(lit, foam_of(splash3, p, below));
-            lit = max(lit, foam_of(splash4, p, below));
-            lit = max(lit, foam_of(splash5, p, below));
-            lit = max(lit, foam_of(splash6, p, below));
-            lit = max(lit, foam_of(splash7, p, below));
-            lit = max(lit, foam_of(splash8, p, below));
-            lit = max(lit, foam_of(splash9, p, below));
-            lit = max(lit, foam_of(splash10, p, below));
-            lit = max(lit, foam_of(splash11, p, below));
-            lit = max(lit, foam_of(splash12, p, below));
-            lit = max(lit, foam_of(splash13, p, below));
-            lit = max(lit, foam_of(splash14, p, below));
-            lit = max(lit, foam_of(splash15, p, below));
+            for (int n = 0; n < 16; n++) {
+                lit = max(lit, foam_of(splash_at_place(n), p, below));
+            }
             return lit;
         }
 

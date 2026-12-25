@@ -61,6 +61,54 @@ internal static class WaterBody
         uniform vec4 trail_within1 = vec4(-1000000.0, -1000000.0, 1000000.0, 1000000.0);
         uniform vec4 trail_within2 = vec4(-1000000.0, -1000000.0, 1000000.0, 1000000.0);
         uniform vec4 trail_within3 = vec4(-1000000.0, -1000000.0, 1000000.0, 1000000.0);
+        // The points are gone through in a loop, each asked for by its place, and never by a local array, which an Adreno 740 misread
+        // (#5741), nor written out one by one: that made the shader so long that the same card drew it at ten frames a second.
+        // The point of the way in the place n.
+        vec4 trail_at(int n) {
+            switch (n) {
+                case 0: return trail0;
+                case 1: return trail1;
+                case 2: return trail2;
+                case 3: return trail3;
+                case 4: return trail4;
+                case 5: return trail5;
+                case 6: return trail6;
+                case 7: return trail7;
+                case 8: return trail8;
+                case 9: return trail9;
+                case 10: return trail10;
+                case 11: return trail11;
+                case 12: return trail12;
+                case 13: return trail13;
+                case 14: return trail14;
+                case 15: return trail15;
+                case 16: return trail16;
+                case 17: return trail17;
+                case 18: return trail18;
+                case 19: return trail19;
+                case 20: return trail20;
+                case 21: return trail21;
+                case 22: return trail22;
+                case 23: return trail23;
+                case 24: return trail24;
+                case 25: return trail25;
+                case 26: return trail26;
+                case 27: return trail27;
+                case 28: return trail28;
+                case 29: return trail29;
+                case 30: return trail30;
+                default: return trail31;
+            }
+        }
+        // Where what was left at the eight points from the place n * 8 on may show.
+        vec4 trail_within_at(int n) {
+            switch (n) {
+                case 0: return trail_within0;
+                case 1: return trail_within1;
+                case 2: return trail_within2;
+                default: return trail_within3;
+            }
+        }
         // Light gathered by the rippling surface onto what lies below: a net of thin bright lines, wandering.
         float caustics(vec2 at, float time) {
             vec2 p = mod(at * 6.28318, 6.28318) - 250.0;
@@ -101,45 +149,12 @@ internal static class WaterBody
             if (steady > 0.5 || game_time > trail_until || (p.x >= player.x && p.x < player.z && p.y >= player.y && p.y < player.w)) {
                 return off;
             }
-            if (within(trail_within0, p)) {
-                off += wake_of(trail0, p);
-                off += wake_of(trail1, p);
-                off += wake_of(trail2, p);
-                off += wake_of(trail3, p);
-                off += wake_of(trail4, p);
-                off += wake_of(trail5, p);
-                off += wake_of(trail6, p);
-                off += wake_of(trail7, p);
-            }
-            if (within(trail_within1, p)) {
-                off += wake_of(trail8, p);
-                off += wake_of(trail9, p);
-                off += wake_of(trail10, p);
-                off += wake_of(trail11, p);
-                off += wake_of(trail12, p);
-                off += wake_of(trail13, p);
-                off += wake_of(trail14, p);
-                off += wake_of(trail15, p);
-            }
-            if (within(trail_within2, p)) {
-                off += wake_of(trail16, p);
-                off += wake_of(trail17, p);
-                off += wake_of(trail18, p);
-                off += wake_of(trail19, p);
-                off += wake_of(trail20, p);
-                off += wake_of(trail21, p);
-                off += wake_of(trail22, p);
-                off += wake_of(trail23, p);
-            }
-            if (within(trail_within3, p)) {
-                off += wake_of(trail24, p);
-                off += wake_of(trail25, p);
-                off += wake_of(trail26, p);
-                off += wake_of(trail27, p);
-                off += wake_of(trail28, p);
-                off += wake_of(trail29, p);
-                off += wake_of(trail30, p);
-                off += wake_of(trail31, p);
+            for (int g = 0; g < 4; g++) {
+                if (within(trail_within_at(g), p)) {
+                    for (int n = g * 8; n < g * 8 + 8; n++) {
+                        off += wake_of(trail_at(n), p);
+                    }
+                }
             }
             return off;
         }
@@ -175,45 +190,12 @@ internal static class WaterBody
             if (steady > 0.5 || game_time > trail_until) {
                 return lit;
             }
-            if (within(trail_within0, p)) {
-                lit = max(lit, bubble_of(trail0, p));
-                lit = max(lit, bubble_of(trail1, p));
-                lit = max(lit, bubble_of(trail2, p));
-                lit = max(lit, bubble_of(trail3, p));
-                lit = max(lit, bubble_of(trail4, p));
-                lit = max(lit, bubble_of(trail5, p));
-                lit = max(lit, bubble_of(trail6, p));
-                lit = max(lit, bubble_of(trail7, p));
-            }
-            if (within(trail_within1, p)) {
-                lit = max(lit, bubble_of(trail8, p));
-                lit = max(lit, bubble_of(trail9, p));
-                lit = max(lit, bubble_of(trail10, p));
-                lit = max(lit, bubble_of(trail11, p));
-                lit = max(lit, bubble_of(trail12, p));
-                lit = max(lit, bubble_of(trail13, p));
-                lit = max(lit, bubble_of(trail14, p));
-                lit = max(lit, bubble_of(trail15, p));
-            }
-            if (within(trail_within2, p)) {
-                lit = max(lit, bubble_of(trail16, p));
-                lit = max(lit, bubble_of(trail17, p));
-                lit = max(lit, bubble_of(trail18, p));
-                lit = max(lit, bubble_of(trail19, p));
-                lit = max(lit, bubble_of(trail20, p));
-                lit = max(lit, bubble_of(trail21, p));
-                lit = max(lit, bubble_of(trail22, p));
-                lit = max(lit, bubble_of(trail23, p));
-            }
-            if (within(trail_within3, p)) {
-                lit = max(lit, bubble_of(trail24, p));
-                lit = max(lit, bubble_of(trail25, p));
-                lit = max(lit, bubble_of(trail26, p));
-                lit = max(lit, bubble_of(trail27, p));
-                lit = max(lit, bubble_of(trail28, p));
-                lit = max(lit, bubble_of(trail29, p));
-                lit = max(lit, bubble_of(trail30, p));
-                lit = max(lit, bubble_of(trail31, p));
+            for (int g = 0; g < 4; g++) {
+                if (within(trail_within_at(g), p)) {
+                    for (int n = g * 8; n < g * 8 + 8; n++) {
+                        lit = max(lit, bubble_of(trail_at(n), p));
+                    }
+                }
             }
             return lit;
         }
