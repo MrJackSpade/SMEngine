@@ -171,6 +171,13 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
                 return lit;
             }
             float dx = p.x - r.x;
+            // Nothing it throws goes further to the side than its fastest drop has flown by now, or its crown leans, nor is in the air
+            // once its highest drop has landed: elsewhere it is not gone through.
+            float aloft = 2.0 * sqrt(2.0 * r.w / FALL);
+            float flung = min(u, aloft) * (1.35 * (0.5 + r.w / 40.0) + 0.7 * abs(c.x));
+            if (u > aloft + 6.0 || abs(dx) > c.y + 3.0 + max(flung, 3.0 + r.w * 0.35)) {
+                return lit;
+            }
             // The crown: a lip either side of where the player goes through, just past their body, leaning outward
             // as it stands up, two pixels thick at its foot, rising and sinking back over its first updates as it
             // moves outward; taller on the side they go toward, which they push the liquid up against.
@@ -239,7 +246,13 @@ internal sealed class LiquidStir(LiquidStir.Feel feel, SwimTrail? way) : Engine.
                 return lit;
             }
             for (int n = 0; n < 16; n++) {
-                lit = max(lit, splash_of(splash_at_place(n), crossing_at(n), p, row));
+                // One that is none, or throws nothing as high as this, is passed over before anything more is asked of it: gone through
+                // for every pixel over the surface, they halved a handheld's frame rate (#5763).
+                vec4 r = splash_at_place(n);
+                if (r.w <= 0.0 || row > r.w + 2.0) {
+                    continue;
+                }
+                lit = max(lit, splash_of(r, crossing_at(n), p, row));
             }
             return lit;
         }
