@@ -6,10 +6,9 @@ namespace Engine.World.Effects;
 
 /// <summary>
 /// Fog filling a room, in place of the overlay's tiled fog picture, or a low haze lying
-/// over its floors (#4407), in the look of <see cref="HazeLook"/>, on the game's own pixels, anchored in the room so it stays
+/// over its floors (#4407), in the look of <see cref="HazeLook"/>, fog on the game's own pixels, anchored in the room so it stays
 /// where it is as the view moves. It lies over everything, what a room keeps hidden too, and takes none of the room's
-/// lights, whose shadows would show in it. The world's dark darkens fog; a low haze, which lies over dark floors, shows in its
-/// own pale colour whatever the dark, and is drawn thicker. With fog switched off (<see cref="Look.InDepth"/>) the overlay's own pictures
+/// lights, whose shadows would show in it. The world's dark darkens it. With fog switched off (<see cref="Look.InDepth"/>) the overlay's own pictures
 /// show, and a low haze, which has no pictures, shows nothing. Presentation alone: nothing of play reads it.
 /// </summary>
 /// <remarks>
@@ -48,7 +47,7 @@ public partial class RealFog : OverlayEffect, Engine.Looks.ISeenInItsPlace, Engi
     {
         _room = room;
         OverlayLookData look = ReadLook(room.Content, LookFile);
-        _look = HazeLook.InRoom(Low ? HazeLook.LowHaze(look, GroundOf(room.Terrain), room.Terrain.TileSize) : HazeLook.Fog(look), Low);
+        _look = Low ? HazeLook.LowHaze(look, GroundOf(room.Terrain), room.Terrain.TileSize) : HazeLook.InRoom(HazeLook.Fog(look));
         // It takes no light of the room's (its own light mask is none): a light's shadows fall on all it lights, so a
         // closed door's would show in it as a dark box.
         base.OnSetup(room);
@@ -153,12 +152,7 @@ public partial class RealFog : OverlayEffect, Engine.Looks.ISeenInItsPlace, Engi
 
     /// <summary>A frame is about to be shown: it is drawn again over what the display shows of the room now.</summary>
     /// <param name="frame">The frame about to be shown, not used.</param>
-    public void DrawLook(in Engine.Looks.LookFrame frame)
-    {
-        if (Low && _look is { } look && _room is { } room)
-            HazeLook.Shine(look, room.Session.Light.Shining);
-        QueueRedraw();
-    }
+    public void DrawLook(in Engine.Looks.LookFrame frame) => QueueRedraw();
 
     /// <summary>It writes nothing of itself as a frame settles: whether its own look or the overlay's pictures show is the overlay's, as the display has it.</summary>
     /// <param name="shown">Whether it is shown, not used.</param>

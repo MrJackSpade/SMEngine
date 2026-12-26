@@ -9,8 +9,8 @@ namespace Engine.World.Effects;
 /// The look of fog, in place of a tiled fog picture: banks of mist of a changing
 /// thickness, two layers of soft noise drifting past each other at the drift its picture has; or a low haze, thick
 /// over the ground and gone a little way up (#4407). Drawn over a place, it shows the mist of that place's own pixels,
-/// so it stays where it is as the view moves. A room's fog and haze (<see cref="RealFog"/>) are drawn in it, worked out once a
-/// pixel of the game, and the title's haze over its floor (<see cref="TitleHaze"/>, #4536), whose floor turns and has no such pixels.
+/// so it stays where it is as the view moves. A room's fog and haze (<see cref="RealFog"/>) are drawn in it, the fog worked out once a
+/// pixel of the game, and the title's haze over its floor (<see cref="TitleHaze"/>, #4536).
 /// </summary>
 /// <remarks>
 /// A low haze is given where the ground lies beneath each tile of the place it is drawn over: a picture of a pixel a
@@ -36,11 +36,6 @@ public static class HazeLook
     /// <summary>The uniform of whether it is a low haze, or fog all through its place.</summary>
     private static readonly StringName LowUniform = "low";
     private static readonly StringName WholePixelsUniform = "whole_pixels";
-    private static readonly StringName ThickerUniform = "thicker";
-    private static readonly StringName ShiningUniform = "light_shining";
-
-    /// <summary>How much thicker a room's low haze is drawn than its look's density.</summary>
-    private const float RoomHazeThicker = 1.6f;
 
     /// <summary>The shader of the mist: two layers of noise drifting, and for a low haze how thick it lies over the ground.</summary>
     private const string Code = """
@@ -55,11 +50,8 @@ public static class HazeLook
         uniform bool low = false;
         uniform sampler2D ground : filter_nearest;
         uniform float tile_size = 16.0;
-        // Whether it is worked out once a pixel of the room, by its middle, as the game draws; how much thicker it is drawn than
-        // its density; and the colour that undoes the world's dark, for what shows in its own colour whatever the dark.
+        // Whether it is worked out once a pixel of the room, by its middle, as the game draws.
         uniform bool whole_pixels = false;
-        uniform float thicker = 1.0;
-        uniform vec4 light_shining = vec4(1.0);
         // Full precision throughout (#4850): the room's pixels and the drift carry the noise's places far from nought, and a
         // phone's GPU, working them at half precision, broke the fog into flat blocks.
         varying highp vec2 world;
@@ -135,7 +127,7 @@ public static class HazeLook
                 }
                 thick = (0.35 + 0.65 * thick) * spread / float(2 * reach + 1) * 0.75;
             }
-            COLOR = vec4(tint.rgb * light_shining.rgb, min(1.0, thick * density * thicker));
+            COLOR = vec4(tint.rgb, thick * density);
         }
         """;
 
@@ -166,23 +158,13 @@ public static class HazeLook
     }
 
     /// <summary>
-    /// Has <paramref name="made"/>, the look of a room's fog or, where <paramref name="low"/>, of its low haze, worked out once a
-    /// pixel of the room; a low haze is drawn thicker too, and in its own colour whatever the world's dark (<see cref="Shine"/>).
+    /// Has <paramref name="made"/>, the look of a room's fog, worked out once a pixel of the room.
     /// </summary>
-    public static ShaderMaterial InRoom(ShaderMaterial made, bool low)
+    public static ShaderMaterial InRoom(ShaderMaterial made)
     {
         ArgumentNullException.ThrowIfNull(made);
         made.SetShaderParameter(WholePixelsUniform, true);
-        if (low)
-            made.SetShaderParameter(ThickerUniform, RoomHazeThicker);
         return made;
-    }
-
-    /// <summary>Has <paramref name="look"/> show in its own colour through the world's dark, which <paramref name="shining"/> undoes.</summary>
-    public static void Shine(ShaderMaterial look, Color shining)
-    {
-        ArgumentNullException.ThrowIfNull(look);
-        look.SetShaderParameter(ShiningUniform, shining);
     }
 
     /// <summary>The look, drifting as <paramref name="look"/> says.</summary>
