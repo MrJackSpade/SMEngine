@@ -2150,6 +2150,15 @@ public partial class Terrain : Node2D, ITerrainShape, Ui.IRecoloured
         return picture.Length == 0 ? "" : content.FrontOf(picture) ?? "";
     }
 
+    /// <summary>Whether part of the picture on the tile at a row and column lies in front of the things standing in the room (<see cref="ContentLibrary.FrontOf"/>).</summary>
+    /// <param name="row">The tile's row, which must lie within the room.</param>
+    /// <param name="column">The tile's column, which must lie within the room.</param>
+    internal bool HasFrontAt(int row, int column)
+    {
+        string picture = PictureLitAt(row, column);
+        return picture.Length > 0 && (_content ?? throw new InvalidOperationException("The terrain has no content to read its tiles' pictures from.")).FrontOf(picture) is not null;
+    }
+
     /// <summary>
     /// The rock's black outline against the open room, row by row (#4396): each solid pixel drawn black that touches,
     /// across, down or slantwise, an open pixel nothing is drawn on. Tiles may edge their rock in black, the

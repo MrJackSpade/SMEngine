@@ -15,7 +15,7 @@ namespace Engine.World.Effects;
 public sealed partial class SeenFog(bool low, Vector2 drift, Room room)
 {
     /// <summary>Where the ground lies beneath each tile of the room, once asked.</summary>
-    private Vector2[,]? _grounds;
+    private Vector3[,]? _grounds;
 
     /// <summary>Whether it is a low haze lying over the room's floors, thick over the ground and gone a little way up, not fog through the whole room.</summary>
     [ForMods]
@@ -37,7 +37,8 @@ public sealed partial class SeenFog(bool low, Vector2 drift, Room room)
     /// <summary>
     /// Where the ground lies beneath a tile of the room, as the game lays a low haze over it: the top of the first solid tile below
     /// it in its column, or for a solid tile the top of the rock it is part of, a slope's top as its surface falls across it; worked
-    /// out for the whole room the first time it is asked, as the room stands then. Nil where there is none, as over a pit.
+    /// out for the whole room the first time it is asked, as the room stands then. Nil where there is none, as over a pit, and where the game
+    /// lays no haze on it, as in a passage one tile high or behind the front of its tiles.
     /// </summary>
     /// <param name="column">The tile's column, from nought at the room's left.</param>
     /// <param name="row">The tile's row, from nought at the room's top.</param>
@@ -46,11 +47,11 @@ public sealed partial class SeenFog(bool low, Vector2 drift, Room room)
     [ForMods]
     private FogGround? GroundAt(int column, int row)
     {
-        Vector2[,] grounds = _grounds ??= RealFog.GroundsOf(room.Terrain);
+        Vector3[,] grounds = _grounds ??= RealFog.GroundsOf(room.Terrain);
         if (column < 0 || row < 0 || column >= grounds.GetLength(0) || row >= grounds.GetLength(1))
             throw new ArgumentOutOfRangeException(nameof(column), $"The room has no tile at column {column}, row {row}.");
-        Vector2 ground = grounds[column, row];
-        return ground.X == HazeLook.NoGround ? null : new FogGround(ground.X, ground.Y);
+        Vector3 ground = grounds[column, row];
+        return ground.X == HazeLook.NoGround || ground.Z > 0 ? null : new FogGround(ground.X, ground.Y);
     }
 }
 

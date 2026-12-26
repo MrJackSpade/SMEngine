@@ -17,7 +17,7 @@ namespace Engine.World.Effects;
 /// tile, its red the height, in that place's pixels, of the ground beneath the tile at the tile's first pixel across,
 /// <see cref="NoGround"/> where there is none, and its green how far that ground falls for each pixel across: a
 /// slope's surface, so that the haze lies along a stair rather than in steps a tile wide (#4589); nothing for level
-/// ground.
+/// ground; and its blue 1 where the ground is <see cref="Bare"/>, and 2 where the tile is <see cref="Closed"/>.
 /// </remarks>
 public static class HazeLook
 {
@@ -83,18 +83,20 @@ public static class HazeLook
         // How thick a low haze lies at a place over the ground beneath a column of tiles in a row: full on the
         // ground, thinning to nothing four tiles up and soon gone below it, nothing where no ground lies beneath.
         float lying_over(int column, int row, vec2 at) {
+            ivec2 tiles = textureSize(ground, 0);
+            if (texelFetch(ground, clamp(ivec2(column, row), ivec2(0), tiles - 1), 0).b > 0.5) {
+                return 0.0;
+            }
             float floor_y = ground_under(column, row, at.x);
             return at.y <= floor_y ? 1.0 - smoothstep(0.0, 64.0, floor_y - at.y) : 1.0 - smoothstep(0.0, 16.0, at.y - floor_y);
         }
         // How thick it lies at a place: as over the two columns it lies between, the nearer the more, so it changes
-        // smoothly across and spills a little way off a ledge's end; and none within the ground itself, thinning away
-        // over its top four pixels rather than stopping at a line (#4536).
+        // smoothly across and spills a little way off a ledge's end.
         float lying(vec2 at) {
             float across = at.x / tile_size - 0.5;
             int left = int(floor(across));
             int row = int(floor(at.y / tile_size));
-            float own = ground_under(int(floor(at.x / tile_size)), row, at.x);
-            return mix(lying_over(left, row, at), lying_over(left + 1, row, at), fract(across)) * (1.0 - smoothstep(own, own + 4.0, at.y));
+            return mix(lying_over(left, row, at), lying_over(left + 1, row, at), fract(across));
         }
         float fbm(highp vec2 p) {
             float v = 0.0;
@@ -125,6 +127,16 @@ public static class HazeLook
                 for (int k = -reach; k <= reach; k++) {
                     spread += lying(at + vec2(float(k) * apart, 0.0));
                 }
+                // None lies in a closed tile, nor within the ground itself: it thins away over its top four pixels rather than stopping at a line
+                // (#4536). Asked of this place alone, and not of each taking: over a stair each taking then ended at a line of
+                // its own, and the haze lay in bands along the steps (#5764).
+                ivec2 tile = clamp(ivec2(floor(at / tile_size)), ivec2(0), textureSize(ground, 0) - 1);
+                float own = ground_under(tile.x, tile.y, at.x);
+                if (texelFetch(ground, tile, 0).b > 1.5) {
+                    spread = 0.0;
+                } else if (own > -50000.0) {
+                    spread *= 1.0 - smoothstep(own, own + 4.0, at.y);
+                }
                 thick = (0.35 + 0.65 * thick) * spread / float(2 * reach + 1) * 0.75;
             }
             COLOR = vec4(tint.rgb, thick * density);
@@ -136,6 +148,9 @@ public static class HazeLook
 
     /// <summary>Where the ground lies beneath a tile with none beneath it: so far above it that no haze lies there.</summary>
     public const float NoGround = -100000f;
+
+    /// <summary>What the picture of the ground has for ground no haze lies on, where that beside it thins away over it; and for a tile no haze shows in at all.</summary>
+    public const float Bare = 1, Closed = 2;
 
     /// <summary>Fog through all of a place, drifting as <paramref name="look"/>, a fog's look data, says.</summary>
     /// <param name="look">The fog's look data, whose drift alone is used.</param>

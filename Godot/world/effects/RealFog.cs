@@ -67,12 +67,12 @@ public partial class RealFog : OverlayEffect, Engine.Looks.ISeenInItsPlace, Engi
     /// <returns>The picture <see cref="HazeLook.LowHaze"/> takes, a pixel a tile.</returns>
     private static ImageTexture GroundOf(Terrain terrain)
     {
-        Vector2[,] grounds = GroundsOf(terrain);
-        Image ground = Image.CreateEmpty(grounds.GetLength(0), grounds.GetLength(1), false, Image.Format.Rgf);
+        Vector3[,] grounds = GroundsOf(terrain);
+        Image ground = Image.CreateEmpty(grounds.GetLength(0), grounds.GetLength(1), false, Image.Format.Rgbf);
         for (int column = 0; column < grounds.GetLength(0); column++)
         {
             for (int row = 0; row < grounds.GetLength(1); row++)
-                ground.SetPixel(column, row, new Color(grounds[column, row].X, grounds[column, row].Y, 0));
+                ground.SetPixel(column, row, new Color(grounds[column, row].X, grounds[column, row].Y, grounds[column, row].Z));
         }
 
         return ImageTexture.CreateFromImage(ground);
@@ -81,15 +81,18 @@ public partial class RealFog : OverlayEffect, Engine.Looks.ISeenInItsPlace, Engi
     /// <summary>
     /// Where the ground lies beneath each tile of the room, by column and row, as a low haze is drawn over it (<see cref="GroundOf"/>):
     /// the ground's height at the tile's first pixel across, <see cref="HazeLook.NoGround"/> where there is none, and how far it
-    /// falls for each pixel across.
+    /// falls for each pixel across. No haze lies on a floor with rock a tile over it, or with
+    /// part of a tile's picture in front of the open tile over it, which hides what goes there (#5764): where the whole way up to the
+    /// rock over it is such, it is a passage's, closed, so that none shows in there; and where the room is open above, as
+    /// about a thing standing in it, it is bare, and the haze beside it thins away over it.
     /// </summary>
     /// <param name="terrain">The room's terrain, whose collision says what is solid.</param>
-    /// <returns>The tiles, by column and then row: the ground's height as the vector's X, and its fall as its Y.</returns>
-    internal static Vector2[,] GroundsOf(Terrain terrain)
+    /// <returns>The tiles, by column and then row: the ground's height as the vector's X, its fall as its Y, and as its Z <see cref="HazeLook.Bare"/> or <see cref="HazeLook.Closed"/> where it is.</returns>
+    internal static Vector3[,] GroundsOf(Terrain terrain)
     {
         int size = terrain.TileSize, columns = terrain.WidthInPixels / size, rows = terrain.HeightInPixels / size;
-        var ground = new Vector2[columns, rows];
-        var none = new Vector2(HazeLook.NoGround, 0);
+        var ground = new Vector3[columns, rows];
+        Vector3 none = new(HazeLook.NoGround, 0, 0), closed = new(HazeLook.NoGround, 0, HazeLook.Closed);
         for (int column = 0; column < columns; column++)
         {
             var solid = new bool[rows];
@@ -98,17 +101,24 @@ public partial class RealFog : OverlayEffect, Engine.Looks.ISeenInItsPlace, Engi
 
             // The top of a tile of rock: where it lies at the tile's first pixel across, and how far it falls for each
             // pixel across, along a floor slope's surface, level at the tile's top elsewhere.
-            Vector2 TopOf(int row)
+            Vector3 TopOf(int row)
             {
+                int over = row - 1;
+                while (over >= 0 && !solid[over] && terrain.HasFrontAt(over, column))
+                    over--;
+                bool covered = over < row - 1;
+                if (over >= 0 && solid[over] && covered || row > 1 && solid[row - 2])
+                    return closed;
+                float bare = covered ? HazeLook.Bare : 0;
                 int first = column * size, last = first + size - 1;
                 return terrain.SlopeRestRow(first, row * size, ceiling: false) is int left && terrain.SlopeRestRow(last, row * size, ceiling: false) is int right
-                    ? new Vector2(left + 1, (right - left) / (float)(size - 1))
-                    : new Vector2(row * size, 0);
+                    ? new Vector3(left + 1, (right - left) / (float)(size - 1), bare)
+                    : new Vector3(row * size, 0, bare);
             }
 
             // Rock takes the top of the rock it is part of: a tile buried in the floor is no ground of its own, and rock
             // that reaches the room's top has no top within it.
-            Vector2 top = none;
+            Vector3 top = closed;
             for (int row = 0; row < rows; row++)
             {
                 if (solid[row])
@@ -120,7 +130,7 @@ public partial class RealFog : OverlayEffect, Engine.Looks.ISeenInItsPlace, Engi
             }
 
             // The open takes the top of the first rock below it.
-            Vector2 below = none;
+            Vector3 below = none;
             for (int row = rows - 1; row >= 0; row--)
             {
                 if (solid[row])
