@@ -84,7 +84,29 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
     private PictureTurn _stepTurn;
 
     /// <summary>How far that step shows what it shows turned about its own middle, in degrees clockwise.</summary>
-    private int _tilt;
+    private int _stepTilt;
+
+    /// <summary>What <see cref="Lean"/> says.</summary>
+    private int _lean;
+
+    /// <summary>How far what it shows is turned about its own middle, in degrees clockwise: its step's tilt and its own lean.</summary>
+    private int Tilt => _stepTilt + _lean;
+
+    /// <summary>
+    /// How far everything it shows is turned about its own middle, in degrees clockwise, on the game's own pixels, beside what a
+    /// timeline's step tilts it: for a thing that is drawn one way and goes another.
+    /// </summary>
+    public int Lean
+    {
+        get => _lean;
+        set
+        {
+            if (_lean == value)
+                return;
+            _lean = value;
+            Redraw();
+        }
+    }
 
     /// <summary>The pieces the step of a timeline being shown shows together in place of one picture; null for one picture.</summary>
     private IReadOnlyList<TimelinePiece>? _stepPieces;
@@ -139,9 +161,9 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
     private void ShowAt(string path, Vector2I stepOffset, PictureTurn turn, int tilt, IReadOnlyList<TimelinePiece>? pieces)
     {
         ArgumentNullException.ThrowIfNull(path);
-        bool moved = stepOffset != _stepOffset || tilt != _tilt;
+        bool moved = stepOffset != _stepOffset || tilt != _stepTilt;
         bool laidAnew = turn != _stepTurn || !ReferenceEquals(pieces, _stepPieces);
-        (Picture, _stepOffset, _stepTurn, _tilt, _stepPieces) = (path, stepOffset, turn, tilt, pieces);
+        (Picture, _stepOffset, _stepTurn, _stepTilt, _stepPieces) = (path, stepOffset, turn, tilt, pieces);
         if (laidAnew || path != _loaded.Picture || !ReferenceEquals(_content, _loaded.From))
             Load();
         else if (moved)
@@ -424,7 +446,7 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
     internal bool ShownMirrored => _mirrored;
 
     /// <summary>How far the picture it is showing is turned about its own middle, in degrees clockwise before it is mirrored.</summary>
-    internal int ShownTilt => _tilt;
+    internal int ShownTilt => Tilt;
 
     /// <summary>
     /// Where a place in the picture it is showing is shown, from its own origin: turned and mirrored as the picture is.
@@ -432,7 +454,7 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
     /// <param name="fromMiddle">The place as the picture is drawn, from the picture's middle, in pixels.</param>
     internal Vector2 ShownPlace(Vector2 fromMiddle)
     {
-        Vector2 turned = fromMiddle.Rotated(Mathf.DegToRad(_tilt));
+        Vector2 turned = fromMiddle.Rotated(Mathf.DegToRad(Tilt));
         return ShownMiddle + (_mirrored ? new Vector2(-turned.X, turned.Y) : turned);
     }
 
@@ -466,7 +488,7 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
     internal Vector2 TurnedMiddle => ShownMiddle.Rotated(Rotation);
 
     /// <summary>How far what it shows is turned on the screen, in radians clockwise: its picture's tilt, which goes the other way about where it is mirrored, and its own.</summary>
-    internal float ShownAngle => Mathf.DegToRad(_mirrored ? -_tilt : _tilt) + Rotation;
+    internal float ShownAngle => Mathf.DegToRad(_mirrored ? -Tilt : Tilt) + Rotation;
 
     /// <summary>
     /// Draws the picture it is showing on <paramref name="on"/> where it lies, <paramref name="placed"/> being where it
@@ -643,8 +665,8 @@ public partial class ActorVisual : Node2D, Ui.IRecoloured
             return;
         }
 
-        if (_tilt != 0 && picture is not null)
-            on.DrawMesh(HeldFor(on, TurnedPixels.Of(picture, _tilt)), texture, new Transform2D(0, new Vector2(left, top)));
+        if (Tilt != 0 && picture is not null)
+            on.DrawMesh(HeldFor(on, TurnedPixels.Of(picture, Tilt)), texture, new Transform2D(0, new Vector2(left, top)));
         else
             on.DrawTextureRect(texture, Across(top, size.Y), tile: false);
     }

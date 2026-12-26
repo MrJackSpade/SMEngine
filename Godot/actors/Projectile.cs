@@ -110,6 +110,7 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, Ui.IRecoloured
         (_width, _height) = (settings.Width, settings.Height);
         (_launchedAt, _launchedWith, _flown) = (at, velocity, 0);
         _heading = null;
+        Lean = 0;
         ShowHeading();
     }
 
@@ -149,6 +150,24 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, Ui.IRecoloured
     {
         if (_visual is not null)
             _visual.Rotation = _heading is { } sent ? Heading.Of(sent.Along.NearestOfEight).StepsTo(sent.Along) * MathF.Tau / Heading.PerTurn : 0;
+    }
+
+    /// <summary>What <see cref="Lean"/> says.</summary>
+    private int _lean;
+
+    /// <summary>
+    /// How far its picture is turned about its middle, in degrees clockwise, on the game's own pixels, until it is launched anew:
+    /// for one that goes another way than its picture is drawn, as a level beam sent at a slant. What it meets is not turned.
+    /// </summary>
+    public virtual int Lean
+    {
+        get => _lean;
+        set
+        {
+            _lean = value;
+            if (_visual is not null)
+                _visual.Lean = value;
+        }
     }
 
     /// <summary>
@@ -262,7 +281,7 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, Ui.IRecoloured
             // A lone picture is centred on the projectile unless its settings say where it lies. A timeline's pictures
             // lie where the timeline puts them, and its settings' offset, if they give one, is added to that.
             (int x, int y) = _settings.PictureOffset ?? (_timeline is null ? (-_settings.Width / 2, -_settings.Height / 2) : (0, 0));
-            _visual = new ActorVisual { Name = "Visual", Picture = picture, PictureOffset = new Vector2I(x, y) };
+            _visual = new ActorVisual { Name = "Visual", Picture = picture, PictureOffset = new Vector2I(x, y), Lean = _lean };
             AddChild(_visual);
             _visual.Bind(room.Content);
             ShowHeading();
