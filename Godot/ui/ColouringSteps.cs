@@ -114,4 +114,18 @@ public sealed class ColouringStepsPlay(ColouringSteps steps)
         Shown = step.Colouring;
         return step.Colouring;
     }
+
+    /// <summary>Plays an update of steps that are gone through once: the colouring they show, and nothing once they have shown their last, when they are let go.</summary>
+    /// <param name="played">The steps as they play; left null once they have ended.</param>
+    /// <returns>The colouring shown; null where none plays.</returns>
+    public static string? PlayOut(ref ColouringStepsPlay? played)
+    {
+        if (played is not { } play)
+            return null;
+        play.Step();
+        if (!play.HasEnded)
+            return play.Shown;
+        played = null;
+        return null;
+    }
 }

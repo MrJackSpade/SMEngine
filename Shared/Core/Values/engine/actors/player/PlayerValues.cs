@@ -4,6 +4,9 @@ namespace Engine.Values;
 [Engine.Json.JsonSerializable]
 public partial class PlayerValues
 {
+    /// <summary>The file of code, by its path in the mod, whose functions take the place of the player's own of their names, from the next time play is begun; what it has none of goes on as the player's own.</summary>
+    public string? Code { get; set; }
+
     /// <summary>How far the body reaches to each side of its middle, in pixels.</summary>
     public int HalfWidth { get; set; } = 5;
 

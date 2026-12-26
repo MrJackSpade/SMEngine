@@ -761,27 +761,34 @@ public sealed partial class ModApiGenerator : IIncrementalGenerator
         code.AppendLine("#if TOOLS");
         code.AppendLine();
         code.AppendLine("    /// <summary>The whole, in no language's terms: each kind, what it has and what it is asked, as one JSON document.</summary>");
-        code.AppendLine($"    public const string Description = {SymbolDisplay.FormatLiteral(Description(kinds), quote: true)};");
+        code.AppendLine($"    public static string Description => {Text(Description(kinds))};");
         code.AppendLine();
         code.AppendLine("    /// <summary>The types of it, as Luau's own checker and editors read them.</summary>");
-        code.AppendLine($"    public const string LuauTypes = {SymbolDisplay.FormatLiteral(LuauTypes(kinds, records), quote: true)};");
+        code.AppendLine($"    public static string LuauTypes => {Text(LuauTypes(kinds, records))};");
         code.AppendLine();
         code.AppendLine("    /// <summary>The reference of it, for people.</summary>");
-        code.AppendLine($"    public const string Reference = {SymbolDisplay.FormatLiteral(Reference(kinds), quote: true)};");
+        code.AppendLine($"    public static string Reference => {Text(Reference(kinds))};");
         code.AppendLine();
         code.AppendLine("    /// <summary>Every document of what mods reach (Docs/mod-api), by its file's name.</summary>");
         code.AppendLine("    public static global::System.Collections.Generic.Dictionary<string, string> Documents() => new()");
         code.AppendLine("    {");
         code.AppendLine("        [\"reference.md\"] = Reference, [\"mods.d.luau\"] = LuauTypes, [\"api.json\"] = Description,");
         foreach (Kind kind in kinds.Where(kind => IsOverridable(kind.Type)))
-            code.AppendLine($"        [{SymbolDisplay.FormatLiteral(PageOf(kind), quote: true)}] = {SymbolDisplay.FormatLiteral(OwnPage(kind), quote: true)},");
+            code.AppendLine($"        [{SymbolDisplay.FormatLiteral(PageOf(kind), quote: true)}] = {Text(OwnPage(kind))},");
         foreach ((string file, string text) in pages)
-            code.AppendLine($"        [{SymbolDisplay.FormatLiteral(file, quote: true)}] = {SymbolDisplay.FormatLiteral(text, quote: true)},");
+            code.AppendLine($"        [{SymbolDisplay.FormatLiteral(file, quote: true)}] = {Text(text)},");
         code.AppendLine("    };");
         code.AppendLine("#endif");
         code.AppendLine("}");
         return code.ToString();
     }
+
+    /// <summary>
+    /// The generated expression of a document's text: kept in the program as bytes, as all the text a program holds as text
+    /// may be 16 megabytes and the documents together are more.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    private static string Text(string document) => $"global::System.Text.Encoding.UTF8.GetString({SymbolDisplay.FormatLiteral(document, quote: true)}u8)";
 
     /// <summary>How many classes a class is made of, itself and all it derives from: one deeper is looked for before those it derives from.</summary>
     /// <param name="type">A kind's class.</param>

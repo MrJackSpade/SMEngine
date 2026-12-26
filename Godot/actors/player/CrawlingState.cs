@@ -431,7 +431,7 @@ public class CrawlingState : PlayerState
 
         // A bounce gives way to what moves the ball from outside, as a pull of sand: it goes by that alone, and comes
         // down as any fall does where that move meets ground or what holds it up.
-        if (_bounces > 0 && owner.MoveByGivenAlone(out bool downward) is { } given)
+        if (_bounces > 0 && owner.MoveByGivenAlone() is var (given, downward))
         {
             if (downward && (given.Blocked || owner.IsHeldUpWhereTheyStand))
             {

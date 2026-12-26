@@ -439,6 +439,10 @@ public sealed partial class ModApiGenerator
                 ITypeSymbol narrow = (last as IMethodSymbol)?.ReturnType ?? ((IPropertySymbol)last).Type;
                 string cast = SymbolEqualityComparer.Default.Equals(narrow, returned) ? "" : $"({Name(narrow)})";
                 string ask = $"{Name(from)}.Ask_{name}(modPart, modAsked, this{(passed.Length > 0 ? ", " + passed : "")})";
+
+                // One it gives a thing always, where the member it overrides may give none, has code give one too.
+                if (narrow is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.NotAnnotated } && returned.NullableAnnotation == NullableAnnotation.Annotated)
+                    ask = $"({ask} ?? throw new global::System.InvalidOperationException(\"{name} gives nothing, and is to give a {narrow.Name}.\"))";
                 string asks = $"_modSide.Asks(this, \"{name}\", out global::Engine.Mods.ModPart? modPart, out int modAsked)";
                 code.AppendLine($"    /// <inheritdoc/>");
                 if (returnsVoid)

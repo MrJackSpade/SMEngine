@@ -264,7 +264,7 @@ public class JumpingState : PlayerState
     /// <param name="owner">The gathering player.</param>
     private PlayerState? MoveGatheringByGiven(Player owner)
     {
-        if (owner.MoveByGiven(out bool downward) is not { Blocked: true })
+        if (owner.MoveByGiven() is not ({ Blocked: true }, bool downward))
             return null;
         if (!downward)
             return this;

@@ -25,8 +25,12 @@ namespace Engine.Actors;
 /// </para>
 /// </remarks>
 [ModKind("player")]
-public abstract partial class Player : Node2D, IRoomEntity, IHittable
+[ModOverridable]
+public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCode
 {
+    /// <inheritdoc/>
+    (ContentLibrary Content, string File)? IHasModCode.ModCode => _room is null || _values is null ? null : (_room.Content, _values.Code ?? "");
+
     /// <summary>The name of the upright form.</summary>
     public const string Standing = "standing";
 
@@ -50,7 +54,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>The data file the player's values are read from (<see cref="Values"/>).</summary>
     [Export(PropertyHint.File)]
-    public string DataFile { get; set; } = "";
+    public virtual string DataFile { get; set; } = "";
 
     /// <summary>What the data file gave the player, read as they first enter a room and again when what is laid over the assets changes; null until then.</summary>
     private PlayerValues? _values;
@@ -59,20 +63,23 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     public virtual PlayerValues Values => _values ?? throw new InvalidOperationException($"{Name} has not read their data file.");
 
     /// <summary>A set of values of the class the game reads the player's data file as: a game with values of its own makes its own.</summary>
+    /// <returns>The values, as the class has them before the file is read.</returns>
     protected virtual PlayerValues NewValues() => new();
 
     /// <summary>Whether the player has a form named <paramref name="form"/>.</summary>
     /// <param name="form">The form's name, as <see cref="AimingDown"/>.</param>
-    public bool HasForm(string form) => Values.Forms.ContainsKey(form);
+    /// <returns>Whether they have it.</returns>
+    public virtual bool HasForm(string form) => Values.Forms.ContainsKey(form);
 
     /// <summary>How the player moves in each medium, as their values give them. One of them is named "air".</summary>
-    public IReadOnlyList<PlayerMedium> Mediums { get; private set; } = [];
+    public virtual IReadOnlyList<PlayerMedium> Mediums { get; private set; } = [];
 
     /// <summary>
     /// The pictures of the player's settling after landing on their feet out of <paramref name="from"/>, by how many
     /// updates each is held: those of their landings. A game whose landings differ by what they end says so here.
     /// </summary>
     /// <param name="from">The state the landing ends.</param>
+    /// <returns>How many updates each picture is held, in order; none for no settling.</returns>
     public virtual IReadOnlyList<int> SettlingPicturesAfter(PlayerState from) => Values.LandingPictures;
 
     /// <summary>
@@ -80,6 +87,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// of landing and standing (<see cref="AirStance.FallAndLand"/>). None does, unless the game says so.
     /// </summary>
     /// <param name="from">The state of the air the landing ends.</param>
+    /// <returns>Whether the speed is kept.</returns>
     public virtual bool KeepsSpeedLanding(PlayerState from) => false;
 
     /// <summary>
@@ -94,32 +102,38 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// (<see cref="Engine.Values.PlayerValues.TurnPictures"/>), unless the game's rules of movement in force say otherwise.
     /// </summary>
     /// <param name="turn">The turning state being entered, on the ground or in the air.</param>
+    /// <returns>How many updates each picture is held, in order.</returns>
     public virtual int[] TurnPicturesFor(PlayerState turn) => Values.TurnPictures;
 
     /// <summary>The answer to <paramref name="decision"/> as things stand in the player's room (<see cref="DecisionAnswers"/>).</summary>
     /// <param name="decision">The question, one of <see cref="PlayerDecisions"/> or of the game's own.</param>
-    public bool Decides(Decision decision) => Room.Session.Decisions.To(decision, Room);
+    /// <returns>The answer.</returns>
+    public virtual bool Decides(Decision decision) => Room.Session.Decisions.To(decision, Room);
 
     /// <summary>Whether the player may take the low form now.</summary>
-    public bool MayCrawl => Values.CanCrawl && HasWhatItNeeds(Values.CrawlNeeds);
+    public virtual bool MayCrawl => Values.CanCrawl && HasWhatItNeeds(Values.CrawlNeeds);
 
     /// <summary>Whether the player may jump while in the low form now.</summary>
-    public bool MayJumpWhileCrawling => Values.CanJumpWhileCrawling && HasWhatItNeeds(Values.JumpWhileCrawlingNeeds);
+    public virtual bool MayJumpWhileCrawling => Values.CanJumpWhileCrawling && HasWhatItNeeds(Values.JumpWhileCrawlingNeeds);
 
     /// <summary>Whether the player's jumps start with their boosted speeds now.</summary>
-    public bool JumpsAreBoosted => Values.JumpBoostNeeds.Length > 0 && Inventory.Can(Values.JumpBoostNeeds);
+    public virtual bool JumpsAreBoosted => Values.JumpBoostNeeds.Length > 0 && Inventory.Can(Values.JumpBoostNeeds);
 
     /// <summary>The state that crouches the player down: the crouch, by way of the change into it where that takes time.</summary>
-    public PlayerState Crouch() => Changing(Crouching, new CrouchingState(), Values.CrouchPictures, fallsInAir: false, attacks: true);
+    /// <returns>The state.</returns>
+    public virtual PlayerState Crouch() => Changing(Crouching, new CrouchingState(), Values.CrouchPictures, fallsInAir: false, attacks: true);
 
     /// <summary>The state that stands the player up from a crouch.</summary>
-    public PlayerState StandUp() => Changing(Standing, new StandingState(), Values.StandPictures, fallsInAir: false, attacks: true);
+    /// <returns>The state.</returns>
+    public virtual PlayerState StandUp() => Changing(Standing, new StandingState(), Values.StandPictures, fallsInAir: false, attacks: true);
 
     /// <summary>The state that puts the player into the low form.</summary>
-    public PlayerState TakeLowForm() => Changing(Crawling, new CrawlingState(), Values.CrawlEnterPictures, fallsInAir: true, attacks: false);
+    /// <returns>The state.</returns>
+    public virtual PlayerState TakeLowForm() => Changing(Crawling, new CrawlingState(), Values.CrawlEnterPictures, fallsInAir: true, attacks: false);
 
     /// <summary>The state that brings the player out of the low form, into a crouch.</summary>
-    public PlayerState LeaveLowForm() => Changing(Crouching, new CrouchingState(), Values.CrawlLeavePictures, fallsInAir: true, attacks: false);
+    /// <returns>The state.</returns>
+    public virtual PlayerState LeaveLowForm() => Changing(Crouching, new CrouchingState(), Values.CrawlLeavePictures, fallsInAir: true, attacks: false);
 
     /// <summary>
     /// How many updates longer each picture of the player's timed changes is held where they are now: as many as the
@@ -132,6 +146,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="asChangeBegins">Whether the picture asked for is the first of a change the player now begins.</param>
     /// <param name="inForm">The form the change begun takes, for the first picture of a change of posture; null otherwise.</param>
+    /// <returns>How many updates longer; 0 for no longer.</returns>
     public virtual int PictureHold(bool asChangeBegins, string? inForm = null)
     {
         PlayerMedium medium = inForm is null ? Medium : MediumBelow(inForm);
@@ -143,7 +158,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// what a launch in that form is reckoned by, and a change into it once the form has been fitted.
     /// </summary>
     /// <param name="form">The form's name, which need not be the one the player is in.</param>
-    public PlayerMedium MediumBelow(string form) =>
+    /// <returns>The medium.</returns>
+    public virtual PlayerMedium MediumBelow(string form) =>
         MediumAt(new PixelPosition(Position.X, Pixels.FromWhole(Position.Y.Whole + HalfHeightOf(form) - 1)));
 
     /// <summary>A posture's state, by way of the change into it where that takes time: where the game gives it pictures.</summary>
@@ -152,12 +168,14 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <param name="pictures">How many updates each picture of the change is held; none for a posture taken at once.</param>
     /// <param name="fallsInAir">Whether a change made in the air goes on rising and falling.</param>
     /// <param name="attacks">Whether the player can attack through the change.</param>
-    private static PlayerState Changing(string form, PlayerState then, IReadOnlyList<int> pictures, bool fallsInAir, bool attacks) =>
+    /// <returns>The change into the posture, or the posture's own state where it takes no time.</returns>
+    protected virtual PlayerState Changing(string form, PlayerState then, IReadOnlyList<int> pictures, bool fallsInAir, bool attacks) =>
         pictures.Count > 0 ? new ChangingPostureState(form, then, pictures, fallsInAir, attacks) : then;
 
     /// <summary>Whether the player has the ability a mechanic needs; one that needs none is always had.</summary>
     /// <param name="ability">The ability, by its name; empty for a mechanic that needs none.</param>
-    private bool HasWhatItNeeds(string ability) => ability.Length == 0 || Inventory.Can(ability);
+    /// <returns>Whether they have it.</returns>
+    protected virtual bool HasWhatItNeeds(string ability) => ability.Length == 0 || Inventory.Can(ability);
 
     /// <summary>The room the player is in, or was last in; null until they have entered one.</summary>
     private Room? _room;
@@ -199,7 +217,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     private IBodyReadings? _bodyReadings;
 
     /// <summary>How the game reads the player's speed, once they have entered a room.</summary>
-    private ISpeedReadings Readings => _readings ?? throw new InvalidOperationException("The player is not in a room.");
+    protected virtual ISpeedReadings Readings => _readings ?? throw new InvalidOperationException("The player is not in a room.");
 
     /// <summary>For each source of ongoing damage, by its name, the abilities any one of which cancels it.</summary>
     private readonly Dictionary<string, IReadOnlyList<string>> _ongoingCancelledBy = new(StringComparer.Ordinal);
@@ -208,14 +226,13 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     private readonly List<BodyPower> _bodyPowers = [];
 
     /// <summary>Where the player is, exactly.</summary>
-    [ForMods(Settable = true)]
-    public new PixelPosition Position { get; set; }
+    public virtual new PixelPosition Position { get; set; }
 
     /// <summary>
     /// The player's speed, apart from any dash. Across, a state that steers keeps it as a size carried the way the
     /// player travels (<see cref="Steer"/>); a state that throws the player about sets it outright.
     /// </summary>
-    public PixelVelocity Velocity
+    public virtual PixelVelocity Velocity
     {
         get => _velocity;
         set
@@ -235,7 +252,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Whether the player is on the way up. Gravity slowing a rise to rest, or past it, does not end it: the state
     /// the player is in does, at the top (<see cref="TurnAtTop"/>), and so does anything that stops them.
     /// </summary>
-    public bool IsRising { get; private set; }
+    public virtual bool IsRising { get; private set; }
 
     /// <summary>
     /// Whether the player is adrift: left in the air neither rising nor falling, by something that put them there
@@ -243,36 +260,35 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// and there is no top for a state to turn into a fall: they are adrift until they land, or until something gives
     /// them a rise, a fall or a speed up or down of its own.
     /// </summary>
-    public bool IsAdrift { get; private set; }
+    public virtual bool IsAdrift { get; private set; }
 
     /// <summary>
     /// Whether the player is on the way down, at rest too: from a fall from rest (<see cref="FallFromRest"/>) until
     /// they land, are pressed onto the ground, drift or rise. Being on the way down is kept apart from the speed: one
     /// falling from rest is pulled by sand as one who moves, and is not held at its surface as one who stands still.
     /// </summary>
-    public bool IsFalling { get; private set; }
+    public virtual bool IsFalling { get; private set; }
 
     /// <summary>Leaves the player adrift, at rest up and down.</summary>
-    public void Drift()
+    public virtual void Drift()
     {
         _velocity = _velocity.WithY(Pixels.Zero);
         (IsRising, IsAdrift, IsFalling) = (false, true, false);
     }
 
     /// <summary>Whether gravity has slowed the player's rise past rest, so that it is due to become a fall.</summary>
-    public bool IsPastTop => IsRising && _velocity.Y > Pixels.Zero;
+    public virtual bool IsPastTop => IsRising && _velocity.Y > Pixels.Zero;
 
     /// <summary>Starts the player rising at <paramref name="speed"/>.</summary>
     /// <param name="speed">The speed upward, in pixels an update.</param>
-    [ForMods]
-    public void Rise(Pixels speed)
+    public virtual void Rise(Pixels speed)
     {
         _velocity = _velocity.WithY(-speed);
         (IsRising, IsAdrift, IsFalling) = (true, false, false);
     }
 
     /// <summary>Turns the player's way up or down to down, the size of their speed kept: a rise becomes a fall as fast.</summary>
-    public void HeadDown()
+    public virtual void HeadDown()
     {
         _velocity = _velocity.WithY(_velocity.Y.Abs());
         (IsRising, IsAdrift, IsFalling) = (false, false, true);
@@ -282,10 +298,10 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Stops the player's speed up and down and leaves them heading as they were: a rise stopped so, by sand, is still
     /// a rise.
     /// </summary>
-    private void StopUpAndDown() => _velocity = _velocity.WithY(Pixels.Zero);
+    protected virtual void StopUpAndDown() => _velocity = _velocity.WithY(Pixels.Zero);
 
     /// <summary>Puts the player at rest up and down, about to fall.</summary>
-    public void FallFromRest()
+    public virtual void FallFromRest()
     {
         _velocity = _velocity.WithY(Pixels.Zero);
         (IsRising, IsAdrift, IsFalling) = (false, false, true);
@@ -295,7 +311,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// The speed the player came down onto their feet at on this update, as gravity left it; none when they did not,
     /// or came down in some other way.
     /// </summary>
-    public Pixels LandingSpeed { get; private set; }
+    public virtual Pixels LandingSpeed { get; private set; }
 
     /// <summary>The size of the speed the player came down at this update, the way they were held to be going (<see cref="HeldSpeedUpOrDown"/>).</summary>
     private Pixels _landingHeld;
@@ -305,18 +321,20 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// rise's, and that of a player adrift, its speed upward, which is less than nothing once gravity has worn it
     /// past rest and they come down.
     /// </summary>
-    public Pixels HeldSpeedUpOrDown => IsRising || IsAdrift ? -_velocity.Y : _velocity.Y;
+    public virtual Pixels HeldSpeedUpOrDown => IsRising || IsAdrift ? -_velocity.Y : _velocity.Y;
 
     /// <summary>
     /// Whether the player's speed up or down reads as at least <paramref name="whole"/> whole pixels an update, as
     /// the game reads speeds (<see cref="ISpeedReadings.ReachesWhole"/>). What asks how fast they rise or fall asks this.
     /// </summary>
     /// <param name="whole">The whole pixels an update it must read as.</param>
-    public bool MovesUpOrDownAtLeast(int whole) => Readings.ReachesWhole(HeldSpeedUpOrDown, whole);
+    /// <returns>Whether it does.</returns>
+    public virtual bool MovesUpOrDownAtLeast(int whole) => Readings.ReachesWhole(HeldSpeedUpOrDown, whole);
 
     /// <summary>Whether the speed the player came down at this update reads as at least <paramref name="whole"/> whole pixels an update, read the same way.</summary>
     /// <param name="whole">The whole pixels an update it must read as.</param>
-    public bool LandedAtLeast(int whole) => Readings.ReachesWhole(_landingHeld, whole);
+    /// <returns>Whether it does.</returns>
+    public virtual bool LandedAtLeast(int whole) => Readings.ReachesWhole(_landingHeld, whole);
 
     /// <summary>
     /// Lands the player on their feet at <paramref name="speed"/>: they are at rest up and down and across, steered,
@@ -327,7 +345,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="speed">The speed they came down at, downward, in pixels an update.</param>
     /// <param name="keepsSpeedAcross">Whether they run on at the speed they have across.</param>
-    public void Land(Pixels speed, bool keepsSpeedAcross = false)
+    public virtual void Land(Pixels speed, bool keepsSpeedAcross = false)
     {
         LandingSpeed = speed;
         _landingHeld = IsRising || IsAdrift ? -speed : speed;
@@ -346,7 +364,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// (<see cref="LeaveLandingUntaken"/>). A state that lands the player in a way of its own, as the low form
     /// does, comes to rest by this.
     /// </summary>
-    public void ComeToRestLanded()
+    public virtual void ComeToRestLanded()
     {
         IsFalling = false;
         _restedByLanding = (Velocity.X, Steering);
@@ -363,7 +381,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Leaves this update's landing untaken, an interruption having taken the player in its place: their speed
     /// across and their steering are as their move left them, for the interruption's state to make of what it will.
     /// </summary>
-    internal void LeaveLandingUntaken()
+    internal virtual void LeaveLandingUntaken()
     {
         LeaveLandingsJumpUntaken();
         if (_restedByLanding is not { } before)
@@ -378,10 +396,11 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// held through it does not count as pressed afresh, and how long it has been held goes on counting, as the
     /// landing's pictures, which alone look for one, never begin.
     /// </summary>
-    internal void LeaveLandingsJumpUntaken() => _landingArmsJump = false;
+    internal virtual void LeaveLandingsJumpUntaken() => _landingArmsJump = false;
 
     /// <summary>Turns a rise that gravity has slowed past rest into a fall from rest. Returns whether it did.</summary>
-    public bool TurnAtTop()
+    /// <returns>Whether it did.</returns>
+    public virtual bool TurnAtTop()
     {
         if (!IsPastTop)
             return false;
@@ -390,10 +409,10 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>How the player's own speed across stands to the way they face.</summary>
-    public Steering Steering { get; set; }
+    public virtual Steering Steering { get; set; }
 
     /// <summary>The way a steered speed carries the player: the way they face, or against it while they are reversing.</summary>
-    public Facing Travel => Steering == Steering.Reversing ? Facing.Opposite() : Facing;
+    public virtual Facing Travel => Steering == Steering.Reversing ? Facing.Opposite() : Facing;
 
     /// <summary>
     /// The way the view leads: the way the player faces, unless they are being carried the other way, by a hit's
@@ -404,71 +423,70 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     public virtual Facing ViewFacing => Thrown is not null || Steering == Steering.Reversing ? Facing.Opposite() : Facing;
 
     /// <summary>The speed a dash is adding across, in the way the player is going.</summary>
-    public Pixels DashSpeed { get; private set; }
+    public virtual Pixels DashSpeed { get; private set; }
 
     /// <summary>Whether the player has built momentum by dashing, which keeps their dash speed until it is lost.</summary>
-    public bool HasMomentum { get; internal set; }
+    public virtual bool HasMomentum { get; internal set; }
 
     /// <summary>The way the player faces.</summary>
-    [ForMods(Settable = true)]
-    public Facing Facing { get; set; } = Facing.Right;
+    public virtual Facing Facing { get; set; } = Facing.Right;
 
     /// <summary>The action that asks to go the way the player faces: right or left.</summary>
-    public GameAction ActionAhead => Facing == Facing.Right ? GameAction.Right : GameAction.Left;
+    public virtual GameAction ActionAhead => Facing == Facing.Right ? GameAction.Right : GameAction.Left;
 
     /// <summary>The action that asks to go the way behind the player: left or right.</summary>
-    public GameAction ActionBehind => Facing == Facing.Right ? GameAction.Left : GameAction.Right;
+    public virtual GameAction ActionBehind => Facing == Facing.Right ? GameAction.Left : GameAction.Right;
 
     /// <summary>Where the player's weapon points.</summary>
-    public Aim Aim { get; set; }
+    public virtual Aim Aim { get; set; }
 
     /// <summary>
     /// The aim the player held as this update began, before its input asked for another: what reads the pose they
     /// moved in on this update reads this, as a block that their movement reaches does: their input's change of it
     /// comes after the move.
     /// </summary>
-    public Aim AimAsUpdateBegan { get; private set; }
+    public virtual Aim AimAsUpdateBegan { get; private set; }
 
     /// <summary>The form the player's body is in, by name.</summary>
-    [ForMods]
-    public string Form { get; private set; } = Standing;
+    public virtual string Form { get; private set; } = Standing;
 
     /// <summary>How far the body reaches above and below its middle right now, in pixels.</summary>
-    public int HalfHeight => HalfHeightOf(Form);
+    public virtual int HalfHeight => HalfHeightOf(Form);
 
     /// <summary>What the player carries.</summary>
-    public Inventory Inventory { get; } = new();
+    public virtual Inventory Inventory { get; } = new();
 
     /// <summary>The player's weapons.</summary>
-    public Weapons Weapons => _weapons ??= new Weapons(MakeShotPools());
+    public virtual Weapons Weapons => _weapons ??= new Weapons(MakeShotPools());
 
+    /// <summary>The player's weapons, once they are first asked for.</summary>
     private Weapons? _weapons;
 
     /// <summary>
     /// What counts the shots out of each pool the player's weapons share: plainly a count (<see cref="ShotPools"/>).
     /// A game whose count goes another way gives its own. Asked once, as the weapons are first wanted.
     /// </summary>
+    /// <returns>The count.</returns>
     protected virtual ShotPools MakeShotPools() => new();
 
     /// <summary>The player's body powers.</summary>
-    public IReadOnlyList<BodyPower> BodyPowers => _bodyPowers;
+    public virtual IReadOnlyList<BodyPower> BodyPowers => _bodyPowers;
 
     /// <summary>The room the player is in.</summary>
-    [ForMods]
-    public Room Room => _room ?? throw new InvalidOperationException("The player is not in a room.");
+    public virtual Room Room => _room ?? throw new InvalidOperationException("The player is not in a room.");
 
     /// <summary>What the settings a player reads are read from (<see cref="ConfigurationAttribute"/>): the configuration of the game they are in.</summary>
-    protected IConfiguration Configuration => Room.Session.Configuration;
+    protected virtual IConfiguration Configuration => Room.Session.Configuration;
 
     /// <summary>
     /// FLASHING (#5082): what is drawn on some updates and not on others, as the player after a hit, is drawn so. Off, it is
     /// drawn on them all. Only what is seen changes.
     /// </summary>
     [Configuration("Graphics:Flashing", Key = "DisplaySettings:Flashing", Default = true)]
-    internal partial bool Flashing { get; }
+    internal virtual partial bool Flashing { get; }
 
     /// <summary>The input of the update being played.</summary>
-    public GameInput Input => _input;
+    public virtual GameInput Input => _input;
 
     /// <summary>
     /// The input of the update before this one on which the player was to be seen in play: an update of their room's,
@@ -476,10 +494,11 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// (<see cref="SeeInput"/>): on one they were played in, the input as they were played with it, and otherwise as it
     /// was given. What takes a press made an update too soon reads it here.
     /// </summary>
-    public GameInput InputBefore { get; private set; } = GameInput.None;
+    public virtual GameInput InputBefore { get; private set; } = GameInput.None;
 
     /// <summary>Whether <paramref name="input"/> holds a shot of any kind. Plainly the attack; a game with more than one intent that fires says which.</summary>
     /// <param name="input">What the player is told on an update.</param>
+    /// <returns>Whether one is held.</returns>
     public virtual bool IsShotHeld(GameInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -488,6 +507,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>Whether a shot of any kind was pressed afresh in <paramref name="input"/>.</summary>
     /// <param name="input">What the player is told on an update.</param>
+    /// <returns>Whether one was pressed.</returns>
     public virtual bool IsShotPressed(GameInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -496,6 +516,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>Whether a shot pressed on the update before, too soon for it, is asked for on this one. Plainly as <see cref="InputBefore"/> has it.</summary>
     /// <param name="input">What the player is told on this update.</param>
+    /// <returns>Whether one is.</returns>
     public virtual bool IsShotKept(GameInput input) => IsShotPressed(InputBefore);
 
     /// <summary>
@@ -504,7 +525,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// the player without playing them does on each of its own.
     /// </summary>
     /// <param name="input">The input as it was given; one the player was played with is kept as it was played.</param>
-    public void SeeInput(GameInput input)
+    public virtual void SeeInput(GameInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
         InputBefore = _playedNow ? _input : input;
@@ -520,33 +541,31 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     private bool _playedNow;
 
     /// <summary>What the player is doing.</summary>
-    public PlayerState State => (PlayerState)States.Current;
+    public virtual PlayerState State => (PlayerState)States.Current;
 
     /// <summary>The state the one the player is in covers, kept beneath it as it was (<see cref="CoverWith"/>); null when it covers none.</summary>
-    public PlayerState? Covered => (PlayerState?)States.Covered;
+    public virtual PlayerState? Covered => (PlayerState?)States.Covered;
 
     /// <summary>Whether the player is dying: their energy is gone, nothing saved them, and the game plays their death.</summary>
-    [ForMods]
-    public bool IsDying => State is DyingState;
+    public virtual bool IsDying => State is DyingState;
 
     /// <summary>Whether the player cannot be hurt just now, having just been hurt.</summary>
-    [ForMods]
-    public bool IsInvincible => _invincible.IsRunning;
+    public virtual bool IsInvincible => _invincible.IsRunning;
 
     /// <summary>The collider the player moves through terrain with.</summary>
-    public Collider Body => _body ?? throw new InvalidOperationException("The player is not in a room.");
+    public virtual Collider Body => _body ?? throw new InvalidOperationException("The player is not in a room.");
 
     /// <summary>The collider the player is hit on.</summary>
-    public Collider Hurtbox => _hurtbox ?? throw new InvalidOperationException("The player is not in a room.");
+    public virtual Collider Hurtbox => _hurtbox ?? throw new InvalidOperationException("The player is not in a room.");
 
     /// <summary>The pixels the player's body covers, in the room.</summary>
-    public PixelRect BodyRect => Body.RoomRect;
+    public virtual PixelRect BodyRect => Body.RoomRect;
 
     /// <summary>The middle of the player's feet: the lowest row of their body.</summary>
-    public PixelPosition Feet => new(Position.X, Pixels.FromWhole(Position.Y.Whole + HalfHeight - 1));
+    public virtual PixelPosition Feet => new(Position.X, Pixels.FromWhole(Position.Y.Whole + HalfHeight - 1));
 
     /// <summary>The middle of the top of the player's body.</summary>
-    public PixelPosition Head => new(Position.X, Pixels.FromWhole(Position.Y.Whole - HalfHeight));
+    public virtual PixelPosition Head => new(Position.X, Pixels.FromWhole(Position.Y.Whole - HalfHeight));
 
     /// <summary>
     /// Which way the player is steering: -1 left, 1 right, 0 neither. Left and right held together are no direction of
@@ -555,7 +574,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// (<see cref="PlayerState.ReadsBothAcross"/>), one way, the other, or neither. The way behind the player held by itself steers them that way unless the state
     /// they are in passes over it (<see cref="PlayerState.PassesOverBehind"/>).
     /// </summary>
-    public int Intent
+    public virtual int Intent
     {
         get
         {
@@ -572,7 +591,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <see cref="GameAction.FaceLeft"/> or <see cref="GameAction.FaceRight"/> held alone, with no way across held; both
     /// held ask neither.
     /// </summary>
-    public int FaceAsked
+    public virtual int FaceAsked
     {
         get
         {
@@ -584,7 +603,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Whether the player asks to face the way behind them without moving (<see cref="FaceAsked"/>).</summary>
-    public bool AsksToFaceBehind => FaceAsked != 0 && (FaceAsked > 0) != (Facing == Facing.Right);
+    public virtual bool AsksToFaceBehind => FaceAsked != 0 && (FaceAsked > 0) != (Facing == Facing.Right);
 
     /// <summary>
     /// How the player's body meets terrain: stopped by terrain and solids, held up by sloped ground under its middle
@@ -592,7 +611,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// on the ground and in the air alike. Every move and test of the player's body uses it. The game's definition may
     /// say more of how its player's body is moved (<see cref="Core.GameDefinition.BodyMoves"/>).
     /// </summary>
-    public MoveOptions BodyMoves =>
+    public virtual MoveOptions BodyMoves =>
         Room.Session.Definition.BodyMoves(
             Room.Session, MoveOptions.Plain with { Slopes = SlopeTreatment.ClimbUnderMiddle, ClimbPerPixel = Values.ClimbPerPixel });
 
@@ -621,7 +640,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <param name="stillToward">The way a move of no distance feels for solids; null for one that feels for none.</param>
     /// <param name="clearsWay">Whether an active body power first clears the way, as every move of the player's own across does.</param>
     /// <param name="feltToward">The way solids are felt for, where that is not the move's own; null for the move's own.</param>
-    public MoveResult MoveBodyAcross(
+    /// <returns>How the move went.</returns>
+    public virtual MoveResult MoveBodyAcross(
         Pixels distance, MoveOptions options, Pixels? triedAs = null, Facing? stillToward = null, bool clearsWay = false, Facing? feltToward = null)
     {
         if (clearsWay)
@@ -632,7 +652,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <summary>Moves the player's body down through the room's mover, upward when the distance is negative (<see cref="MoveBodyAcross"/>).</summary>
     /// <param name="distance">How far, upward when less than nothing.</param>
     /// <param name="options">How the body meets terrain and solids, as <see cref="BodyMoves"/>.</param>
-    public MoveResult MoveBodyDown(Pixels distance, MoveOptions options) => Noted(Room.Mover.MoveDown(Body, distance, options));
+    /// <returns>How the move went.</returns>
+    public virtual MoveResult MoveBodyDown(Pixels distance, MoveOptions options) => Noted(Room.Mover.MoveDown(Body, distance, options));
 
     /// <summary>
     /// Whether something of the game's keeps the player in the state they are in on this update, whatever their
@@ -655,18 +676,19 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// the room is felt for.
     /// </summary>
     /// <remarks>Plainly by a move of the body down that only solid ground stops short.</remarks>
+    /// <param name="drop">How far, in whole pixels.</param>
     protected internal virtual void DropIntoSmallerForm(int drop) =>
         MoveBodyDown(Pixels.FromWhole(drop), BodyMoves with { StoppedBySolids = false });
 
     /// <summary>Tries a move of the player's body across without making it; what it reached counts as a made move's does.</summary>
     /// <param name="distance">How far the move would go, leftward when less than nothing.</param>
     /// <param name="options">How the body meets terrain and solids.</param>
-    /// <param name="rest">Where the move would have left the player.</param>
     /// <param name="clearsWay">
     /// Whether an active body power first clears the way, as a move of the player's own across does: what it breaks
     /// is broken, and stops the try no more.
     /// </param>
-    public MoveResult TryBodyAcross(Pixels distance, MoveOptions options, out PixelPosition rest, bool clearsWay = false)
+    /// <returns>How the move would have gone, and where it would have left the player.</returns>
+    public virtual (MoveResult Tried, PixelPosition LeftAt) TryBodyAcross(Pixels distance, MoveOptions options, bool clearsWay = false)
     {
         if (clearsWay)
             ClearWay(distance, Pixels.Zero);
@@ -674,12 +696,9 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
         // Falling, a try across meets a block that stops outright the bearer of an active body power as something solid
         // right beside them, as the surface of quicksand may. Their move across is not stopped so.
         if (IsFalling && IsStoppedOutrightAcross(distance))
-        {
-            rest = Position;
-            return Noted(new MoveResult(Pixels.Zero, true, true, null));
-        }
+            return (Noted(new MoveResult(Pixels.Zero, true, true, null)), Position);
 
-        return Noted(Room.Mover.TryAcross(Body, distance, options, out rest));
+        return (Noted(Room.Mover.TryAcross(Body, distance, options, out PixelPosition rest)), rest);
     }
 
     /// <summary>
@@ -687,7 +706,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// holds a block that stops outright the bearer of a body power they have active (<see cref="BlockType.StopsBodyPowers"/>).
     /// </summary>
     /// <param name="distance">The move, leftward when less than nothing; one of nothing reaches no block.</param>
-    private bool IsStoppedOutrightAcross(Pixels distance)
+    /// <returns>Whether it does.</returns>
+    protected virtual bool IsStoppedOutrightAcross(Pixels distance)
     {
         if (distance.IsZero || !_bodyPowers.Any(power => power.IsActive))
             return false;
@@ -702,20 +722,17 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <summary>Tries a move of the player's body down without making it; what it reached counts as a made move's does.</summary>
     /// <param name="distance">How far the move would go, upward when less than nothing.</param>
     /// <param name="options">How the body meets terrain and solids.</param>
-    /// <param name="rest">Where the move would have left the player.</param>
     /// <param name="shapedAs">The rectangle the body is taken to have for the try, about the player's place; null for its own.</param>
     /// <param name="stillUp">Whether a try of no distance is tried upward; otherwise downward.</param>
-    public MoveResult TryBodyDown(Pixels distance, MoveOptions options, out PixelPosition rest, PixelRect? shapedAs = null, bool stillUp = false)
+    /// <returns>How the move would have gone, and where it would have left the player.</returns>
+    public virtual (MoveResult Tried, PixelPosition LeftAt) TryBodyDown(Pixels distance, MoveOptions options, PixelRect? shapedAs = null, bool stillUp = false)
     {
         // A try of the body they have, while they fall, goes nowhere into a block that stops outright the bearer of an
         // active body power, down or up, whichever way the try goes. At rest or on the way up the try goes on.
         if (shapedAs is null && !distance.IsZero && IsFalling && IsStoppedOutrightBelow(distance))
-        {
-            rest = Position;
-            return Noted(new MoveResult(Pixels.Zero, true, true, null));
-        }
+            return (Noted(new MoveResult(Pixels.Zero, true, true, null)), Position);
 
-        return Noted(Room.Mover.TryDown(Body, distance, options, out rest, shapedAs, stillUp));
+        return (Noted(Room.Mover.TryDown(Body, distance, options, out PixelPosition rest, shapedAs, stillUp)), rest);
     }
 
     /// <summary>
@@ -730,7 +747,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// swing on a line does. A block there that acts on contact acts as one that stopped a move of the body does.
     /// </summary>
     /// <param name="point">The point, in the room, by its whole pixel.</param>
-    public void MeetBlocksAt(PixelPosition point) => _met.Add(new PixelRect(point.X.Whole, point.Y.Whole, 1, 1));
+    public virtual void MeetBlocksAt(PixelPosition point) => _met.Add(new PixelRect(point.X.Whole, point.Y.Whole, 1, 1));
 
     /// <summary>
     /// Notes what a move of the body reached, and the tile that stopped it. A move reaching a block that stops speed up
@@ -742,7 +759,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="result">What the mover reported of the move.</param>
     /// <returns>The same report.</returns>
-    private MoveResult Noted(MoveResult result)
+    protected virtual MoveResult Noted(MoveResult result)
     {
         if (result.Reached is { IsEmpty: false } reached)
         {
@@ -767,7 +784,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// of the room's object places for one turn at each of the three it is found at, and is not one they are in there
     /// when none is free.
     /// </summary>
-    private List<Block> BlocksStoodIn()
+    /// <returns>The blocks, each once.</returns>
+    protected virtual List<Block> BlocksStoodIn()
     {
         IBodyReadings readings = _bodyReadings ?? throw new InvalidOperationException("The player is not in a room.");
         PixelRect body = BodyRect;
@@ -792,7 +810,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// edge was stopped by, and what a state said it met. A solid block that acts on contact, as a spike does, acts on
     /// a player who met it so, and on no one who only lies against it.
     /// </summary>
-    private List<Block> BlocksMet()
+    /// <returns>The blocks, each once.</returns>
+    protected virtual List<Block> BlocksMet()
     {
         var blocks = new List<Block>();
         foreach (PixelRect tile in _met)
@@ -813,7 +832,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// is touched so: a thing standing on a block is touched by a player who runs against that block.
     /// </summary>
     /// <param name="area">What may be touched, in room pixels.</param>
-    public bool Reaches(PixelRect area) => BodyRect.Overlaps(area) || MovesReached(area);
+    /// <returns>Whether they do.</returns>
+    public virtual bool Reaches(PixelRect area) => BodyRect.Overlaps(area) || MovesReached(area);
 
     /// <summary>
     /// Whether a move of the player's body on this update, made or only tried, was tried into <paramref name="area"/>:
@@ -821,28 +841,29 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// that only lies in the area, having moved no edge into it on this update, has not.
     /// </summary>
     /// <param name="area">The area, in room pixels.</param>
-    public bool MovesReached(PixelRect area) => _reached.Exists(reached => reached.Overlaps(area));
+    /// <returns>Whether one was.</returns>
+    public virtual bool MovesReached(PixelRect area) => _reached.Exists(reached => reached.Overlaps(area));
 
     /// <summary>Whether the player stands on terrain or a solid.</summary>
-    [ForMods]
-    public bool IsOnGround => Room.Mover.IsOnGround(Body, BodyMoves) || StandsInBlockThatHoldsUp();
+    public virtual bool IsOnGround => Room.Mover.IsOnGround(Body, BodyMoves) || StandsInBlockThatHoldsUp();
 
     /// <summary>
     /// Whether the player stands on terrain or a solid by the shape of the form they are in, where they are: for a
     /// form just taken, whose shape the body has only from their next update on, and whose fitting has already put
     /// them where it stands.
     /// </summary>
-    public bool IsOnGroundInForm =>
+    public virtual bool IsOnGroundInForm =>
         !Room.Mover.IsFree(BodyRectFor(Form).At(Position).MovedBy(0, 1), this, BodyMoves) || StandsInBlockThatHoldsUp();
 
     /// <summary>
     /// Whether the player's feet are in something that holds them up without being solid, as the surface of quicksand
     /// does. A fall asks this once it has moved: with the feet left in such a thing it has landed.
     /// </summary>
-    internal bool IsHeldUpWhereTheyStand => StandsInBlockThatHoldsUp();
+    internal virtual bool IsHeldUpWhereTheyStand => StandsInBlockThatHoldsUp();
 
     /// <summary>Whether the player's feet are in a block that pulls down and yet holds up what stands in it, as quicksand does.</summary>
-    private bool StandsInBlockThatHoldsUp() =>
+    /// <returns>Whether they are.</returns>
+    protected virtual bool StandsInBlockThatHoldsUp() =>
         Room.Terrain.BlocksIn(FeetRect).Any(block => block.Type.Contact == BlockContact.PullsDown && block.Type.HoldsUp && ActsNow(block));
 
     /// <summary>
@@ -852,44 +873,34 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// act.
     /// </summary>
     /// <param name="block">A block the player is in, meets or stands on.</param>
-    private bool ActsNow(Block block) => !block.Type.ActsByRoomObject || !Room.ObjectPlaces.IsFull || _stoodIn.Contains(block);
+    /// <returns>Whether it does.</returns>
+    protected virtual bool ActsNow(Block block) => !block.Type.ActsByRoomObject || !Room.ObjectPlaces.IsFull || _stoodIn.Contains(block);
 
     /// <summary>The bottom row of the player's body.</summary>
-    private PixelRect FeetRect => new(BodyRect.Left, BodyRect.Bottom - 1, BodyRect.Width, 1);
+    protected virtual PixelRect FeetRect => new(BodyRect.Left, BodyRect.Bottom - 1, BodyRect.Width, 1);
 
     /// <summary>
     /// The medium the player is moving in: the liquid their feet are in, when it hinders them and they have a medium
     /// of its name, and otherwise air. It is settled as it is first asked in an update, by the feet of the form they
     /// then have, and again whenever their form changes within the update.
     /// </summary>
-    public PlayerMedium Medium => _medium ??= FindMedium();
-
-    /// <summary>
-    /// Whether <paramref name="point"/> of the player is in <paramref name="liquid"/>: the pixel row it lies in is
-    /// below the surface's line, not on it.
-    /// </summary>
-    /// <param name="liquid">The liquid, met or not.</param>
-    /// <param name="point">The point, in the room.</param>
-    public static bool IsUnder(Liquid liquid, PixelPosition point)
-    {
-        ArgumentNullException.ThrowIfNull(liquid);
-        return liquid.IsSubmerged(point);
-    }
+    public virtual PlayerMedium Medium => _medium ??= FindMedium();
 
     /// <summary>Whether the player's feet are in the room's liquid, whatever their equipment makes of it.</summary>
-    public bool FeetAreInLiquid => Room.Liquid is { } liquid && IsIn(liquid, Feet);
+    public virtual bool FeetAreInLiquid => Room.Liquid is { } liquid && IsIn(liquid, Feet);
 
     /// <summary>Whether a point of the player is in a liquid the player meets: one held back, as behind glass, is not met (<see cref="Liquid.IsMet"/>).</summary>
     /// <param name="liquid">The room's liquid.</param>
     /// <param name="point">The point, in the room, as the player's feet or head.</param>
-    private static bool IsIn(Liquid liquid, PixelPosition point) => liquid.IsMet && IsUnder(liquid, point);
+    /// <returns>Whether it is.</returns>
+    protected virtual bool IsIn(Liquid liquid, PixelPosition point) => liquid.IsMet && liquid.IsSubmerged(point);
 
     /// <summary>
     /// The speed the player last came down onto ground at, for a landing that is not on their feet. A state that
     /// brings the player down some other way than <see cref="Land"/> says so here.
     /// </summary>
     /// <param name="speed">The speed downward, in pixels an update.</param>
-    public void CameDownAt(Pixels speed)
+    public virtual void CameDownAt(Pixels speed)
     {
         LandingSpeed = speed;
         _landingHeld = IsRising || IsAdrift ? -speed : speed;
@@ -897,14 +908,15 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Whether the player's feet are in a liquid that hinders them.</summary>
-    public bool IsHinderedByLiquid => HinderingLiquid(Feet) is not null;
+    public virtual bool IsHinderedByLiquid => HinderingLiquid(Feet) is not null;
 
     /// <summary>Whether the top of the player's body is in a liquid that hinders them.</summary>
-    public bool IsWhollyInLiquid => HinderingLiquid(Head) is not null;
+    public virtual bool IsWhollyInLiquid => HinderingLiquid(Head) is not null;
 
     /// <summary>The move values of the state named <paramref name="state"/>, in the medium the player is in.</summary>
     /// <param name="state">The name of the move values, as <see cref="PlayerState.RunningMoves"/>.</param>
-    public MoveValues Moves(string state) => Medium.MovesFor(state);
+    /// <returns>The values.</returns>
+    public virtual MoveValues Moves(string state) => Medium.MovesFor(state);
 
     /// <summary>
     /// The heading a weapon's shot leaves along, for a player who aims by any angle; none, as a plain player gives, for one
@@ -932,7 +944,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Where the player's shots leave them, by stance, facing and aim, as their values give it (<see cref="PlayerValues.Muzzles"/>); none before their values are read.</summary>
-    protected AimedPlaces Muzzles { get; private set; } = AimedPlaces.None;
+    protected virtual AimedPlaces Muzzles { get; private set; } = AimedPlaces.None;
 
     /// <summary>
     /// Where a shot starts: at the place the player's values give for how they stand (running, or "standing" for all
@@ -942,7 +954,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
         Muzzles.At(State is RunningState ? "running" : "standing", Facing, Aim) is { } place ? Position + PixelOffset.FromWhole(place.X, place.Y) : MuzzleAtBodysEdge;
 
     /// <summary>Where a shot starts with no place given for it: at the edge of the body it leaves from, a third of the way down it.</summary>
-    protected PixelPosition MuzzleAtBodysEdge
+    protected virtual PixelPosition MuzzleAtBodysEdge
     {
         get
         {
@@ -958,7 +970,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="source">What does it, by the name the player's values cancel it by.</param>
     /// <param name="hundredths">How much it does on this update, in hundredths of a point of energy, 0 or more.</param>
-    public void AddOngoingDamage(string source, int hundredths)
+    public virtual void AddOngoingDamage(string source, int hundredths)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         ArgumentOutOfRangeException.ThrowIfNegative(hundredths);
@@ -968,14 +980,15 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>Gives the player a body power, not yet active.</summary>
     /// <param name="power">The power, which the game keeps hold of to make it active.</param>
-    public void AddBodyPower(BodyPower power)
+    public virtual void AddBodyPower(BodyPower power)
     {
         ArgumentNullException.ThrowIfNull(power);
         _bodyPowers.Add(power);
     }
 
-    /// <inheritdoc/>
-    public void EnterRoom(Room room)
+    /// <summary>The player has come into a room: their values are read the first time, and their weapons are reset with the room.</summary>
+    /// <param name="room">The room.</param>
+    public virtual void EnterRoom(Room room)
     {
         _room = room;
         _medium = null;
@@ -1030,11 +1043,13 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="content">The room's content, the mods played with laid over it.</param>
     /// <exception cref="InvalidOperationException">They give no medium named "air".</exception>
-    private void ReadDataFile(ContentLibrary content)
+    protected virtual void ReadDataFile(ContentLibrary content)
     {
         PlayerValues values = content.Data(DataFile, NewValues);
         _values = values;
         _valuesLaying = content.Layings;
+        // Their code is what the values now name, and goes with the player from room to room until they are read again.
+        (this as IModded)?.LetGoOfCode();
         _medium = null;
         ContentLibrary.Made(DataFile, () => ReadValues(content));
         if (Mediums.All(medium => medium.MediumName != PlayerMedium.Air))
@@ -1045,7 +1060,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     private int _valuesLaying;
 
     /// <summary>The timelines the player is shown by, by name (<see cref="PlayerVisual"/>); none before their values are read.</summary>
-    public TimelineSet Timelines { get; private set; } = TimelineSet.None;
+    public virtual TimelineSet Timelines { get; private set; } = TimelineSet.None;
 
     /// <summary>
     /// Takes from the player's values, once they are read, what they keep of them in forms of their own. A game that
@@ -1085,12 +1100,16 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// player does on taking it plays out before its sound and message. No by default: the item is announced as it is
     /// taken, and its pickup ends once its message has been shown.
     /// </summary>
+    /// <param name="item">The item taken.</param>
+    /// <param name="announced">How it is announced.</param>
+    /// <returns>Whether the player announces it themselves, later.</returns>
     public virtual bool AnnouncesItemLater(World.Objects.Item item, World.Objects.ItemAnnouncement announced) => false;
 
     /// <summary>
     /// Called as an item becomes the player's: what it grants is theirs, and its message, if it has one, has yet to
     /// be shown. <paramref name="item"/> is the item taken, still showing; none where nothing in the room was taken.
     /// </summary>
+    /// <param name="item">The item taken; null where nothing in the room was.</param>
     public virtual void OnItemCollected(World.Objects.Item? item = null)
     {
     }
@@ -1116,6 +1135,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// they are doing (#5311), as running: for a look alone, which nothing of play asks.
     /// </summary>
     /// <param name="doing">The name asked about.</param>
+    /// <returns>Whether they are.</returns>
     /// <exception cref="ArgumentException">The game has no such name.</exception>
     public abstract bool IsSeenDoing(string doing);
 
@@ -1135,7 +1155,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <param name="place">The middle of their body, in the room.</param>
     /// <param name="velocity">Their speed across and down, in pixels an update.</param>
     /// <param name="facing">The way they face.</param>
-    public void Arrive(PixelPosition place, PixelVelocity velocity, Facing facing)
+    public virtual void Arrive(PixelPosition place, PixelVelocity velocity, Facing facing)
     {
         Position = place;
         Velocity = velocity;
@@ -1149,7 +1169,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Begins an update the player does not play, as one a room's sequence holds them through: what their body reaches
     /// and meets is counted afresh, as on any update, for whatever moves them on it.
     /// </summary>
-    public void BeginUnplayedUpdate() => CountMovesAfresh();
+    public virtual void BeginUnplayedUpdate() => CountMovesAfresh();
 
     /// <summary>An update of the player's has begun with what they are told in it (<see cref="Input"/>), before anything else of it is played. Plainly nothing.</summary>
     protected virtual void OnUpdateBegun()
@@ -1157,7 +1177,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Starts the update's count of what the player's body has reached and met: nothing yet.</summary>
-    private void CountMovesAfresh()
+    protected virtual void CountMovesAfresh()
     {
         _reached.Clear();
         _met.Clear();
@@ -1169,7 +1189,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// place and the aim the last update left the player in, and then the input is asked what it wants of that state.
     /// </summary>
     /// <param name="input">What the player wants on this update, as the game settled it for play.</param>
-    public void BeginUpdate(GameInput input)
+    public virtual void BeginUpdate(GameInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
 
@@ -1258,7 +1278,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="offset">How far across and down; a part that is nothing gives nothing that way.</param>
     /// <param name="atOnce">What stops them when they are moved at once; not used when it is given to the move to come.</param>
-    public void MoveFromOutside(PixelOffset offset, MoveOptions atOnce)
+    public virtual void MoveFromOutside(PixelOffset offset, MoveOptions atOnce)
     {
         ArgumentNullException.ThrowIfNull(atOnce);
         if (_ownMoveToCome)
@@ -1293,7 +1313,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Plays the rest of an update, which comes after the room's enemies have acted: the player moves as the state
     /// they are in, settles, and whatever change is due takes effect; then active body powers hit what the body touches.
     /// </summary>
-    public void FinishUpdate()
+    public virtual void FinishUpdate()
     {
         BeforeMoving();
         MovedAs = State;
@@ -1308,14 +1328,14 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// The state the player last moved as: what they were doing through the latest update's movement, whatever they
     /// have become since. Nothing before their first.
     /// </summary>
-    public PlayerState? MovedAs { get; private set; }
+    public virtual PlayerState? MovedAs { get; private set; }
 
     /// <summary>
     /// Whether the latest update's movement left the player with momentum, whatever what their input then asked of
     /// their state has done to it since: what a game times by that movement reads it, as a run may its
     /// stride.
     /// </summary>
-    public bool MovedWithMomentum { get; private set; }
+    public virtual bool MovedWithMomentum { get; private set; }
 
     /// <summary>The state that moved the player in the first part of this update, and what its move answered; null when none did.</summary>
     private (PlayerState State, PlayerState? Met)? _movedEarly;
@@ -1326,7 +1346,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// was put in it since.
     /// </summary>
     /// <param name="state">The state whose turn to move them it now is.</param>
-    internal PlayerState? TakeEarlyMove(PlayerState state)
+    /// <returns>The answer; null for none.</returns>
+    internal virtual PlayerState? TakeEarlyMove(PlayerState state)
     {
         (PlayerState State, PlayerState? Met)? moved = _movedEarly;
         _movedEarly = null;
@@ -1345,7 +1366,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="state">The state the player is in now.</param>
     /// <returns>Another state, <paramref name="state"/> itself to carry on, or null when the input asked for nothing.</returns>
-    internal PlayerState? TakeAsked(PlayerState state)
+    internal virtual PlayerState? TakeAsked(PlayerState state)
     {
         PlayerState? asked = ReferenceEquals(_askedOf, state) ? _asked : state;
         (_asked, _askedOf) = (null, null);
@@ -1357,7 +1378,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// on what is under them, land, are moved by the blocks they are in, splash, and take the room's ongoing damage.
     /// A hurt taken here interrupts them on this same update.
     /// </summary>
-    internal void SettleAfterMoving()
+    internal virtual void SettleAfterMoving()
     {
         MovedWithMomentum = HasMomentum;
         if (State is DyingState)
@@ -1438,7 +1459,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Leaves the liquid's splash, and asks for its sound, as the player's feet cross its surface either way.</summary>
-    private void Splash()
+    protected virtual void Splash()
     {
         Liquid? liquid = Room.Liquid;
         bool inLiquid = liquid is not null && IsIn(liquid, Feet);
@@ -1491,6 +1512,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// movement is done unless something outranks it, or null to leave the asking to the state itself.
     /// </summary>
     /// <param name="current">The state the player is in, which is not asked itself where this answers.</param>
+    /// <returns>The state asked for; null for none.</returns>
     /// <remarks>Plainly, the jump pressed in the air jumps off a wall or again in the air, where the player's values give them either (<see cref="AirMoveAsked"/>).</remarks>
     protected virtual PlayerState? ChooseState(PlayerState current) => SwingAsked(current) ?? DodgeAsked(current) ?? StoredDashAsked(current) ?? AirMoveAsked(current);
 
@@ -1499,7 +1521,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// its action swings (<see cref="SwingingState"/>). Null where it asks none.
     /// </summary>
     /// <param name="current">The state the player is in.</param>
-    protected PlayerState? SwingAsked(PlayerState current)
+    /// <returns>The swing; null for none.</returns>
+    protected virtual PlayerState? SwingAsked(PlayerState current)
     {
         if (Values.Swing is not { Action.Length: > 0 } swing || IsInputLockedFromState || current is not (StandingState or RunningState))
             return null;
@@ -1515,7 +1538,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// where it asks none.
     /// </summary>
     /// <param name="current">The state the player is in.</param>
-    protected PlayerState? DodgeAsked(PlayerState current)
+    /// <returns>The dodge; null for none.</returns>
+    protected virtual PlayerState? DodgeAsked(PlayerState current)
     {
         if (Values.DodgeAction is not { Length: > 0 } action || Values.DodgeUpdates is not > 0 || Values.DodgeSpeed is null)
             return null;
@@ -1533,7 +1557,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     private Countdown _ledgeGrace;
 
     /// <summary>Begins the grace a player's values give them after walking off a floor (<see cref="PlayerValues.LedgeGraceUpdates"/>).</summary>
-    internal void BeginLedgeGrace()
+    internal virtual void BeginLedgeGrace()
     {
         if (Values.LedgeGraceUpdates is { } updates && updates > 0)
             _ledgeGrace = Countdown.Of(updates + 1);
@@ -1543,7 +1567,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     private Countdown _jumpPressKept;
 
     /// <summary>Keeps this update's press of the jump for a landing, where the player's values keep one, and counts down one kept.</summary>
-    private void KeepJumpPress()
+    protected virtual void KeepJumpPress()
     {
         if (Values.JumpPressBufferUpdates is not { } kept || kept <= 0)
             return;
@@ -1551,23 +1575,23 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>The most a dash's speed gets to now, by the player's values and what they can do.</summary>
-    public Pixels DashCapNow => Pixels.FromNumber(Values.DashBoostNeeds.Length > 0 && Inventory.Can(Values.DashBoostNeeds) ? Values.BoostedDashCap : Values.DashCap);
+    public virtual Pixels DashCapNow => Pixels.FromNumber(Values.DashBoostNeeds.Length > 0 && Inventory.Can(Values.DashBoostNeeds) ? Values.BoostedDashCap : Values.DashCap);
 
     /// <summary>Whether the player's dash is at its full speed.</summary>
-    public bool DashIsFull => !DashSpeed.IsZero && DashSpeed >= DashCapNow;
+    public virtual bool DashIsFull => !DashSpeed.IsZero && DashSpeed >= DashCapNow;
 
     /// <summary>The updates left for which a stored dash is kept.</summary>
     private Countdown _dashStored;
 
     /// <summary>Whether the player has a dash stored, to be launched by.</summary>
-    public bool HasStoredDash => _dashStored.IsRunning;
+    public virtual bool HasStoredDash => _dashStored.IsRunning;
 
     /// <summary>
     /// Stores the player's dash, where it is at its full speed and their values let them store one
     /// (<see cref="PlayerValues.StoredDashUpdates"/>): it is kept for that long, whatever becomes of the dash itself.
     /// </summary>
     /// <returns>Whether it was stored.</returns>
-    public bool StoreDash()
+    public virtual bool StoreDash()
     {
         if (Values.StoredDashUpdates is not { } updates || updates <= 0 || !DashIsFull)
             return false;
@@ -1577,7 +1601,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>Spends the dash the player has stored.</summary>
     /// <returns>Whether there was one.</returns>
-    public bool SpendStoredDash()
+    public virtual bool SpendStoredDash()
     {
         bool had = HasStoredDash;
         _dashStored = Countdown.Over;
@@ -1591,7 +1615,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// otherwise straight up. Null where it asks neither.
     /// </summary>
     /// <param name="current">The state the player is in.</param>
-    protected PlayerState? StoredDashAsked(PlayerState current)
+    /// <returns>The state asked for; null for none.</returns>
+    protected virtual PlayerState? StoredDashAsked(PlayerState current)
     {
         if (Values.StoredDashUpdates is not { } updates || updates <= 0 || IsInputLockedFromState)
             return null;
@@ -1610,10 +1635,10 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Whether the player may jump off a wall: their values say so and they have what it needs.</summary>
-    public bool MayWallJump => Values.CanWallJump == true && HasWhatItNeeds(Values.WallJumpNeeds ?? "");
+    public virtual bool MayWallJump => Values.CanWallJump == true && HasWhatItNeeds(Values.WallJumpNeeds ?? "");
 
     /// <summary>How many more times the player may jump again in the air before they next stand on the ground.</summary>
-    public int AirJumpsLeft => HasWhatItNeeds(Values.AirJumpNeeds ?? "") ? Math.Max(0, (Values.AirJumps ?? 0) - _airJumpsMade) : 0;
+    public virtual int AirJumpsLeft => HasWhatItNeeds(Values.AirJumpNeeds ?? "") ? Math.Max(0, (Values.AirJumps ?? 0) - _airJumpsMade) : 0;
 
     /// <summary>How many times the player has jumped again in the air since they last stood on the ground, as the plain asking counts them.</summary>
     private int _airJumpsMade;
@@ -1622,7 +1647,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// The side of the player a wall they could jump off is on: one within their reach of it
     /// (<see cref="PlayerValues.WallJumpReach"/>), the side behind them looked at first. None with no wall so near.
     /// </summary>
-    public Facing? WallToJumpFrom()
+    /// <returns>The side; null for no wall.</returns>
+    public virtual Facing? WallToJumpFrom()
     {
         Facing behind = Facing.Opposite();
         return IsWithinReachOfWall(behind, Values.WallJumpReach) ? behind
@@ -1638,7 +1664,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// gathering itself on the ground is not in the air.
     /// </summary>
     /// <param name="current">The state the player is in.</param>
-    protected PlayerState? AirMoveAsked(PlayerState current)
+    /// <returns>The state asked for; null for none.</returns>
+    protected virtual PlayerState? AirMoveAsked(PlayerState current)
     {
         // Only the ground gives the jumps in the air back: a turn, a throw or a launch in the air does not (#5676).
         if (IsOnGround || current is JumpingState { IsGathering: true })
@@ -1683,6 +1710,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <param name="from">The state the player moved as.</param>
     /// <param name="to">The state they are about to be in.</param>
     /// <param name="unasked">Whether this update's input asked for nothing.</param>
+    /// <returns>The state to be in.</returns>
     /// <remarks>Plainly the state they are about to be in is the one they are in next.</remarks>
     protected virtual PlayerState Entering(PlayerState from, PlayerState to, bool unasked) => to;
 
@@ -1690,7 +1718,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <param name="from">The state the player moved as.</param>
     /// <param name="to">The state they are about to be in.</param>
     /// <param name="unasked">Whether this update's input asked for nothing.</param>
-    internal PlayerState EnteringFrom(PlayerState from, PlayerState to, bool unasked) => Entering(from, to, unasked);
+    /// <returns>The state to be in.</returns>
+    internal virtual PlayerState EnteringFrom(PlayerState from, PlayerState to, bool unasked) => Entering(from, to, unasked);
 
     /// <summary>
     /// Called as the player leaves <paramref name="from"/> for <paramref name="to"/>, whatever takes them there: what
@@ -1708,7 +1737,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <summary>Admits a state asked for (<see cref="Admit"/>) and tells the game's player of the change it makes.</summary>
     /// <param name="asked">The state the state machine is about to move to.</param>
     /// <returns>The state to enter; the one the player is in where they stay.</returns>
-    private State<Player> AdmitAndTell(State<Player> asked)
+    protected virtual State<Player> AdmitAndTell(State<Player> asked)
     {
         State<Player> admitted = Admit(asked);
         if (!ReferenceEquals(admitted, States.Current))
@@ -1722,11 +1751,13 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// state's own end does; null to jump.
     /// </summary>
     /// <param name="jump">The jump, in the stance it began in.</param>
+    /// <returns>The state to be in instead; null to jump.</returns>
     protected virtual PlayerState? JumpGathered(JumpingState jump) => null;
 
     /// <summary>Tells the game's player that a jump has gathered itself, and gives the state to be in instead, if any.</summary>
     /// <param name="jump">The jump whose gathering is over.</param>
-    internal PlayerState? AfterGathering(JumpingState jump) => JumpGathered(jump);
+    /// <returns>The state to be in instead; null to jump.</returns>
+    internal virtual PlayerState? AfterGathering(JumpingState jump) => JumpGathered(jump);
 
     /// <summary>
     /// What the player's input asks of <paramref name="state"/>: the game's own answer, and failing that the state's.
@@ -1734,7 +1765,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// kept as it is.
     /// </summary>
     /// <param name="state">The state the player is in.</param>
-    internal PlayerState? AskedOf(PlayerState state) => ChooseState(state) ?? (IsInputLockedFromState ? state : state.Asked(this));
+    /// <returns>The state asked for, the same one to carry on in it, or null where nothing is asked.</returns>
+    internal virtual PlayerState? AskedOf(PlayerState state) => ChooseState(state) ?? (IsInputLockedFromState ? state : state.Asked(this));
 
     /// <summary>
     /// Whether what the player's input asks of the state they are in goes unasked: they go on in it as they are, and it
@@ -1743,20 +1775,20 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// throw that runs out, or a jump buffer armed by a landing or a turn's end that is taken, each of which gives
     /// their input back.
     /// </summary>
-    public bool IsInputLockedFromState { get; private set; }
+    public virtual bool IsInputLockedFromState { get; private set; }
 
     /// <summary>Locks what the player's input asks of their state (<see cref="IsInputLockedFromState"/>).</summary>
-    public void LockInputFromState() => IsInputLockedFromState = true;
+    public virtual void LockInputFromState() => IsInputLockedFromState = true;
 
     /// <summary>Lets the player's input ask of their state again.</summary>
-    public void UnlockInputToState() => IsInputLockedFromState = false;
+    public virtual void UnlockInputToState() => IsInputLockedFromState = false;
 
     /// <summary>
     /// What the state this update's input asked for holds still from the asking
     /// (<see cref="PlayerState.StopsAsItIsAsked"/>): nothing when nothing was asked. The room reads it once the
     /// update's first part has been played.
     /// </summary>
-    internal World.Stopped StopsAsAsked => _asked?.StopsAsItIsAsked ?? World.Stopped.Nothing;
+    internal virtual World.Stopped StopsAsAsked => _asked?.StopsAsItIsAsked ?? World.Stopped.Nothing;
 
     /// <summary>
     /// What the player holds still in the room: what the state they are in does (<see cref="PlayerState.Stops"/>),
@@ -1771,7 +1803,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// (<see cref="BeginUpdate"/>). Returns whether the room's opening of this update still waits: a state gave
     /// way that holds it as it does (<see cref="PlayerState.HoldsOpeningAsItGivesWay"/>).
     /// </summary>
-    internal bool GiveWayAsUpdateBegins()
+    /// <returns>Whether the room's opening still waits on this update.</returns>
+    internal virtual bool GiveWayAsUpdateBegins()
     {
         PlayerState from = State;
         if (from.AsUpdateBegins(this) is not { } next || ReferenceEquals(next, from))
@@ -1796,7 +1829,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// waits for their movement on the next and has waited an update by then.
     /// </summary>
     /// <param name="state">The state to be put in, which takes the place of any other waiting.</param>
-    public void Interrupt(PlayerState state)
+    public virtual void Interrupt(PlayerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         _interruption = state;
@@ -1809,7 +1842,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// stays.
     /// </summary>
     /// <param name="state">The very state that was given to <see cref="Interrupt"/>, not one like it.</param>
-    public void WithdrawInterruption(PlayerState state)
+    public virtual void WithdrawInterruption(PlayerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (ReferenceEquals(_interruption, state))
@@ -1825,7 +1858,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="from">The state the player has just moved as.</param>
     /// <param name="asked">What the input asked of it: another state, itself, or null for nothing.</param>
-    internal PlayerState? TakeInterruption(PlayerState from, PlayerState? asked)
+    /// <returns>The state that interrupts; null for none.</returns>
+    internal virtual PlayerState? TakeInterruption(PlayerState from, PlayerState? asked)
     {
         if (_interruption is not { } waiting)
             return null;
@@ -1859,7 +1893,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// throw carrying them, or anything else moving them in their state's place, is over.
     /// </summary>
     /// <param name="state">The state asked for; the form it is entered in is still fitted, so the player may end in another.</param>
-    public void ChangeState(PlayerState state)
+    public virtual void ChangeState(PlayerState state)
     {
         _interruption = null;
         Thrown = null;
@@ -1868,7 +1902,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>The throw carrying the player, while a hit has thrown them; null otherwise.</summary>
-    public Throw? Thrown { get; private set; }
+    public virtual Throw? Thrown { get; private set; }
 
     /// <summary>
     /// Throws the player by a blast of their own at <paramref name="blast"/>, plainly: where their values give such a
@@ -1877,7 +1911,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="blast">Where the blast is, in the room.</param>
     /// <returns>Whether a throw was asked for.</returns>
-    public bool BeThrownByOwnBlast(PixelPosition blast)
+    public virtual bool BeThrownByOwnBlast(PixelPosition blast)
     {
         if (Values.OwnBlastThrowUpdates is not { } updates || updates <= 0 || Thrown is not null)
             return false;
@@ -1887,11 +1921,11 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>The grip that holds the player until they break free or it lets them go; none when nothing grips them.</summary>
-    public Grip? Grip { get; private set; }
+    public virtual Grip? Grip { get; private set; }
 
     /// <summary>Seizes the player in <paramref name="grip"/>: they are held (<see cref="SeizedIn"/>), once the game's player has been told (<see cref="OnSeized"/>).</summary>
     /// <param name="grip">The grip, which says how many struggles free them.</param>
-    public void Seize(Grip grip)
+    public virtual void Seize(Grip grip)
     {
         ArgumentNullException.ThrowIfNull(grip);
         Grip = grip;
@@ -1907,6 +1941,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>The state the player is held in by <paramref name="grip"/>: plainly one in which they can do nothing (<see cref="GrippedState"/>).</summary>
     /// <param name="grip">The grip that has taken hold of them.</param>
+    /// <returns>The state.</returns>
     protected internal virtual PlayerState SeizedIn(Grip grip) => new GrippedState();
 
     /// <summary>What the player's struggles against a grip are counted on, where the game keeps that count itself; null for the grip's own.</summary>
@@ -1918,7 +1953,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// doing in it. A dash's speed is left them. A grip that no longer holds them lets nothing go.
     /// </summary>
     /// <param name="grip">The grip that lets go or was broken.</param>
-    public void LetGoOf(Grip grip)
+    public virtual void LetGoOf(Grip grip)
     {
         ArgumentNullException.ThrowIfNull(grip);
         if (!ReferenceEquals(Grip, grip))
@@ -1931,7 +1966,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Tries the player's struggle against the grip that holds them, once they have moved on an update, whatever they do in it: free, they stand.</summary>
-    protected void StruggleInGrip()
+    protected virtual void StruggleInGrip()
     {
         if (Grip is { } grip && grip.Struggle(Input, StruggleCount))
             LetGoOf(grip);
@@ -1942,14 +1977,14 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// has it do so; null otherwise. A throw moves them ahead of it. Being put into a state from outside
     /// (<see cref="ChangeState"/>) ends it, as it ends a throw.
     /// </summary>
-    public IMovesInStead? MovedInsteadBy { get; set; }
+    public virtual IMovesInStead? MovedInsteadBy { get; set; }
 
     /// <summary>
     /// Begins a throw: from now it moves the player in place of the state they are in, and they rise by the medium's
     /// knockback speed. The state they are in and the game's player are told.
     /// </summary>
     /// <param name="thrown">The throw, its way and its time set.</param>
-    internal void BeThrown(Throw thrown)
+    internal virtual void BeThrown(Throw thrown)
     {
         ArgumentNullException.ThrowIfNull(thrown);
         Thrown = thrown;
@@ -1959,19 +1994,19 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Ends the throw carrying the player, if one is.</summary>
-    public void EndThrow() => Thrown = null;
+    public virtual void EndThrow() => Thrown = null;
 
     /// <summary>
     /// Whether the throw that carried the player ran out of time on this update: it moved them, and is over. A game
     /// whose player takes up something on that very update that a knockback's end bears on asks it here.
     /// </summary>
-    public bool ThrowRanOut { get; private set; }
+    public virtual bool ThrowRanOut { get; private set; }
 
     /// <summary>
     /// Ends the throw carrying the player because its time is up, which gives their input back to their state
     /// (<see cref="UnlockInputToState"/>).
     /// </summary>
-    internal void EndThrowRunOut()
+    internal virtual void EndThrowRunOut()
     {
         (Thrown, ThrowRanOut) = (null, true);
         UnlockInputToState();
@@ -1979,7 +2014,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>Lets a throw that was carrying the player go on carrying them, as it stands, into the state they have just been put in.</summary>
     /// <param name="thrown">The throw, with the time it has left; nothing is told of it and the rise it gave is left alone.</param>
-    internal void GoOnThrown(Throw thrown) => Thrown = thrown;
+    internal virtual void GoOnThrown(Throw thrown) => Thrown = thrown;
 
     /// <summary>Called as a throw takes the player. A game whose player does something of its own as a knockback begins does it here.</summary>
     protected virtual void OnThrown()
@@ -1988,7 +2023,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>Knocks the player back, away from <paramref name="from"/>, once they have next moved.</summary>
     /// <param name="from">The side what struck them is on.</param>
-    public void KnockBack(Facing from) => Interrupt(new KnockedBackState(from.Opposite()));
+    public virtual void KnockBack(Facing from) => Interrupt(new KnockedBackState(from.Opposite()));
 
     /// <summary>
     /// Knocks the player back, away from <paramref name="from"/>, for <paramref name="updates"/> updates, once they have
@@ -2000,7 +2035,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="from">The side what struck them is on.</param>
     /// <param name="updates">How long the throw lasts, in place of what knockbacks usually last.</param>
-    public void KnockBack(Facing from, int updates)
+    [ModName("knock_back_for")]
+    public virtual void KnockBack(Facing from, int updates)
     {
         if (Thrown is { } under)
             under.Renew(from.Opposite(), updates + 1);
@@ -2013,6 +2049,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// one whose movement went back to their pose before its time ran out, and says whether there was one. A
     /// knockback asked for meanwhile begins none of its own.
     /// </summary>
+    /// <param name="updates">How long the knockback lasts from now.</param>
+    /// <returns>Whether there was one, and it was renewed.</returns>
     /// <remarks>Plainly there is none: a knockback's movement is always its throw's.</remarks>
     protected virtual bool RenewsKnockbackCarried(int updates) => false;
 
@@ -2020,14 +2058,14 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Whether a knockback is waiting to begin (<see cref="KnockBack(Facing)"/>): what a game's player would ask of
     /// their own on the same update, a knockback outranks, as bombs may not throw the player as one begins.
     /// </summary>
-    public bool KnockbackWaits => _interruption is KnockedBackState;
+    public virtual bool KnockbackWaits => _interruption is KnockedBackState;
 
     /// <summary>
     /// Cuts a knockback short: one still waiting to begin is called off, and a throw carrying the player is left no
     /// more than <paramref name="updates"/> of their movements still to come.
     /// </summary>
     /// <param name="updates">The most movements the throw may still make; one with fewer left keeps those.</param>
-    public void EndKnockbackWithin(int updates)
+    public virtual void EndKnockbackWithin(int updates)
     {
         if (_interruption is KnockedBackState)
             _interruption = null;
@@ -2035,6 +2073,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>The state a runner is in once a wall has stopped them, which the game names.</summary>
+    /// <returns>The state.</returns>
     /// <remarks>Plainly standing.</remarks>
     protected internal virtual PlayerState StoppedByWall() => new StandingState();
 
@@ -2046,7 +2085,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     public virtual bool MovedAgainstWall => MovedAs is RunningState;
 
     /// <summary>Takes hold of the player: they stay where they are put until released.</summary>
-    public void Hold() => ChangeState(new HeldState(State is HeldState held ? held.Was : State));
+    public virtual void Hold() => ChangeState(new HeldState(State is HeldState held ? held.Was : State));
 
     /// <summary>
     /// Takes hold of the player as they are: what they were doing is kept beneath the hold, neither left nor played,
@@ -2054,7 +2093,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// happened. A player already held stays held as they are.
     /// </summary>
     /// <param name="shownStill">Whether they are shown still while held (<see cref="HeldState.ShownStill"/>).</param>
-    public void HoldAsTheyAre(bool shownStill)
+    public virtual void HoldAsTheyAre(bool shownStill)
     {
         if (State is HeldState)
             return;
@@ -2069,7 +2108,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// away again. A player whose state already keeps another beneath it is simply put in the state given.
     /// </summary>
     /// <param name="over">The covering state; laid over what they do, it is entered with no form fitted for it.</param>
-    public void CoverWith(PlayerState over)
+    public virtual void CoverWith(PlayerState over)
     {
         ArgumentNullException.ThrowIfNull(over);
         if (States.Covers)
@@ -2088,7 +2127,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Whether the hold is laid over what they were doing, which is kept beneath it and goes on as they are let go
     /// (<see cref="CoverWith"/>); otherwise letting go puts them in the state at rest.
     /// </param>
-    public void UseStation(bool facingOut = false, bool overWhatTheyDo = false)
+    public virtual void UseStation(bool facingOut = false, bool overWhatTheyDo = false)
     {
         var held = new UsingStationState { FacingOut = facingOut };
         if (overWhatTheyDo)
@@ -2111,7 +2150,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Gives the player back control after being held or at a station: in what they were doing, where the hold kept
     /// it (<see cref="HoldAsTheyAre"/>), and otherwise in the state at rest.
     /// </summary>
-    public void Release()
+    public virtual void Release()
     {
         if (!States.Covers)
         {
@@ -2127,6 +2166,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// The state the player is in when nothing else has hold of them: on the ground or in the air, upright or in the
     /// form they are already in.
     /// </summary>
+    /// <returns>The state.</returns>
     public virtual PlayerState StateAtRest()
     {
         if (Form == Crawling)
@@ -2135,7 +2175,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Starts the player dying. Play hands over to the game's death on the update the room settles it (<see cref="Core.GameDefinition.CreateDeathMode"/>).</summary>
-    public void Die()
+    public virtual void Die()
     {
         if (State is DyingState)
             return;
@@ -2159,17 +2199,22 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     {
     }
 
-    /// <inheritdoc/>
-    public bool IsHitBy(HitSide side) => side != HitSide.Player;
+    /// <summary>Whether a hit of <paramref name="side"/> is the player's to take.</summary>
+    /// <param name="side">Whose hit it is.</param>
+    /// <returns>Whether it is: any but the player's own.</returns>
+    public virtual bool IsHitBy(HitSide side) => side != HitSide.Player;
 
     /// <summary>
     /// The update a hit last hurt the player on. Energy lost any other way (a room's heat, a drain, a move that costs
     /// it) leaves it, so what shows a hit (the visor's shake, the energy readout's flash) shows hits alone.
     /// </summary>
-    public long HurtAt { get; private set; } = long.MinValue / 2;
+    public virtual long HurtAt { get; private set; } = long.MinValue / 2;
 
-    /// <inheritdoc/>
-    public HitResult TakeHit(Hit hit, Collider part)
+    /// <summary>A hit has reached the player, who is hurt by it and knocked back unless something of theirs keeps it off.</summary>
+    /// <param name="hit">The hit.</param>
+    /// <param name="part">What of the player it reached.</param>
+    /// <returns>What came of it.</returns>
+    public virtual HitResult TakeHit(Hit hit, Collider part)
     {
         if (IsDying || ShrugsOff(hit))
             return HitResult.Ignored;
@@ -2215,7 +2260,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>The first of <paramref name="shots"/> whose area lies on the player's hurtbox, by whole pixels; none where none does.</summary>
     /// <param name="shots">Shots of the player's own that meet them.</param>
-    protected Projectile? OwnShotOn(IReadOnlyList<Projectile> shots)
+    /// <returns>The shot; null for none.</returns>
+    protected virtual Projectile? OwnShotOn(IReadOnlyList<Projectile> shots)
     {
         ArgumentNullException.ThrowIfNull(shots);
         PixelRect body = Hurtbox.RoomRect;
@@ -2229,7 +2275,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// from the side the player's pose is on (<see cref="PoseFacing"/>).
     /// </summary>
     /// <param name="hit">The hit that landed.</param>
-    private Facing SideOf(Hit hit)
+    /// <returns>The side.</returns>
+    protected virtual Facing SideOf(Hit hit)
     {
         if (hit.At is { } at)
             return Position.X.Whole >= at.X.Whole ? Facing.Left : Facing.Right;
@@ -2249,7 +2296,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// something that feeds on the player while it clings to them.
     /// </summary>
     /// <param name="hit">The hit, whose damage the player's equipment lessens as any hit's; it lands though they are invincible.</param>
-    public void Sap(Hit hit)
+    public virtual void Sap(Hit hit)
     {
         if (IsDying)
             return;
@@ -2266,7 +2313,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <param name="mayDie">Whether the player may begin to die on this update.</param>
     /// <param name="mayBeSaved">Whether what the player is may save them on this update.</param>
     /// <returns>What was settled.</returns>
-    internal EmptyEnergy SettleEmptyEnergy(bool mayDie, bool mayBeSaved = true)
+    internal virtual EmptyEnergy SettleEmptyEnergy(bool mayDie, bool mayBeSaved = true)
     {
         if (IsDying || Inventory.Amount(Inventory.Energy) > 0)
             return EmptyEnergy.NotGone;
@@ -2280,13 +2327,15 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>The energy <paramref name="hit"/> would take from the player as they are equipped now.</summary>
     /// <param name="hit">The hit asked about, which is not delivered.</param>
-    public int EnergyLostTo(Hit hit) => DamageFrom(hit);
+    /// <returns>How much energy.</returns>
+    public virtual int EnergyLostTo(Hit hit) => DamageFrom(hit);
 
     /// <summary>
     /// Whether the enemies' shots are tried against the player on this update. The room asks once, when all the
     /// shots have moved and its objects have played, before any is tried; none is, once the player is dead or dying.
     /// A game with times at which no shot can reach the player says so here.
     /// </summary>
+    /// <returns>Whether they are.</returns>
     protected internal virtual bool BeginEnemyShots() => !IsDying;
 
     /// <summary>Called when the enemies' shots have all been tried against the player on this update.</summary>
@@ -2299,13 +2348,17 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// unless the game says otherwise.
     /// </summary>
     /// <param name="hit">The hit about to land.</param>
+    /// <returns>Whether it is.</returns>
     protected virtual bool ShrugsOff(Hit hit) => IsInvincible;
 
     /// <summary>Whether a hit can land on the player at the moment: plainly, in any state but one in which they cannot be touched (<see cref="IUntouchable"/>).</summary>
     /// <param name="hit">The hit about to land, which no active body power has met.</param>
+    /// <returns>Whether it can.</returns>
     protected virtual bool AcceptsHit(Hit hit) => State is not IUntouchable;
 
     /// <summary>The energy a hit takes from the player, which the game says: its equipment may lessen a hit.</summary>
+    /// <param name="hit">The hit.</param>
+    /// <returns>How much energy.</returns>
     /// <remarks>Plainly the damage the hit says, as the game's difficulty scales it, divided by the player's armour (<see cref="ArmourDivisor"/>).</remarks>
     protected virtual int DamageFrom(Hit hit) =>
         (Room.Session.Definition.DifficultyOf(Room.Session) is { } difficulty ? difficulty.Taken(hit.Damage) : hit.Damage) / ArmourDivisor;
@@ -2317,7 +2370,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     public virtual int ArmourDivisor => Values.Armours?.FirstOrDefault(armour => Inventory.Can(armour.Ability))?.DividesBy ?? 1;
 
     /// <summary>Whether the player is low on energy: at or below what their values say (<see cref="PlayerValues.LowEnergy"/>).</summary>
-    public bool IsLowOnEnergy => Inventory.Amount(Inventory.Energy) <= Values.LowEnergy;
+    public virtual bool IsLowOnEnergy => Inventory.Amount(Inventory.Energy) <= Values.LowEnergy;
 
     /// <summary>Whether the player was low on energy, and not dying, as it was last looked at (<see cref="NoteLowEnergy"/>).</summary>
     private bool _warnedOfLowEnergy;
@@ -2326,7 +2379,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Looks at whether the player is low on energy, once an update, and tells of it as that begins and as it ends
     /// (<see cref="OnLowEnergyChanged"/>). One who is dying is not low.
     /// </summary>
-    protected void NoteLowEnergy()
+    protected virtual void NoteLowEnergy()
     {
         bool low = IsLowOnEnergy && State is not DyingState;
         if (low == _warnedOfLowEnergy)
@@ -2336,7 +2389,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Forgets that the player was low on energy: one who still is, is told of it again as it is next looked at.</summary>
-    protected void ForgetLowEnergy() => _warnedOfLowEnergy = false;
+    protected virtual void ForgetLowEnergy() => _warnedOfLowEnergy = false;
 
     /// <summary>Called as the player's energy falls low, and as it recovers: a game that warns of it starts and stops its warning here.</summary>
     /// <param name="low">Whether it is low now.</param>
@@ -2348,6 +2401,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Called when the player's energy has run out, before they die. A game that has something to fall back on, such
     /// as a reserve, uses it here and returns true.
     /// </summary>
+    /// <returns>Whether they live on.</returns>
     /// <remarks>Plainly, what is left of the player's reserve (<see cref="PlayerValues.ReserveAmount"/>) is poured into their energy at once.</remarks>
     protected virtual bool SurvivesEmptyEnergy()
     {
@@ -2372,19 +2426,19 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>Makes the player unable to be hurt for <paramref name="updates"/> updates, as after a hit.</summary>
     /// <param name="updates">For how many updates, sixty to a second; 0 ends it.</param>
-    [ForMods]
-    public void BeInvincibleFor(int updates) => _invincible = Countdown.Of(updates);
+    public virtual void BeInvincibleFor(int updates) => _invincible = Countdown.Of(updates);
 
     /// <summary>
     /// Gives the player, asked as an update begins (<see cref="PlayerState.AsUpdateBegins"/>), one update more of being
     /// unable to be hurt, added after the update's count: what is left of it stays as it was over the update, and one
     /// already over runs for that update alone, since the count is raised by one before an update's end takes one off.
     /// </summary>
-    public void HoldInvincibleAnUpdate() => _invincibleHeld = true;
+    public virtual void HoldInvincibleAnUpdate() => _invincibleHeld = true;
 
     /// <summary>The form named <paramref name="form"/> when the player has one of that name, and otherwise the upright form.</summary>
     /// <param name="form">The form's name, as <see cref="Jumping"/>.</param>
-    public string FormOr(string form) => HasForm(form) ? form : Standing;
+    /// <returns>The form's name.</returns>
+    public virtual string FormOr(string form) => HasForm(form) ? form : Standing;
 
     /// <summary>
     /// Changes the body's form, if the new form fits (<see cref="FitForm"/>), and returns whether the player is in
@@ -2394,7 +2448,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <param name="form">The form's name; the one they are in is answered yes at once.</param>
     /// <param name="aroundMiddle">Whether the body keeps its middle where it can, on the ground as in the air.</param>
     /// <param name="atOnce">Whether the body has the form's shape from this moment, and not from the player's next update.</param>
-    public bool TrySetForm(string form, bool aroundMiddle = false, bool atOnce = false)
+    /// <returns>Whether they are in it.</returns>
+    public virtual bool TrySetForm(string form, bool aroundMiddle = false, bool atOnce = false)
     {
         if (form == Form)
             return true;
@@ -2422,7 +2477,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="form">The form's name.</param>
     /// <param name="aroundMiddle">Whether the body keeps its middle where it can, on the ground as in the air.</param>
-    public PlayerState? TakeFormOrItsAnswer(string form, bool aroundMiddle = false)
+    /// <returns>The state to go on into; null for none.</returns>
+    public virtual PlayerState? TakeFormOrItsAnswer(string form, bool aroundMiddle = false)
     {
         if (form == Form)
             return null;
@@ -2450,7 +2506,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <param name="form">The form's name; the one they are in changes nothing.</param>
     /// <param name="feetKept">Whether the feet stay where they are; otherwise the middle does.</param>
     /// <param name="atOnce">Whether the body has the form's shape from this moment, and not from the player's next update.</param>
-    public void TakeFormOutright(string form, bool feetKept = false, bool atOnce = false)
+    public virtual void TakeFormOutright(string form, bool feetKept = false, bool atOnce = false)
     {
         if (form == Form)
             return;
@@ -2469,7 +2525,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <summary>Whether the body could take <paramref name="form"/> where it is, as <see cref="TrySetForm"/> would place it.</summary>
     /// <param name="form">The form's name.</param>
     /// <param name="aroundMiddle">Whether it would be fitted about the middle, on the ground as in the air.</param>
-    public bool CanTakeForm(string form, bool aroundMiddle = false) => FormAnsweredFor(form, aroundMiddle) == form;
+    /// <returns>Whether it could.</returns>
+    public virtual bool CanTakeForm(string form, bool aroundMiddle = false) => FormAnsweredFor(form, aroundMiddle) == form;
 
     /// <summary>
     /// The form the fitting answers with when <paramref name="form"/> is asked for where the body is, changing
@@ -2479,7 +2536,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="form">The form's name.</param>
     /// <param name="aroundMiddle">Whether it would be fitted about the middle, on the ground as in the air.</param>
-    public string? FormAnsweredFor(string form, bool aroundMiddle = false)
+    /// <returns>The form's name; null where they would stay as they are.</returns>
+    public virtual string? FormAnsweredFor(string form, bool aroundMiddle = false)
     {
         if (form == Form)
             return form;
@@ -2500,6 +2558,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="form">The form asked for, another than the one the player is in.</param>
     /// <param name="aroundMiddle">Whether the body keeps its middle where it can, on the ground as in the air.</param>
+    /// <returns>How the form fits.</returns>
     protected virtual FormFit FitForm(string form, bool aroundMiddle) =>
         PlaceInForm(form, aroundMiddle) is { } place
             ? new FormFit(form, place, place.Y.Whole != Position.Y.Whole)
@@ -2507,7 +2566,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>Puts the player where a fitting leaves them, in the form it gives, and returns that form: null when they stay in the form they have.</summary>
     /// <param name="fit">What <see cref="FitForm"/> came to; the player goes to its place even where it gives no form.</param>
-    private string? TakeFit(FormFit fit)
+    /// <returns>The form's name; null when they stay in the form they have.</returns>
+    protected virtual string? TakeFit(FormFit fit)
     {
         // A change of form that moves the middle of the body is not a move of the player's, and it comes once the
         // update's movement is made, whether or not the input asked for the state it is made for: the view takes
@@ -2529,7 +2589,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="asked">The state asked for, whoever asks it.</param>
     /// <returns>The state to enter; the one the player is in where they stay.</returns>
-    private State<Player> Admit(State<Player> asked)
+    protected virtual State<Player> Admit(State<Player> asked)
     {
         // A knockback that arrives while a throw is under way does not begin again: the throw takes its way and its
         // time and goes on as it was, and the player stays in the state they are in.
@@ -2586,13 +2646,15 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>The state that goes with a form the player was put in when the form a state asked for did not fit.</summary>
     /// <param name="form">The form they have been put in, by its name.</param>
+    /// <returns>The state.</returns>
     protected virtual PlayerState StateFor(string form) =>
         form == Crouching ? new CrouchingState() : form == Crawling ? new CrawlingState() : StateAtRest();
 
     /// <summary>Where the player would be in another form: the first place the form fits, or null when it fits nowhere.</summary>
     /// <param name="form">The form's name; one no taller than theirs fits wherever they are.</param>
     /// <param name="aroundMiddle">Whether the middle, the feet and the head are each tried though they stand on the ground.</param>
-    private PixelPosition? PlaceInForm(string form, bool aroundMiddle)
+    /// <returns>The place; null for none.</returns>
+    protected virtual PixelPosition? PlaceInForm(string form, bool aroundMiddle)
     {
         int change = HalfHeightOf(form) - HalfHeight;
         PixelPosition keepingFeet = Position + PixelOffset.FromWhole(0, -change);
@@ -2615,12 +2677,12 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="moves">The move values of what the player is doing.</param>
     /// <param name="heading">The way the player is headed when that is not the way they face, as walking backwards.</param>
-    public void Steer(MoveValues moves, Facing? heading = null)
+    public virtual void Steer(MoveValues moves, Facing? heading = null)
     {
         ArgumentNullException.ThrowIfNull(moves);
         Pixels speed = Velocity.X.Abs();
         if (Steering == Steering.Steered)
-            speed = Gained(speed, moves, out _);
+            speed = Gained(speed, moves).Speed;
         else
             speed = SlowedToRest(speed, moves);
         CarryAcross(speed, heading);
@@ -2631,7 +2693,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// slows there: steered or unsteered, the speed gains. Returns whether the top speed replaced it.
     /// </summary>
     /// <param name="moves">The move values of what the player is doing.</param>
-    public bool SteerInAir(MoveValues moves)
+    /// <returns>Whether it did.</returns>
+    public virtual bool SteerInAir(MoveValues moves)
     {
         ArgumentNullException.ThrowIfNull(moves);
         Pixels speed = Velocity.X.Abs();
@@ -2639,7 +2702,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
         if (Steering == Steering.Reversing)
             speed = SlowedToRest(speed, moves);
         else
-            speed = Gained(speed, moves, out capped);
+            (speed, capped) = Gained(speed, moves);
         CarryAcross(speed, heading: null);
         return capped;
     }
@@ -2647,18 +2710,18 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <summary>A speed after one update's gain, the top speed in its place when it reads as past it.</summary>
     /// <param name="speed">The speed's size, in pixels an update.</param>
     /// <param name="moves">What gives the gain and the top speed.</param>
-    /// <param name="capped">Whether the top speed took its place.</param>
-    private Pixels Gained(Pixels speed, MoveValues moves, out bool capped)
+    /// <returns>The speed, and whether the top speed took its place.</returns>
+    protected virtual (Pixels Speed, bool Capped) Gained(Pixels speed, MoveValues moves)
     {
         Pixels faster = speed + moves.Gain;
-        capped = Readings.IsPastTop(faster, moves.Top);
-        return capped ? moves.Top : faster;
+        return Readings.IsPastTop(faster, moves.Top) ? (moves.Top, true) : (faster, false);
     }
 
     /// <summary>A speed after one update's slowing; slowed past rest, it is at rest and the player is steered again.</summary>
     /// <param name="speed">The speed's size, in pixels an update.</param>
     /// <param name="moves">What gives the slowing.</param>
-    private Pixels SlowedToRest(Pixels speed, MoveValues moves)
+    /// <returns>The speed's size.</returns>
+    protected virtual Pixels SlowedToRest(Pixels speed, MoveValues moves)
     {
         Pixels slower = speed - moves.Loss;
         if (!slower.IsNegative)
@@ -2670,22 +2733,21 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <summary>Sets the player's own speed across to a size, carried the way they travel.</summary>
     /// <param name="speed">The speed's size, in pixels an update.</param>
     /// <param name="heading">The way the player is headed, reversed while they reverse; null for the way they face.</param>
-    private void CarryAcross(Pixels speed, Facing? heading)
+    protected virtual void CarryAcross(Pixels speed, Facing? heading)
     {
         Facing way = heading is { } headed ? (Steering == Steering.Reversing ? headed.Opposite() : headed) : Travel;
         Velocity = Velocity.WithX(way.Toward(speed));
     }
 
     /// <summary>Brings the player's own speed across to rest and makes them steered. A dash is left as it is.</summary>
-    [ForMods]
-    public void ComeToRest()
+    public virtual void ComeToRest()
     {
         Velocity = Velocity.WithX(Pixels.Zero);
         Steering = Steering.Steered;
     }
 
     /// <summary>Adds the dash's speed into the player's own speed, the way that speed already goes, and leaves no dash.</summary>
-    public void FoldDash()
+    public virtual void FoldDash()
     {
         if (DashSpeed.IsZero)
             return;
@@ -2698,7 +2760,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Turns the player to face the other way. Their dash's speed is added into their own, which goes on carrying
     /// them the old way, reversing, until it is slowed to rest.
     /// </summary>
-    public void TurnAround()
+    public virtual void TurnAround()
     {
         FoldDash();
         Facing = Facing.Opposite();
@@ -2711,7 +2773,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// momentum. Otherwise a dash that became momentum is kept, and one that did not is lost.
     /// </summary>
     /// <param name="building">Whether the dash may gain on this update.</param>
-    public void StepDash(bool building)
+    public virtual void StepDash(bool building)
     {
         // A dash that becomes momentum on this update does so before anything else of the step, and what the step does
         // more (OnDashStepped) goes by it: the boost's count starts afresh before it is read.
@@ -2744,7 +2806,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// them at a speed of its own and, broken off, leaves that speed to carry them on as a dash's does.
     /// </summary>
     /// <param name="speed">The dash's speed as a size, in pixels an update; less than nothing is an error.</param>
-    public void BeGivenDash(Pixels speed)
+    public virtual void BeGivenDash(Pixels speed)
     {
         if (speed.IsNegative)
             throw new ArgumentOutOfRangeException(nameof(speed), speed, "A dash's speed is a size, and the way the player goes gives it its way.");
@@ -2752,14 +2814,14 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Ends the player's momentum and their dash with it.</summary>
-    public void LoseMomentum()
+    public virtual void LoseMomentum()
     {
         DashSpeed = Pixels.Zero;
         EndMomentum();
     }
 
     /// <summary>Ends the player's momentum and their dash with it as a block that takes momentum has them (<see cref="OnMomentumTakenByBlock"/>).</summary>
-    private void LoseMomentumToBlock()
+    protected virtual void LoseMomentumToBlock()
     {
         DashSpeed = Pixels.Zero;
         bool had = HasMomentum;
@@ -2772,6 +2834,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// momentum or not (<paramref name="hadMomentum"/>): by default as any other loss of momentum. A game whose blocks
     /// end it by a way of their own, leaving out what its other endings of it do, says so here.
     /// </summary>
+    /// <param name="hadMomentum">Whether they had momentum.</param>
     protected virtual void OnMomentumTakenByBlock(bool hadMomentum)
     {
         if (hadMomentum)
@@ -2782,13 +2845,15 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// How much of <paramref name="own"/>, the player's own speed across, a block that takes momentum
     /// (<see cref="BlockType.StopsMomentum"/>) leaves them on an update they are in it: plainly none.
     /// </summary>
+    /// <param name="own">Their own speed across.</param>
+    /// <returns>How much of it they keep.</returns>
     protected virtual Pixels SpeedKeptWhereMomentumIsTaken(Pixels own) => Pixels.Zero;
 
     /// <summary>
     /// Ends the player's momentum and leaves the dash's speed as it is: it still carries them until something that
     /// keeps a dash only with momentum next looks at it.
     /// </summary>
-    public void EndMomentum()
+    public virtual void EndMomentum()
     {
         if (!HasMomentum)
             return;
@@ -2817,7 +2882,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Stops the player's movement across, dash and momentum included, and makes them steered.</summary>
-    public void StopAcross()
+    public virtual void StopAcross()
     {
         ComeToRest();
         LoseMomentum();
@@ -2827,7 +2892,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Brings the player's own speed across to rest, makes them steered and leaves no dash speed. Their momentum is
     /// left as it is, for whatever ends it.
     /// </summary>
-    public void ClearSpeedAcross()
+    public virtual void ClearSpeedAcross()
     {
         ComeToRest();
         DashSpeed = Pixels.Zero;
@@ -2837,7 +2902,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// How far the player moves across this update: their speed, and their dash on top of it in the way they are
     /// going, which at rest is the way they travel.
     /// </summary>
-    public Pixels SpeedAcross
+    public virtual Pixels SpeedAcross
     {
         get
         {
@@ -2854,7 +2919,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// of a player adrift as to a rise. Nothing on an update whose moves have reached a block that stops speed up and
     /// down (<see cref="BlockType.StopsVerticalSpeed"/>), after it was reached.
     /// </summary>
-    public void Fall()
+    public virtual void Fall()
     {
         if (_gravityStopped)
             return;
@@ -2868,12 +2933,15 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// a block that stops speed up and down (<see cref="BlockType.StopsVerticalSpeed"/>), which stops the player's
     /// gravity with their speed. For a movement of a game's own that gathers speed by gravity.
     /// </summary>
-    public Pixels GravityNow => _gravityStopped ? Pixels.Zero : Pixels.FromNumber(Medium.Gravity);
+    public virtual Pixels GravityNow => _gravityStopped ? Pixels.Zero : Pixels.FromNumber(Medium.Gravity);
 
     /// <summary>
     /// The player's speed downward after one update of <paramref name="medium"/>'s gravity: how it gains, and where
     /// the gain stops, is the game's to say.
     /// </summary>
+    /// <param name="speed">Their speed downward.</param>
+    /// <param name="medium">What they move in.</param>
+    /// <returns>The speed downward after it.</returns>
     /// <remarks>Plainly the medium's gravity added, up to its limit of a fall.</remarks>
     protected virtual Pixels AfterGravity(Pixels speed, PlayerMedium medium)
     {
@@ -2890,6 +2958,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="offWall">Whether it is a jump off a wall; otherwise from the ground.</param>
     /// <param name="form">The form the body is launched in, by its name.</param>
+    /// <returns>The speed, upward more than nothing.</returns>
     public virtual Pixels LaunchSpeed(bool offWall, string form)
     {
         PlayerMedium medium = MediumBelow(form);
@@ -2905,7 +2974,9 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// them and ends their momentum.
     /// </summary>
     /// <param name="byDashAlone">Whether only a dash's speed carries the player this update, their own speed left as it is.</param>
-    public MoveResult MoveAcross(bool byDashAlone = false) => MoveAcrossAt(byDashAlone ? Travel.Toward(DashSpeed) : SpeedAcross);
+    /// <returns>How the move went.</returns>
+    [ModName("move_across_by_speed")]
+    public virtual MoveResult MoveAcross(bool byDashAlone = false) => MoveAcrossAt(byDashAlone ? Travel.Toward(DashSpeed) : SpeedAcross);
 
     /// <summary>
     /// Moves the player across by <paramref name="speed"/>, leftward when it is negative, as their own speed and
@@ -2914,7 +2985,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// so: a throw carries both the way they are thrown.
     /// </summary>
     /// <param name="speed">The speed, in pixels an update, before the liquid and whatever clings to them slow it.</param>
-    internal MoveResult MoveAcrossAt(Pixels speed)
+    /// <returns>How the move went.</returns>
+    internal virtual MoveResult MoveAcrossAt(Pixels speed)
     {
         MoveResult result = MoveAcrossBy(Slowed(InLiquid(speed)));
         if (result.Blocked)
@@ -2929,7 +3001,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// not their speed across, moves them so.
     /// </summary>
     /// <param name="reach">How far they set out to go, before slopes and before what a block carries them by.</param>
-    public MoveResult MoveAcrossBy(Pixels reach)
+    /// <returns>How the move went.</returns>
+    public virtual MoveResult MoveAcrossBy(Pixels reach)
     {
         _reachAcross = reach.Abs();
 
@@ -2971,7 +3044,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// the player's own moves down take it themselves, and a state that moves the player up or down by a distance of
     /// its own adds it to that distance.
     /// </summary>
-    public Pixels TakeBlockPull()
+    /// <returns>How far down it is; 0 for no pull.</returns>
+    public virtual Pixels TakeBlockPull()
     {
         Pixels pull = _blockMove.Y;
         _blockMove = _blockMove with { Y = Pixels.Zero };
@@ -2982,33 +3056,30 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Moves the player by what they were given to move by up or down on this update alone, from rest, for a state in
     /// which that outranks their own speed, as a bouncing low form goes by sand's pull and not by its
     /// rebound: their speed up and down is let go, and a move given downward goes a pixel further, as a press to the
-    /// ground does. Null when nothing was given that way: nothing is moved, and <paramref name="downward"/> is false.
+    /// ground does.
     /// </summary>
-    /// <param name="downward">Whether the move given was down, so that what stops it is ground.</param>
-    public MoveResult? MoveByGivenAlone(out bool downward)
+    /// <returns>How the move went, and whether it was down, so that what stopped it is ground; null when nothing was given that way, and nothing is moved.</returns>
+    public virtual (MoveResult Move, bool Downward)? MoveByGivenAlone()
     {
-        downward = false;
         if (_blockMove.Y.IsZero)
             return null;
         FallFromRest();
-        return MoveByGiven(out downward);
+        return MoveByGiven();
     }
 
     /// <summary>
     /// Moves the player by what they were given to move by up or down on this update, and by nothing of their own
     /// speed, which is kept: for an update on which their speed does not move them, as the first of a jump. A move
-    /// given downward goes a pixel further, as a press to the ground does. Null when
-    /// nothing was given that way: nothing is moved, and <paramref name="downward"/> is false.
+    /// given downward goes a pixel further, as a press to the ground does.
     /// </summary>
-    /// <param name="downward">Whether the move given was down, so that what stops it is ground.</param>
-    public MoveResult? MoveByGiven(out bool downward)
+    /// <returns>How the move went, and whether it was down, so that what stopped it is ground; null when nothing was given that way, and nothing is moved.</returns>
+    public virtual (MoveResult Move, bool Downward)? MoveByGiven()
     {
-        downward = false;
         if (_blockMove.Y.IsZero)
             return null;
         Pixels given = TakeBlockPull();
-        downward = !given.IsNegative;
-        return MoveDownBy(downward ? given + Pixels.FromWhole(1) : given);
+        bool downward = !given.IsNegative;
+        return (MoveDownBy(downward ? given + Pixels.FromWhole(1) : given), downward);
     }
 
     /// <summary>
@@ -3067,12 +3138,19 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <paramref name="own"/> as its own speed, for a weapon whose shots inherit the player's movement: what a shot
     /// inherits is the game's rule.
     /// </summary>
+    /// <param name="weapon">The weapon fired.</param>
+    /// <param name="own">The shot's own speed.</param>
+    /// <param name="across">The way it is fired across: 1 right, -1 left, 0 neither.</param>
+    /// <param name="down">The way it is fired up or down: 1 down, -1 up, 0 neither.</param>
+    /// <returns>The speed it leaves at.</returns>
     /// <remarks>Plainly a shot fired the way the player is moving has their speed across added to its own.</remarks>
     public virtual PixelVelocity ShotVelocity(WeaponStats weapon, PixelVelocity own, int across, int down) =>
         across != 0 && !SpeedAcross.IsZero && SpeedAcross.IsNegative == across < 0 ? own.WithX(own.X + SpeedAcross) : own;
 
     /// <summary>Moves the player down by their speed, upward when it is negative.</summary>
-    public MoveResult MoveDown()
+    /// <returns>How the move went.</returns>
+    [ModName("move_down_by_speed")]
+    public virtual MoveResult MoveDown()
     {
         Pixels distance = InLiquid(Velocity.Y) + TakeBlockPull();
         MoveResult result = MoveDownBy(distance, clearsWay: true);
@@ -3088,7 +3166,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="distance">How far, negative upward.</param>
     /// <param name="clearsWay">Whether an active body power first clears the way, as a move by the player's own speed does.</param>
-    public MoveResult MoveDownBy(Pixels distance, bool clearsWay = false)
+    /// <returns>How the move went.</returns>
+    public virtual MoveResult MoveDownBy(Pixels distance, bool clearsWay = false)
     {
         // A block that stops outright the bearer of an active body power is not entered by a move down, unless they
         // are on the way up, a rise slowed past its top among it: the move goes nowhere, and is stopped as by ground.
@@ -3130,7 +3209,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// and is on the ground if that was stopped or the block holds them up. A player standing in something that holds
     /// them up without being solid otherwise stays as they are.
     /// </summary>
-    public bool PressToGround() => Press().OnGround;
+    /// <returns>Whether ground stopped them.</returns>
+    public virtual bool PressToGround() => Press().OnGround;
 
     /// <summary>
     /// The press itself (<see cref="PressToGround"/>), saying both whether the player is on the ground after it and
@@ -3138,7 +3218,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// stood, on the ground, and the move up is stopped only by what is above them. What goes by whether the
     /// player's move met anything, as a throw kept low does, asks the second.
     /// </summary>
-    internal (bool OnGround, bool Stopped) Press()
+    /// <returns>Whether they are on the ground after it, and whether the move was stopped.</returns>
+    internal virtual (bool OnGround, bool Stopped) Press()
     {
         // Pressed onto the ground, they are on the way down no more.
         (bool OnGround, bool Stopped) pressed = PressOnce();
@@ -3148,7 +3229,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>The press itself, before what it found is taken as the player's (<see cref="Press"/>).</summary>
-    private (bool OnGround, bool Stopped) PressOnce()
+    /// <returns>Whether they are on the ground after it, and whether the move was stopped.</returns>
+    protected virtual (bool OnGround, bool Stopped) PressOnce()
     {
         if (!_blockMove.Y.IsZero)
         {
@@ -3188,7 +3270,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Null for a press that reaches no such block.
     /// </summary>
     /// <param name="distance">How far the press would go down; nothing or less reaches no block.</param>
-    private Pixels? PressHeldBySurface(Pixels distance)
+    /// <returns>How far the press goes; null where no such surface holds it.</returns>
+    protected virtual Pixels? PressHeldBySurface(Pixels distance)
     {
         if (distance <= Pixels.Zero)
             return null;
@@ -3218,7 +3301,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// besides, by the body they have as it is made.
     /// </summary>
     /// <param name="distance">How far they set out to go, leftward when less than nothing.</param>
-    protected Pixels OverSlopes(Pixels distance)
+    /// <returns>The distance left.</returns>
+    protected virtual Pixels OverSlopes(Pixels distance)
     {
         if (distance.IsZero || !Velocity.Y.IsZero)
             return distance;
@@ -3248,7 +3332,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// downward, and so lands a player who rises by their own speed while a block pulls them down faster; a ceiling
     /// stops a move upward. A state that lands the player or ends their rise asks this before it moves them.
     /// </summary>
-    public bool GoesDownUnderGravity => !(InLiquid(Velocity.Y) + _blockMove.Y).IsNegative;
+    public virtual bool GoesDownUnderGravity => !(InLiquid(Velocity.Y) + _blockMove.Y).IsNegative;
 
     /// <summary>
     /// Moves the player down by the speed they have, upward when it is negative, and lets gravity act on that speed
@@ -3258,7 +3342,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// it, whatever a pull takes them down by.
     /// </summary>
     /// <param name="keepsSpeedWhenStopped">Whether a floor or ceiling that stops the move leaves the speed as gravity left it.</param>
-    public MoveResult MoveDownUnderGravity(bool keepsSpeedWhenStopped = false)
+    /// <returns>How the move went.</returns>
+    public virtual MoveResult MoveDownUnderGravity(bool keepsSpeedWhenStopped = false)
     {
         Pixels distance = InLiquid(Velocity.Y) + TakeBlockPull();
         bool rising = IsRising;
@@ -3278,7 +3363,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// is lost with it. Unsteered or reversing, they carry on. Returns the move, or null when there was none.
     /// </summary>
     /// <param name="moves">The move values of what the player is doing.</param>
-    public MoveResult? SteerAndMoveInAir(MoveValues moves)
+    /// <returns>How the move across went; null where none was made.</returns>
+    public virtual MoveResult? SteerAndMoveInAir(MoveValues moves)
     {
         SteerInAir(moves);
         bool directionHeld = _input.IsHeld(GameAction.Left) || _input.IsHeld(GameAction.Right);
@@ -3296,23 +3382,23 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// Sets the player's steering afresh as they take up a stance in the air: unsteered while a dash still carries
     /// them, and otherwise steered. Their speed is left as it is.
     /// </summary>
-    public void SteerAfresh() => Steering = DashSpeed.IsZero ? Steering.Steered : Steering.Unsteered;
+    public virtual void SteerAfresh() => Steering = DashSpeed.IsZero ? Steering.Steered : Steering.Unsteered;
 
     /// <summary>
     /// Whether the jump counts as pressed this update: pressed since the update before, or still held from a little
     /// before a landing or the end of a turn on the last update, where the game gives the player that.
     /// </summary>
-    public bool JumpPressed => _input.WasPressed(GameAction.Jump) || _jumpBuffered;
+    public virtual bool JumpPressed => _input.WasPressed(GameAction.Jump) || _jumpBuffered;
 
     /// <summary>Whether a jump held since before this update counts as pressed on it (<see cref="JumpPressed"/>).</summary>
-    public bool JumpIsKept => _jumpBuffered;
+    public virtual bool JumpIsKept => _jumpBuffered;
 
     /// <summary>
     /// Lets a jump already held count as pressed afresh on the next update, if it has not been held too long. Called
     /// as the player lands on their feet and as a turn ends, on the ground or in the air. A chance taken starts the
     /// count of how long the jump has been held again, whether or not the press then does anything.
     /// </summary>
-    public void ArmJumpBuffer() => _jumpBufferArmed = true;
+    public virtual void ArmJumpBuffer() => _jumpBufferArmed = true;
 
     /// <summary>
     /// The chance of a held jump counting as pressed afresh: whether it is given for the next update
@@ -3328,7 +3414,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     private int _jumpHeldFor;
 
     /// <summary>Works out, at the start of an update, whether a held jump counts as pressed afresh; the chance is then spent.</summary>
-    private void TakeJumpBuffer()
+    protected virtual void TakeJumpBuffer()
     {
         // A buffer armed gives the input back to the state, whether or not the jump counts.
         bool armed = _jumpBufferArmed || _landingArmsJump;
@@ -3347,7 +3433,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// pressed meanwhile.
     /// </summary>
     /// <param name="input">What is held on that update.</param>
-    public void NoteHeld(GameInput input)
+    public virtual void NoteHeld(GameInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
         _jumpWasHeld = input.IsHeld(GameAction.Jump);
@@ -3359,7 +3445,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// and what of the game's player goes on as they are drawn goes on (<see cref="WhileShownUnplayed"/>).
     /// </summary>
     /// <param name="input">What is held on that update.</param>
-    public void CountHeldWhileShown(GameInput input)
+    public virtual void CountHeldWhileShown(GameInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
         CountJumpHeld(input);
@@ -3376,11 +3462,12 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>Counts, at the end of an update, how many updates running the jump has been held beyond its first.</summary>
-    private void CountJumpHeld() => CountJumpHeld(_input);
+    protected virtual void CountJumpHeld() => CountJumpHeld(_input);
 
     /// <summary>Counts how many updates running the jump has been held beyond its first, by <paramref name="input"/>.</summary>
     /// <param name="input">What is held on the update counted.</param>
-    private void CountJumpHeld(GameInput input)
+    [ModName("count_jump_held_by")]
+    protected virtual void CountJumpHeld(GameInput input)
     {
         bool held = input.IsHeld(GameAction.Jump);
         _jumpHeldFor = held && _jumpWasHeld ? _jumpHeldFor + 1 : 0;
@@ -3394,7 +3481,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="across">How far the move goes across, leftward when less than nothing.</param>
     /// <param name="down">How far it goes down, upward when less than nothing.</param>
-    private void ClearWay(Pixels across, Pixels down)
+    protected virtual void ClearWay(Pixels across, Pixels down)
     {
         if (!_bodyPowers.Any(power => power.ClearsWay))
             return;
@@ -3420,7 +3507,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="side">The side of the player the wall would be on.</param>
     /// <param name="reach">How far from the body's edge it may be, in pixels.</param>
-    public bool IsWithinReachOfWall(Facing side, int reach)
+    /// <returns>Whether one does.</returns>
+    public virtual bool IsWithinReachOfWall(Facing side, int reach)
     {
         PixelRect body = BodyRect;
         var beside = side == Facing.Left
@@ -3441,16 +3529,18 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     }
 
     /// <summary>The state machine, once the player has entered a room.</summary>
-    private StateMachine<Player> States => _states ?? throw new InvalidOperationException("The player is not in a room.");
+    protected virtual StateMachine<Player> States => _states ?? throw new InvalidOperationException("The player is not in a room.");
 
     /// <summary>How far the body reaches above and below its middle in a form.</summary>
     /// <param name="form">The form's name; one the player does not have is an error.</param>
-    public int HalfHeightOf(string form) =>
+    /// <returns>How far, in pixels.</returns>
+    public virtual int HalfHeightOf(string form) =>
         Values.Forms.TryGetValue(form, out int halfHeight) ? halfHeight : throw new InvalidOperationException($"The player has no form named \"{form}\".");
 
     /// <summary>The body's rectangle in a form, from the player's place at its middle.</summary>
     /// <param name="form">The form's name.</param>
-    private PixelRect BodyRectFor(string form) => new(-Values.HalfWidth, -HalfHeightOf(form), Values.HalfWidth * 2, HalfHeightOf(form) * 2);
+    /// <returns>The rectangle.</returns>
+    protected virtual PixelRect BodyRectFor(string form) => new(-Values.HalfWidth, -HalfHeightOf(form), Values.HalfWidth * 2, HalfHeightOf(form) * 2);
 
     /// <summary>
     /// Takes a form. The body and the hurtbox keep the shape they had for the rest of the update: the form's own
@@ -3459,14 +3549,14 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// the form they have as it is asked, and those have moved.
     /// </summary>
     /// <param name="form">The form's name, for which room has been felt already where it had to be.</param>
-    private void ApplyForm(string form)
+    protected virtual void ApplyForm(string form)
     {
         Form = form;
         _medium = null;
     }
 
     /// <summary>Puts the body and the hurtbox in the shape of the form the player is in.</summary>
-    private void PublishForm()
+    protected virtual void PublishForm()
     {
         Body.Rect = BodyRectFor(Form);
         Hurtbox.Rect = BodyRectFor(Form);
@@ -3475,7 +3565,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// <summary>Adds a collider the player's scene did not supply.</summary>
     /// <param name="name">What its node is called.</param>
     /// <param name="role">The part it plays: to move by, or to be hit on.</param>
-    private Collider AddCollider(string name, ColliderRole role)
+    /// <returns>The collider.</returns>
+    protected virtual Collider AddCollider(string name, ColliderRole role)
     {
         var collider = new Collider { Name = name, Role = role };
         AddChild(collider);
@@ -3484,18 +3575,21 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>The room's liquid, when <paramref name="point"/> is under it and the player's equipment does not let them move in it as in air.</summary>
     /// <param name="point">The point of the player asked about, in the room.</param>
-    private Liquid? HinderingLiquid(PixelPosition point)
+    /// <returns>The liquid; null for none.</returns>
+    protected virtual Liquid? HinderingLiquid(PixelPosition point)
     {
         Liquid? liquid = Room.Liquid;
         return liquid is not null && IsIn(liquid, point) && !Inventory.CanAny(liquid.Type.SlowingCancelledBy) ? liquid : null;
     }
 
     /// <summary>Works out the medium the player is in.</summary>
-    private PlayerMedium FindMedium() => MediumAt(Feet);
+    /// <returns>The medium.</returns>
+    protected virtual PlayerMedium FindMedium() => MediumAt(Feet);
 
     /// <summary>The medium a point of the player is in: the liquid it is under, when that hinders them and they have a medium of its name, and otherwise air.</summary>
     /// <param name="point">The point of the player asked about, in the room.</param>
-    private PlayerMedium MediumAt(PixelPosition point)
+    /// <returns>The medium.</returns>
+    protected virtual PlayerMedium MediumAt(PixelPosition point)
     {
         Liquid? liquid = HinderingLiquid(point);
         IReadOnlyList<PlayerMedium> mediums = MediumsInForce;
@@ -3513,18 +3607,19 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// How many times over the player's speed across is halved by things clinging to them. Whatever clings raises it
     /// and lowers it again; it is never taken above <see cref="MostSpeedHalvings"/>.
     /// </summary>
-    public int SpeedHalvings { get; set; }
+    public virtual int SpeedHalvings { get; set; }
 
     /// <summary>The most times the player's speed across can be halved.</summary>
     [Export]
-    public int MostSpeedHalvings { get; set; } = 4;
+    public virtual int MostSpeedHalvings { get; set; } = 4;
 
     /// <summary>
     /// A distance across moved this update, halved as many times as the player is slowed. Their own move across is
     /// (<see cref="MoveAcross"/>); a state that moves them across by a speed of its own asks it of that speed.
     /// </summary>
     /// <param name="distance">The distance, leftward when less than nothing.</param>
-    public Pixels Slowed(Pixels distance)
+    /// <returns>The distance left.</returns>
+    public virtual Pixels Slowed(Pixels distance)
     {
         int halvings = Math.Clamp(SpeedHalvings, 0, MostSpeedHalvings);
         return halvings == 0 ? distance : distance.Share(1, 1 << halvings);
@@ -3535,7 +3630,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// a player moves by air's values and the liquid's own share of them.
     /// </summary>
     /// <param name="distance">The distance along either axis, its sign kept.</param>
-    private Pixels InLiquid(Pixels distance)
+    /// <returns>The distance left.</returns>
+    protected virtual Pixels InLiquid(Pixels distance)
     {
         Liquid? liquid = HinderingLiquid(Feet);
         if (liquid is null || Medium.MediumName == liquid.Type.Name)
@@ -3552,7 +3648,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// either. Anything else that touches them does nothing only when the hit hurt or destroyed it.
     /// </summary>
     /// <param name="toucher">What touches the player, struck on its first enabled hurtbox if it has one.</param>
-    private bool BodyPowerStops(IHittable toucher)
+    /// <returns>Whether it does.</returns>
+    protected virtual bool BodyPowerStops(IHittable toucher)
     {
         if (!_bodyPowers.Any(power => power.IsActive))
             return false;
@@ -3584,7 +3681,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// on the next update, when its turn comes. The enemies' shots are not struck at all, as none of them lands on a
     /// body that is an attack.
     /// </summary>
-    private void DeliverBodyPowers()
+    protected virtual void DeliverBodyPowers()
     {
         foreach (BodyPower power in _bodyPowers)
         {
@@ -3607,6 +3704,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// </summary>
     /// <param name="power">The body power whose hit it is.</param>
     /// <param name="type">The type of the block the hit's kinds break.</param>
+    /// <returns>Whether it does.</returns>
     protected virtual bool BodyBreaks(BodyPower power, BlockType type) => true;
 
     /// <summary>Called each time an active body power's hit has been delivered to something, with what became of it. The engine's player does nothing.</summary>
@@ -3622,7 +3720,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// state that moved them neither across nor down is carried and pulled all the same, by a move of its own, and one
     /// with no speed up or down is pulled as one standing still is.
     /// </summary>
-    private void MoveByWhatBlocksLeft()
+    protected virtual void MoveByWhatBlocksLeft()
     {
         if (!_blockMove.X.IsZero)
         {
@@ -3645,7 +3743,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// blocks the player is in are asked in turn, each giving them what it gives in place of what the one before gave.
     /// What such a block does to their speed and their momentum it does now.
     /// </summary>
-    private void NoteBlocksStoodIn()
+    protected virtual void NoteBlocksStoodIn()
     {
         Pixels across = Pixels.Zero, down = Pixels.Zero;
         foreach (Block block in _stoodIn)
@@ -3694,7 +3792,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// (<see cref="BlockType.StopsBodyPowers"/>).
     /// </summary>
     /// <param name="distance">The move, upward when less than nothing.</param>
-    private bool IsStoppedOutrightBelow(Pixels distance)
+    /// <returns>Whether it would.</returns>
+    protected virtual bool IsStoppedOutrightBelow(Pixels distance)
     {
         if (!_bodyPowers.Any(power => power.IsActive))
             return false;
@@ -3716,7 +3815,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// as sand's surface lets one who stands on it sink only a little at a time. An upward pull is as it is.
     /// </summary>
     /// <param name="pull">What the block gave them to go down by, upward when less than nothing.</param>
-    private Pixels StandingSink(Pixels pull)
+    /// <returns>How far down.</returns>
+    protected virtual Pixels StandingSink(Pixels pull)
     {
         if (pull.IsNegative)
             return pull;
@@ -3743,7 +3843,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// The hit of one they stood in has already landed (<see cref="TakeHitOfBlocksStoodIn"/>); one that stopped a move
     /// lands its hit here.
     /// </summary>
-    private void TakeOngoingDamage()
+    protected virtual void TakeOngoingDamage()
     {
         int hundredths = _addedOngoing;
         _addedOngoing = 0;
@@ -3815,7 +3915,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// there makes them unhittable at once, so what touches them later in the update finds them so. Its knockback is
     /// taken as any hurt's is, once they have moved.
     /// </summary>
-    private void TakeHitOfBlocksStoodIn()
+    protected virtual void TakeHitOfBlocksStoodIn()
     {
         int blockHit = _stoodIn.Where(Harms).Select(block => block.Type.ContactHit).DefaultIfEmpty(0).Max();
         if (blockHit > 0)
@@ -3827,7 +3927,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// what blocks do, and it does not spare a body that is an attack while theirs is one.
     /// </summary>
     /// <param name="block">A block the player stands in or has met.</param>
-    private bool Harms(Block block) =>
+    /// <returns>Whether it does.</returns>
+    protected virtual bool Harms(Block block) =>
         Hurts(block.Type) && !(block.Type.SparesBodyPowers && _bodyPowers.Any(power => power.IsActive));
 
     /// <summary>
@@ -3835,7 +3936,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// that holds where it names one, and the player's equipment does not cancel what blocks do.
     /// </summary>
     /// <param name="type">The block's type.</param>
-    private bool Hurts(BlockType type) =>
+    /// <returns>Whether it does.</returns>
+    protected virtual bool Hurts(BlockType type) =>
         type.Contact == BlockContact.Hurts && (type.HurtsOnlyUnder.Length == 0 || Room.Session.Decisions.To(type.HurtsOnlyUnder, Room)) && !IsCancelled("blocks");
 
     /// <summary>
@@ -3847,7 +3949,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// next ongoing damage.
     /// </summary>
     /// <param name="metBefore">How many tiles the body had met before the fitting; those after are the fitting's, and are taken off the list.</param>
-    private void TakeHitOfBlocksFittedAgainst(int metBefore)
+    protected virtual void TakeHitOfBlocksFittedAgainst(int metBefore)
     {
         List<PixelRect> tiles = _met.GetRange(metBefore, _met.Count - metBefore);
         _met.RemoveRange(metBefore, tiles.Count);
@@ -3868,6 +3970,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// How many whole points this update's ongoing damage takes, of the hundredths of a point that reached the
     /// player. The game says: what it keeps of a part of a point, what its equipment lessens, and when a point is taken.
     /// </summary>
+    /// <param name="hundredths">What reached the player on this update, in hundredths of a point.</param>
+    /// <returns>How many whole points.</returns>
     /// <remarks>Plainly the hundredths, divided by the player's armour (<see cref="ArmourDivisor"/>), are kept until they make a point.</remarks>
     protected virtual int OngoingPointsTaken(int hundredths)
     {
@@ -3884,6 +3988,9 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
     /// What the room's liquid adds to this update's ongoing damage, in hundredths of a point: it does
     /// <paramref name="hundredths"/>, and the update has gathered <paramref name="gathered"/> before it. The game says.
     /// </summary>
+    /// <param name="gathered">What the update has gathered before it, in hundredths of a point.</param>
+    /// <param name="hundredths">What the liquid does, in hundredths of a point.</param>
+    /// <returns>What it adds, in hundredths of a point.</returns>
     /// <remarks>Plainly what the liquid does.</remarks>
     protected virtual int LiquidDamageAdded(int gathered, int hundredths) => hundredths;
 
@@ -3898,6 +4005,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable
 
     /// <summary>Whether switched-on equipment cancels ongoing damage from a source.</summary>
     /// <param name="source">The source, by its name, as a liquid's or "blocks"; one the values say nothing of is never cancelled.</param>
-    protected bool IsCancelled(string source) =>
+    /// <returns>Whether it does.</returns>
+    protected virtual bool IsCancelled(string source) =>
         _ongoingCancelledBy.TryGetValue(source, out IReadOnlyList<string>? abilities) && Inventory.CanAny(abilities);
 }
