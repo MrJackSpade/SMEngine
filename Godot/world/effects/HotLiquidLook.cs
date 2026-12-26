@@ -143,33 +143,19 @@ public static class HotLiquidLook
         // The room's rock about a point, as #5233's acid reads it: for the tile the point lies in (one at the room's edge for a point
         // past it), nought where the tile is solid; where it is open, the row over the nearest solid tile above it (x, one more than
         // that row, so a run open to the room's top is one) and the row of the nearest solid tile under it (y). Two open tiles of a
-        // column with the same x and y lie in one open run, nothing solid between them. Worked out from where the room is solid, a
-        // texel a tile, past whose edges is solid.
+        // column with the same x and y lie in one open run, nothing solid between them. Read from
+        // the room's picture of it, where it is worked out once for each tile (LookSolid.Runs): gone along here a tile at a time, at every
+        // pixel and for every bubble, a tall open room of acid slowed the more of it was in view.
         vec2 rock_at(vec2 p) {
             ivec2 tiles = textureSize(look_solid, 0);
             ivec2 tile = clamp(ivec2(floor(p / look_tile_size)), ivec2(0), tiles - 1);
-            if (solid_tile_at((vec2(tile) + 0.5) * look_tile_size)) {
-                return vec2(0.0);
-            }
-            int above = tile.y - 1;
-            while (!solid_tile_at((vec2(float(tile.x), float(above)) + 0.5) * look_tile_size)) {
-                above--;
-            }
-            int below = tile.y + 1;
-            while (!solid_tile_at((vec2(float(tile.x), float(below)) + 0.5) * look_tile_size)) {
-                below++;
-            }
-            return vec2(float(above + 2), float(below));
+            return texelFetch(look_solid, tile, 0).gb;
         }
         // The row under the lowest open tile of the column at x (as rock_at finds its tile): how deep the column goes.
         float lowest_of(float x) {
             ivec2 tiles = textureSize(look_solid, 0);
             int column = clamp(int(floor(x / look_tile_size)), 0, tiles.x - 1);
-            int lowest = tiles.y;
-            while (lowest > 0 && solid_tile_at((vec2(float(column), float(lowest - 1)) + 0.5) * look_tile_size)) {
-                lowest--;
-            }
-            return float(lowest);
+            return texelFetch(look_solid, ivec2(column, 0), 0).a;
         }
         // Whether p and from lie open in the same open run of a column: a bubble born at from that rises to p has met no rock on the
         // way.

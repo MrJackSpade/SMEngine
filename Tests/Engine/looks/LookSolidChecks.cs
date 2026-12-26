@@ -51,6 +51,31 @@ public sealed class LookSolidChecks
         Expect.Equal(Expected(world.Room), Shown(solid.Tiles));
     }
 
+    /// <summary>What the picture says of the open about each tile is what going along the column from it finds, past the room's edges as solid.</summary>
+    [Check]
+    public void TheOpenAboveAndBelowEachTileIsWhatGoingAlongItsColumnFinds()
+    {
+        string[] room = [".#.#", "...#", ".#.#", "##.#", "...#"];
+        int columns = room[0].Length;
+        float[] runs = LookSolid.Runs([.. string.Concat(room).Select(tile => tile == '#' ? (byte)255 : (byte)0)], columns);
+        bool Solid(int row, int column) => row < 0 || row >= room.Length || room[row][column] == '#';
+        for (int row = 0; row < room.Length; row++)
+        {
+            for (int column = 0; column < columns; column++)
+            {
+                int above = row, below = row, lowest = room.Length;
+                while (!Solid(above, column))
+                    above--;
+                while (!Solid(below, column))
+                    below++;
+                while (lowest > 0 && Solid(lowest - 1, column))
+                    lowest--;
+                string found = Solid(row, column) ? $"1 0 0 {lowest}" : $"0 {above + 2} {below} {lowest}";
+                Expect.Equal(found, string.Join(" ", runs.Skip((row * columns + column) * 4).Take(4)), $"the tile at row {row}, column {column}");
+            }
+        }
+    }
+
     /// <summary>It is written once more, the block's tile open, on the frame after the update a block gives way on, and neither on the frames before nor on thirty after.</summary>
     [Check]
     public void ItIsWrittenAgainWhenABlockBreaksAndNeverOtherwise()

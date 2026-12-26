@@ -7,8 +7,9 @@ namespace Engine.Looks;
 
 /// <summary>
 /// Where a room's terrain is solid, as a picture for the shaders of its looks that ask for it (#5311, <c>reads_solid</c>): a texel
-/// a tile, white where the tile is solid as a look's code is told (<c>solid_at</c>) at any of its pixels, so a slope counts as its
-/// tile, and black where it is open. The room's looks hold one only where one of them asks, shared by all that do; it is made
+/// a tile, its red whole where the tile is solid as a look's code is told (<c>solid_at</c>) at any of its pixels, so a slope counts as its
+/// tile, and none where it is open; and beside that how far the open goes up and down from each tile (<see cref="Runs"/>), so that a
+/// shader asks for it once and does not go along the column tile by tile at every pixel. The room's looks hold one only where one of them asks, shared by all that do; it is made
 /// the first time a shown look's pen or pass is handed it, and written again only once the room's tiles have changed (a block
 /// broken or grown back, a patch applied or taken back) and what is solid with them, never each frame. Its shaders read it by
 /// the part every look's shader may take in, <c>look:solid</c> (<see cref="LookPieces.Solid"/>). Nothing is read back from the
@@ -86,13 +87,60 @@ public sealed partial class LookSolid : Node
 
         if (_picture is not null && tiles.AsSpan().SequenceEqual(Tiles))
             return _picture;
-        Image image = Image.CreateFromData(columns, rows, false, Image.Format.R8, tiles);
+        // Whole numbers to 2048 are kept exactly in its halves.
+        Image image = Image.CreateFromData(columns, rows, false, Image.Format.Rgbaf, System.Runtime.InteropServices.MemoryMarshal.AsBytes<float>(Runs(tiles, columns)).ToArray());
+        image.Convert(Image.Format.Rgbah);
         if (_picture is not null && _picture.GetSize() == new Vector2(columns, rows))
             _picture.Update(image);
         else
             _picture = ImageTexture.CreateFromImage(image);
         Tiles = tiles;
         return _picture;
+    }
+
+    /// <summary>
+    /// The picture's four numbers for each tile, row by row: 1 where it is solid and 0 where it is open; for an open tile the row
+    /// over the nearest solid one above it, one more than that row (so 1 for a run open to the room's top), and the row of the nearest solid one
+    /// under it, both 0 for a solid tile; and, the same for all of a column, the row under its lowest open tile, 0 where none is open.
+    /// Past the room's edges is solid.
+    /// </summary>
+    /// <param name="tiles">Where each tile is solid, row by row, 0 for open.</param>
+    /// <param name="columns">How many tiles a row has.</param>
+    internal static float[] Runs(byte[] tiles, int columns)
+    {
+        ArgumentNullException.ThrowIfNull(tiles);
+        int rows = tiles.Length / columns;
+        var runs = new float[tiles.Length * 4];
+        for (int column = 0; column < columns; column++)
+        {
+            int above = -1, below = rows, lowest = 0;
+            for (int row = 0; row < rows; row++)
+            {
+                int tile = row * columns + column;
+                if (tiles[tile] != 0)
+                {
+                    above = row;
+                    runs[tile * 4] = 1;
+                }
+                else
+                {
+                    runs[tile * 4 + 1] = above + 2;
+                    lowest = row + 1;
+                }
+            }
+
+            for (int row = rows - 1; row >= 0; row--)
+            {
+                int tile = row * columns + column;
+                if (tiles[tile] != 0)
+                    below = row;
+                else
+                    runs[tile * 4 + 2] = below;
+                runs[tile * 4 + 3] = lowest;
+            }
+        }
+
+        return runs;
     }
 
     /// <summary>The room's tiles may have changed: it is worked out again as it is next asked for.</summary>
