@@ -375,7 +375,14 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, Ui.IRecoloured
         if (_timeline is not { } shown)
             return;
         foreach ((string effect, PixelOffset at) in trail.Steps[shown.StepIndex])
-            room.Spawn(Effect.Of(FrameTimeline.Read(room.Content, effect), Position + at, standing: _settings.Standing));
+        {
+            // What it leaves past the room's edges is not seen either (HidePastEdges), nor so near one that it would show past it.
+            PixelPosition stands = Position + at;
+            int near = room.Terrain.TileSize / 2;
+            Effect left = Effect.Of(FrameTimeline.Read(room.Content, effect), stands, standing: _settings.Standing);
+            left.Visible = stands.X.Whole >= near && stands.Y.Whole >= near && stands.X.Whole <= room.Terrain.WidthInPixels - near && stands.Y.Whole <= room.Terrain.HeightInPixels - near;
+            room.Spawn(left);
+        }
     }
 
     /// <summary>
@@ -430,6 +437,33 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, Ui.IRecoloured
         if (_sizeToCome is { } size && !HasEnded)
             TakeSize(size.Width, size.Height);
         _sizeToCome = null;
+        HidePastEdges();
+    }
+
+    /// <summary>Whether what it shows is hidden, as it has gone out over an edge of the room.</summary>
+    private bool _pastEdges;
+
+    /// <summary>
+    /// Hides what it shows as soon as any of its picture is past an edge of the room it is going out over: a display wider or
+    /// taller than the room shows black there, as rock, which a shot that no wall stops would be seen to fly through. One
+    /// that comes in over an edge is shown. It goes on as it would, unseen.
+    /// </summary>
+    protected virtual void HidePastEdges()
+    {
+        if (_room is not { } room || _visual is not { ShownPicture: { } picture } visual)
+            return;
+        Vector2 half = picture.GetSize() / 2, middle = new Vector2(Position.X.Whole, Position.Y.Whole) + visual.ShownMiddle;
+        bool left = Velocity.X.IsNegative, up = Velocity.Y.IsNegative;
+        bool past = (left ? middle.X - half.X < 0 : !Velocity.X.IsZero && middle.X + half.X > room.Terrain.WidthInPixels)
+            || (up ? middle.Y - half.Y < 0 : !Velocity.Y.IsZero && middle.Y + half.Y > room.Terrain.HeightInPixels);
+        if (past == _pastEdges)
+            return;
+        _pastEdges = past;
+        foreach (Node child in GetChildren())
+        {
+            if (child is CanvasItem shown)
+                shown.Visible = !past;
+        }
     }
 
     /// <summary>
