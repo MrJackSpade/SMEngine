@@ -48,6 +48,9 @@ internal struct ModSide
     /// <summary>Whether the code is being opened, which asks the thing for its data: what it asks is the game's own.</summary>
     private bool _opens;
 
+    /// <summary>Whether the thing's data is known to name no code, so that none is looked for until it is let go of.</summary>
+    private bool _none;
+
     /// <summary>The code; null until it is first asked for once the thing knows its data, and once the thing has left the tree.</summary>
     public ModPart? Part { get; private set; }
 
@@ -58,12 +61,12 @@ internal struct ModSide
     /// <param name="asked">The function's number in it.</param>
     public bool Asks(object thing, string name, [NotNullWhen(true)] out ModPart? part, out int asked)
     {
-        if (Part is null && !_opens)
+        if (Part is null && !_opens && !_none)
         {
             _opens = true;
             try
             {
-                Part = ModClass.Open(thing);
+                (Part, _none) = ModClass.Open(thing);
             }
             finally
             {
@@ -81,7 +84,7 @@ internal struct ModSide
     public void LetGo()
     {
         Part?.LetGo();
-        Part = null;
+        (Part, _none) = (null, false);
     }
 }
 
@@ -109,10 +112,10 @@ public sealed class ModClass
     /// <summary>Makes a thing of the class, in no tree.</summary>
     public GodotObject Make() => _make();
 
-    /// <summary>The code of <paramref name="thing"/>, which its data names; null while it does not know its data.</summary>
+    /// <summary>The code of <paramref name="thing"/>, which its data names; and whether its data is known, and names none.</summary>
     /// <param name="thing">A thing of a generated class.</param>
-    internal static ModPart? Open(object thing) =>
-        ((IHasModCode)thing).ModCode is { File.Length: > 0 } code ? new ModPart(code.Content, code.File, thing) : null;
+    internal static (ModPart? Code, bool None) Open(object thing) =>
+        ((IHasModCode)thing).ModCode is not { } code ? (null, false) : code.File.Length > 0 ? (new ModPart(code.Content, code.File, thing), false) : (null, true);
 
     /// <summary>The part of <paramref name="thing"/> code names.</summary>
     /// <param name="thing">The thing, a node with colliders.</param>

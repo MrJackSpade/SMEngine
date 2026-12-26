@@ -498,11 +498,11 @@ public sealed class GameSession
     /// <summary>The player. One lasts the whole session, going from room to room.</summary>
     public Player Player => _player ??= NewPlayer();
 
-    /// <summary>A player as the game's definition makes one, answered by a mod's code where their data now names any, whose equipment lets them do what the assets now say it does.</summary>
+    /// <summary>A player as the game's definition makes one, of the class a mod's code may answer for, as one may be switched on while they are played, whose equipment lets them do what the assets now say it does.</summary>
     private Player NewPlayer()
     {
         Player made = Definition.CreatePlayer();
-        if (Content.CodeOfDefinition(made.DataFile).Length > 0)
+        if (Engine.Mods.ModApi.ClassFor(made.GetType()) is not null)
             made = (Player)Engine.Mods.ModClass.Over(made);
         made.Inventory.GoBy(Definition.ReadAbilities(Content));
         return made;

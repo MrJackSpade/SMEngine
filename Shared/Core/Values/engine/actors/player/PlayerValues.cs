@@ -4,7 +4,7 @@ namespace Engine.Values;
 [Engine.Json.JsonSerializable]
 public partial class PlayerValues
 {
-    /// <summary>The file of code, by its path in the mod, whose functions take the place of the player's own of their names, from the next time play is begun; what it has none of goes on as the player's own.</summary>
+    /// <summary>The file of code, by its path in the mod, whose functions take the place of the player's own of their names; what it has none of goes on as the player's own.</summary>
     public string? Code { get; set; }
 
     /// <summary>The file of code of each of the player's states that has one, by the state's name in the reference, as "running_state": its functions take the place of the state's own of their names, from the next time the state is begun.</summary>

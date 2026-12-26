@@ -57,7 +57,7 @@ public abstract partial class PlayerState : State<Player>
     public const string ChangingPostureMoves = "changing_posture";
 
     /// <inheritdoc/>
-    public override string Name => base.Name;
+    public override string Name => this is IModded ? GetType().BaseType!.Name : base.Name;
 
     /// <summary>The player has come into the state.</summary>
     /// <param name="owner">The player.</param>
