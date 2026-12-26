@@ -6,7 +6,7 @@ namespace Engine.Scripting;
 
 /// <summary>
 /// The Luau code of one mod, apart from every other mod's. It reaches no file, network or clock, and no source of chance
-/// but what the game offers it (<see cref="Offer"/>). Used on one thread, but for <see cref="Stop"/>.
+/// but what the game offers it (<see cref="Offer(string, string, ModFunction)"/>). Used on one thread, but for <see cref="Stop"/>.
 /// </summary>
 public sealed unsafe partial class LuauMod : IDisposable
 {
@@ -97,6 +97,17 @@ public sealed unsafe partial class LuauMod : IDisposable
         byte* error = stackalloc byte[ErrorSize];
         _offered.Add(function);
         if (ModOffer(_native, kind, name, _offered.Count - 1, error, ErrorSize) == 0)
+            throw Failed(error);
+    }
+
+    /// <summary>Offers the mod's code one of the game's functions, called by its name alone and on no thing, by every file run from now on.</summary>
+    /// <param name="name">What code calls it by.</param>
+    /// <param name="function">What is run, on the thread that called the code; what it throws is thrown again by that call.</param>
+    public void Offer(string name, ModFunction function)
+    {
+        byte* error = stackalloc byte[ErrorSize];
+        _offered.Add(function);
+        if (ModOffer(_native, null, name, _offered.Count - 1, error, ErrorSize) == 0)
             throw Failed(error);
     }
 
@@ -495,7 +506,7 @@ public sealed unsafe partial class LuauMod : IDisposable
 
     /// <summary>Has the code know a kind of thing, and offers it one function of things of it.</summary>
     /// <param name="mod">The code offered to.</param>
-    /// <param name="kind">What the code calls the kind.</param>
+    /// <param name="kind">What the code calls the kind; null for a function called on no thing.</param>
     /// <param name="name">What the code calls the function; null to offer none, and only have the kind known.</param>
     /// <param name="function">The number the game is called back with for it.</param>
     /// <param name="error">Where what went wrong is written, in UTF-8, ended by a zero.</param>
@@ -503,7 +514,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <returns>0 for an error, and otherwise another number.</returns>
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial int ModOffer(nint mod, string kind, string? name, int function, byte* error, int errorSize);
+    private static partial int ModOffer(nint mod, string? kind, string? name, int function, byte* error, int errorSize);
 
     /// <summary>Compiles and runs a file of code given by its text, which is then the module of its name.</summary>
     /// <param name="mod">The code it joins.</param>

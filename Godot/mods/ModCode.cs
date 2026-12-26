@@ -25,15 +25,16 @@ public sealed class ModCode
     /// <param name="folder">The folder on disk the mod is laid from.</param>
     /// <param name="file">The file's full path on disk.</param>
     /// <param name="source">Gives a file's text, by its path in the mod; it throws for one there is not.</param>
+    /// <param name="option">Whether the mod's option of an id is on; it throws for one the mod has not.</param>
     /// <param name="forLooks">Whether it is a look's code, not code that plays.</param>
     /// <returns>The mod's code, and the number in it of the file's functions.</returns>
     /// <exception cref="ModCodeException">The code cannot be run.</exception>
-    internal (ModThings Things, int Module) Load(string path, string folder, string file, Func<string, string> source, bool forLooks)
+    internal (ModThings Things, int Module) Load(string path, string folder, string file, Func<string, string> source, Func<string, bool> option, bool forLooks)
     {
         if (_files.TryGetValue(file, out (ModThings Things, int Module) loaded))
             return loaded;
         if (!_byFolder.TryGetValue((folder, forLooks), out ModThings? things))
-            _byFolder[(folder, forLooks)] = things = new ModThings(folder, source, HungScript.Watch, forLooks);
+            _byFolder[(folder, forLooks)] = things = new ModThings(folder, source, option, HungScript.Watch, forLooks);
         loaded = (things, things.Code.Require(path));
         _files[file] = loaded;
         return loaded;
@@ -101,17 +102,19 @@ public sealed class ModThings
     /// </summary>
     /// <param name="folder">The folder on disk, which the code's errors name.</param>
     /// <param name="source">Gives a file's text, by its path in the mod; it throws for one there is not.</param>
-    public ModThings(string folder, Func<string, string> source)
-        : this(folder, source, HungScript.Watch)
+    /// <param name="option">Whether the mod's option of an id is on; it throws for one the mod has not.</param>
+    public ModThings(string folder, Func<string, string> source, Func<string, bool> option)
+        : this(folder, source, option, HungScript.Watch)
     {
     }
 
     /// <summary>Opens it with <paramref name="goesOn"/> told how long a call of it goes on (<see cref="LuauMod"/>): for code run off the game's own thread (#5242).</summary>
     /// <param name="folder">The folder on disk, which the code's errors name.</param>
     /// <param name="source">Gives a file's text, by its path in the mod; it throws for one there is not.</param>
+    /// <param name="option">Whether the mod's option of an id is on; it throws for one the mod has not.</param>
     /// <param name="goesOn">Given the code and how long a call of it has gone on, in milliseconds, or null as the call ends.</param>
-    public ModThings(string folder, Func<string, string> source, Action<LuauMod, long?> goesOn)
-        : this(folder, source, goesOn, forLooks: false)
+    public ModThings(string folder, Func<string, string> source, Func<string, bool> option, Action<LuauMod, long?> goesOn)
+        : this(folder, source, option, goesOn, forLooks: false)
     {
     }
 
@@ -121,13 +124,20 @@ public sealed class ModThings
     /// </summary>
     /// <param name="folder">The folder on disk, which the code's errors name.</param>
     /// <param name="source">Gives a file's text, by its path in the mod; it throws for one there is not.</param>
+    /// <param name="option">Whether the mod's option of an id is on; it throws for one the mod has not.</param>
     /// <param name="goesOn">Given the code and how long a call of it has gone on, in milliseconds, or null as the call ends.</param>
     /// <param name="forLooks">Whether it is a look's code, not code that plays.</param>
-    internal ModThings(string folder, Func<string, string> source, Action<LuauMod, long?> goesOn, bool forLooks)
+    internal ModThings(string folder, Func<string, string> source, Func<string, bool> option, Action<LuauMod, long?> goesOn, bool forLooks)
     {
         Source = source;
+        Option = option;
         ForLooks = forLooks;
         Code = new LuauMod(folder, goesOn, source);
+        Code.Offer("option", (given, results) =>
+        {
+            results[0] = ModValue.Of(option(ModValues.At(given, 0).Text));
+            return 1;
+        });
         if (forLooks)
             ModApi.OfferToLooks(this);
         else
@@ -139,6 +149,9 @@ public sealed class ModThings
 
     /// <summary>The text of each of the mod's files of code, by its path.</summary>
     public Func<string, string> Source { get; }
+
+    /// <summary>Whether the mod's option of an id is on, which its code asks by <c>option</c>; it throws for one the mod has not.</summary>
+    public Func<string, bool> Option { get; }
 
     /// <summary>The code.</summary>
     public LuauMod Code { get; }

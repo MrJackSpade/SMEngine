@@ -44,11 +44,12 @@ public sealed partial class ModeJob
         foreach (ModValue value in values)
             Unthinged(value, "given");
         Func<string, string> source = things.Source;
+        Func<string, bool> option = things.Option;
         string mod = things.Code.Mod;
         _running = Task.Run(() =>
         {
             worker.Begin();
-            var job = new ModThings(mod, source, static (_, _) => { });
+            var job = new ModThings(mod, source, option, static (_, _) => { });
             lock (_gate)
             {
                 _code = job.Code;

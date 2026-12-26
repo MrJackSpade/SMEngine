@@ -400,7 +400,7 @@ public sealed class ContentLibrary
             throw new ContentException(path, forLooks ? "is no look's code: a look's code is in looks/." : "is a look's code, and nothing else goes by it.");
         string file = Replacement(path) ?? throw new ContentException(path, "is a file of code that no mod laid over the assets holds.");
         string folder = LaidFolderOf(path)!;
-        return _textures.Code.Load(path, folder, Path.GetFullPath(file), required => CodeOf(required, folder, forLooks), forLooks);
+        return _textures.Code.Load(path, folder, Path.GetFullPath(file), required => CodeOf(required, folder, forLooks), OptionsOf(folder), forLooks);
     }
 
     /// <summary>
@@ -426,10 +426,29 @@ public sealed class ContentLibrary
             // The tree knows only the first folder's file at a path; each folder's own is read from the folder.
             string file = Path.GetFullPath(Path.Combine(folder, EventsFile));
             if (File.Exists(file))
-                all.Add(_textures.Code.Load(EventsFile, folder, file, required => CodeOf(required, folder, forLooks: false), forLooks: false));
+                all.Add(_textures.Code.Load(EventsFile, folder, file, required => CodeOf(required, folder, forLooks: false), OptionsOf(folder), forLooks: false));
         }
 
         return all;
+    }
+
+    /// <summary>
+    /// What tells the code of a mod whether an option of the mod's is on: whether the option's folder is among those laid, so
+    /// that one set aside while play is held to the game's own is off.
+    /// </summary>
+    /// <param name="folder">The folder the code was laid from, the mod's own or one of its options', as an absolute path.</param>
+    /// <returns>Whether the option of an id is on; it throws for one the mod has not.</returns>
+    private Func<string, bool> OptionsOf(string folder)
+    {
+        string options = Path.GetDirectoryName(folder) is { } above && Path.GetFileName(above) == InstalledMods.OptionsFolder ? above : Path.Combine(folder, InstalledMods.OptionsFolder);
+        IReadOnlyList<string> laid = _textures.Layers;
+        return id =>
+        {
+            string option = Path.Combine(options, id);
+            if (id.Length == 0 || !Directory.Exists(option))
+                throw new ArgumentException($"The mod has no option \"{id}\".");
+            return laid.Contains(option, StringComparer.OrdinalIgnoreCase);
+        };
     }
 
     /// <summary>Whether <paramref name="path"/> is in the folder of looks, which a look's code alone is in and requires.</summary>

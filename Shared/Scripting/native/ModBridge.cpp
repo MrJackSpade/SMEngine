@@ -410,10 +410,18 @@ BRIDGE void ModClose(Mod* mod)
 
 struct Offer { const char* kind; const char* name; int function; };
 
-// Puts a kind's table of functions on the stack, made if there is none, for a kind offered and for one only known.
+// Puts a kind's table of functions on the stack, made if there is none, for a kind offered and for one only known; with no
+// kind, the function is one of its own, called by its name alone.
 static int offer(lua_State* L)
 {
     const Offer* offered = static_cast<const Offer*>(lua_tolightuserdata(L, 1));
+    if (!offered->kind)
+    {
+        lua_pushinteger(L, offered->function);
+        lua_pushcclosure(L, callGame, offered->name, 1);
+        lua_setglobal(L, offered->name);
+        return 0;
+    }
     lua_getfield(L, LUA_REGISTRYINDEX, "kinds");
     lua_getfield(L, -1, offered->kind);
     if (lua_isnil(L, -1))
@@ -431,7 +439,7 @@ static int offer(lua_State* L)
     return 0;
 }
 
-// Offers one of the game's functions to the mod, as a method of the things of a kind; with no name, only has it know the kind.
+// Offers one of the game's functions to the mod, as a method of the things of a kind, or with no kind by its name alone; with no name, only has it know the kind.
 BRIDGE int ModOffer(Mod* mod, const char* kind, const char* name, int function, char* error, int errorSize)
 {
     Offer offered{kind, name, function};

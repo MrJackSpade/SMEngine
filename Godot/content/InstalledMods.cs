@@ -159,13 +159,14 @@ public sealed partial class InstalledMods
 
     /// <summary>
     /// The mods a recording made now is played again with, first first: the parts that change play of those switched on, and
-    /// those that give control schemes, as a recording is of the schemes' inputs (#5088).
+    /// those that give control schemes, as a recording is of the schemes' inputs (#5088). Of a mod whose own files change play,
+    /// every option on is among them, as its code may go by any.
     /// </summary>
     public IReadOnlyList<RecordedMod> ForRecording() =>
     [
         .. from mod in _mods
            where IsPlayedWith(mod)
-           let options = mod.Options.Where(option => option.On && (option.ChangesPlay || GivesControls(option.Folder))).Select(option => option.Id).ToList()
+           let options = mod.Options.Where(option => option.On && (mod.OwnFilesChangePlay || option.ChangesPlay || GivesControls(option.Folder))).Select(option => option.Id).ToList()
            where mod.OwnFilesChangePlay || GivesControls(mod.Folder) || options.Count > 0
            select new RecordedMod { Id = mod.Id, Name = mod.Manifest.Name, Options = options },
     ];

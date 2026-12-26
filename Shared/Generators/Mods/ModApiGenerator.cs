@@ -915,7 +915,7 @@ public sealed partial class ModApiGenerator : IIncrementalGenerator
     /// <param name="kinds">Every kind, each a section in the order given.</param>
     private static string Reference(List<Kind> kinds)
     {
-        var text = new StringBuilder("# What the game offers mods' code\n\nWritten by the build from the game's own classes and their comments (`Shared/Generators/Mods`); not to be changed by hand.\n[All of the reference](README.md) · [How mods are made](https://github.com/MrJackSpade/SuperMetroidDecomp/wiki/How-mods-are-made)\n\nA place, a speed and a distance are numbers of the game's pixels, held to a 65536th; right and down are more. Times are in updates, sixty to a second.\n\n| Thing | What it is |\n| --- | --- |\n");
+        var text = new StringBuilder("# What the game offers mods' code\n\nWritten by the build from the game's own classes and their comments (`Shared/Generators/Mods`); not to be changed by hand.\n[All of the reference](README.md) · [How mods are made](https://github.com/MrJackSpade/SuperMetroidDecomp/wiki/How-mods-are-made)\n\nA place, a speed and a distance are numbers of the game's pixels, held to a 65536th; right and down are more. Times are in updates, sixty to a second.\n\n`option(id)` says whether an option of the mod's own is on: `option(\"physics\")`. Any file of its code may ask; an id the mod has no option of is an error.\n\n| Thing | What it is |\n| --- | --- |\n");
         foreach (Kind kind in kinds)
             text.Append($"| [{kind.Name}]({LinkTo(kind, within: true)}) | {Cell(kind.Summary)} |\n");
         foreach (Kind kind in kinds.Where(kind => !IsOverridable(kind.Type)))
