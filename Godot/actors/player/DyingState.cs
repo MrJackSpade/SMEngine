@@ -1,3 +1,4 @@
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -11,7 +12,8 @@ namespace Engine.Actors;
 /// (<see cref="Core.GameDefinition.CreateDeathMode"/>), which is handed play on the update the player begins to die
 /// and says what comes after.
 /// </summary>
-public class DyingState : PlayerState
+[ModOverridable]
+public partial class DyingState : PlayerState
 {
     /// <summary>The throw that was carrying the player as they began to die, if one was.</summary>
     private readonly Throw? _thrown;
@@ -28,7 +30,7 @@ public class DyingState : PlayerState
     public DyingState(Throw? thrown = null, PlayerState? movement = null) => (_thrown, _movement) = (thrown, movement);
 
     /// <summary>Ends whatever movement was still moving the dying player: the game playing the death says when.</summary>
-    public void EndMovement() => _movement = null;
+    public virtual void EndMovement() => _movement = null;
 
     /// <inheritdoc/>
     public override bool CanAttack => false;

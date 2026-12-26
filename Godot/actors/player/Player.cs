@@ -26,8 +26,12 @@ namespace Engine.Actors;
 /// </remarks>
 [ModKind("player")]
 [ModOverridable]
-public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCode
+public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCode, INamesModCode
 {
+    /// <inheritdoc/>
+    (ContentLibrary Content, string File)? INamesModCode.CodeFor(string kind) =>
+        _room is not null && _values?.States is { } states && states.TryGetValue(kind, out string? file) ? (_room.Content, file) : null;
+
     /// <inheritdoc/>
     (ContentLibrary Content, string File)? IHasModCode.ModCode => _room is null || _values is null ? null : (_room.Content, _values.Code ?? "");
 
@@ -83,6 +87,21 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
     public virtual IReadOnlyList<int> SettlingPicturesAfter(PlayerState from) => Values.LandingPictures;
 
     /// <summary>
+    /// Lands the player on their feet out of <paramref name="from"/>, the state they came down in, and stands them
+    /// settling for as long as a landing out of it takes (<see cref="SettlingPicturesAfter"/>). Where the
+    /// player holds still landing out of it (<see cref="PlayerDecisions.LandingHoldsStill"/>), their speed across is not brought
+    /// to rest, and they hold still while they settle.
+    /// </summary>
+    /// <param name="from">The state the landing ends.</param>
+    /// <returns>The state to go on into, which the player has yet to enter.</returns>
+    public virtual StandingState Landed(PlayerState from)
+    {
+        bool still = Decides(PlayerDecisions.LandingHoldsStill) && from.MayLandStill(this);
+        Land(Velocity.Y, keepsSpeedAcross: still);
+        return StandingState.Of(this, PictureCount.Begin(this, SettlingPicturesAfter(from)), holdsStill: still);
+    }
+
+    /// <summary>
     /// Whether a landing with speed across out of <paramref name="from"/> keeps that speed, running on at it in place
     /// of landing and standing (<see cref="AirStance.FallAndLand"/>). None does, unless the game says so.
     /// </summary>
@@ -121,19 +140,19 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
 
     /// <summary>The state that crouches the player down: the crouch, by way of the change into it where that takes time.</summary>
     /// <returns>The state.</returns>
-    public virtual PlayerState Crouch() => Changing(Crouching, new CrouchingState(), Values.CrouchPictures, fallsInAir: false, attacks: true);
+    public virtual PlayerState Crouch() => Changing(Crouching, CrouchingState.Of(this), Values.CrouchPictures, fallsInAir: false, attacks: true);
 
     /// <summary>The state that stands the player up from a crouch.</summary>
     /// <returns>The state.</returns>
-    public virtual PlayerState StandUp() => Changing(Standing, new StandingState(), Values.StandPictures, fallsInAir: false, attacks: true);
+    public virtual PlayerState StandUp() => Changing(Standing, StandingState.Of(this), Values.StandPictures, fallsInAir: false, attacks: true);
 
     /// <summary>The state that puts the player into the low form.</summary>
     /// <returns>The state.</returns>
-    public virtual PlayerState TakeLowForm() => Changing(Crawling, new CrawlingState(), Values.CrawlEnterPictures, fallsInAir: true, attacks: false);
+    public virtual PlayerState TakeLowForm() => Changing(Crawling, CrawlingState.Of(this), Values.CrawlEnterPictures, fallsInAir: true, attacks: false);
 
     /// <summary>The state that brings the player out of the low form, into a crouch.</summary>
     /// <returns>The state.</returns>
-    public virtual PlayerState LeaveLowForm() => Changing(Crouching, new CrouchingState(), Values.CrawlLeavePictures, fallsInAir: true, attacks: false);
+    public virtual PlayerState LeaveLowForm() => Changing(Crouching, CrouchingState.Of(this), Values.CrawlLeavePictures, fallsInAir: true, attacks: false);
 
     /// <summary>
     /// How many updates longer each picture of the player's timed changes is held where they are now: as many as the
@@ -170,7 +189,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
     /// <param name="attacks">Whether the player can attack through the change.</param>
     /// <returns>The change into the posture, or the posture's own state where it takes no time.</returns>
     protected virtual PlayerState Changing(string form, PlayerState then, IReadOnlyList<int> pictures, bool fallsInAir, bool attacks) =>
-        pictures.Count > 0 ? new ChangingPostureState(form, then, pictures, fallsInAir, attacks) : then;
+        pictures.Count > 0 ? ChangingPostureState.Of(this, form, then, pictures, fallsInAir, attacks) : then;
 
     /// <summary>Whether the player has the ability a mechanic needs; one that needs none is always had.</summary>
     /// <param name="ability">The ability, by its name; empty for a mechanic that needs none.</param>
@@ -1018,7 +1037,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
             _hurtbox = EntityNode.ColliderOf(this, ColliderRole.Hurtbox) ?? AddCollider("Hurtbox", ColliderRole.Hurtbox);
             ApplyForm(Standing);
             PublishForm();
-            _states = new StateMachine<Player>(this, new StandingState(), AdmitAndTell);
+            _states = new StateMachine<Player>(this, StandingState.Of(this), AdmitAndTell);
             OnReady();
             // Loaded only once all of it is: values a mod could not give are read again on entering the next room (#5181).
             _valuesLoaded = true;
@@ -1046,6 +1065,11 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
     protected virtual void ReadDataFile(ContentLibrary content)
     {
         PlayerValues values = content.Data(DataFile, NewValues);
+        ContentLibrary.Made(DataFile, () =>
+        {
+            if (values.States?.Keys.FirstOrDefault(state => !ModApi.MadeWithCode.Contains(state)) is { } unknown)
+                throw new InvalidDataException($"\"{unknown}\" is no state of the player's: they are {string.Join(", ", ModApi.MadeWithCode)}.");
+        });
         _values = values;
         _valuesLaying = content.Layings;
         // Their code is what the values now name, and goes with the player from room to room until they are read again.
@@ -1526,7 +1550,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
     {
         if (Values.Swing is not { Action.Length: > 0 } swing || IsInputLockedFromState || current is not (StandingState or RunningState))
             return null;
-        return _input.WasPressed(new GameAction(swing.Action)) && HasWhatItNeeds(swing.Needs ?? "") ? new SwingingState() : null;
+        return _input.WasPressed(new GameAction(swing.Action)) && HasWhatItNeeds(swing.Needs ?? "") ? SwingingState.Of(this) : null;
     }
 
     /// <summary>Whether the player has dodged in the air since they last stood on the ground: one dodge is theirs until they land.</summary>
@@ -1550,7 +1574,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
         if (!IsOnGround && _dodgedInAir)
             return null;
         _dodgedInAir = !IsOnGround;
-        return new DodgingState(Facing == Facing.Right ? 1 : -1);
+        return DodgingState.Of(this, Facing == Facing.Right ? 1 : -1);
     }
 
     /// <summary>The updates left in which the jump pressed still jumps as from the ground, after walking off a floor.</summary>
@@ -1630,8 +1654,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
             return null;
         SpendStoredDash();
         return _input.IsHeld(ActionAhead) && !_input.IsHeld(GameAction.Up)
-            ? new LaunchedState(Facing == Facing.Right ? 1 : -1, 0)
-            : new LaunchedState(0, -1);
+            ? LaunchedState.Of(this, Facing == Facing.Right ? 1 : -1, 0)
+            : LaunchedState.Of(this, 0, -1);
     }
 
     /// <summary>Whether the player may jump off a wall: their values say so and they have what it needs.</summary>
@@ -1684,21 +1708,21 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
         if (current is FallingState && _ledgeGrace.IsRunning)
         {
             (_ledgeGrace, _jumpPressKept) = (Countdown.Over, Countdown.Over);
-            return new JumpingState();
+            return JumpingState.Of(this);
         }
 
         if (MayWallJump && WallToJumpFrom() is { } wall)
         {
             Facing = wall.Opposite();
             _jumpPressKept = Countdown.Over;
-            return new WallJumpingState();
+            return WallJumpingState.Of(this);
         }
 
         if (AirJumpsLeft <= 0)
             return null;
         _airJumpsMade++;
         _jumpPressKept = Countdown.Over;
-        return JumpingState.InAir();
+        return JumpingState.Of(this, keepsSpeed: true, launchesInAir: true);
     }
 
     /// <summary>
@@ -1916,7 +1940,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
         if (Values.OwnBlastThrowUpdates is not { } updates || updates <= 0 || Thrown is not null)
             return false;
         int away = Position.X.Whole - blast.X.Whole;
-        Interrupt(new KnockedBackState(away > 0 ? Facing.Right : away < 0 ? Facing.Left : Facing.Opposite(), updates));
+        Interrupt(KnockedBackState.Of(this, away > 0 ? Facing.Right : away < 0 ? Facing.Left : Facing.Opposite(), updates));
         return true;
     }
 
@@ -1942,7 +1966,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
     /// <summary>The state the player is held in by <paramref name="grip"/>: plainly one in which they can do nothing (<see cref="GrippedState"/>).</summary>
     /// <param name="grip">The grip that has taken hold of them.</param>
     /// <returns>The state.</returns>
-    protected internal virtual PlayerState SeizedIn(Grip grip) => new GrippedState();
+    protected internal virtual PlayerState SeizedIn(Grip grip) => GrippedState.Of(this);
 
     /// <summary>What the player's struggles against a grip are counted on, where the game keeps that count itself; null for the grip's own.</summary>
     protected virtual IStruggleCount? StruggleCount => null;
@@ -1959,7 +1983,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
         if (!ReferenceEquals(Grip, grip))
             return;
         Grip = null;
-        ChangeState(new StandingState());
+        ChangeState(StandingState.Of(this));
         Aim = Aim.Forward;
         Velocity = Velocity.WithX(Pixels.Zero);
         Drift();
@@ -2023,7 +2047,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
 
     /// <summary>Knocks the player back, away from <paramref name="from"/>, once they have next moved.</summary>
     /// <param name="from">The side what struck them is on.</param>
-    public virtual void KnockBack(Facing from) => Interrupt(new KnockedBackState(from.Opposite()));
+    public virtual void KnockBack(Facing from) => Interrupt(KnockedBackState.Of(this, from.Opposite()));
 
     /// <summary>
     /// Knocks the player back, away from <paramref name="from"/>, for <paramref name="updates"/> updates, once they have
@@ -2041,7 +2065,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
         if (Thrown is { } under)
             under.Renew(from.Opposite(), updates + 1);
         else if (!RenewsKnockbackCarried(updates))
-            Interrupt(new KnockedBackState(from.Opposite(), updates));
+            Interrupt(KnockedBackState.Of(this, from.Opposite(), updates));
     }
 
     /// <summary>
@@ -2075,7 +2099,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
     /// <summary>The state a runner is in once a wall has stopped them, which the game names.</summary>
     /// <returns>The state.</returns>
     /// <remarks>Plainly standing.</remarks>
-    protected internal virtual PlayerState StoppedByWall() => new StandingState();
+    protected internal virtual PlayerState StoppedByWall() => StandingState.Of(this);
 
     /// <summary>
     /// Whether the player moved through the latest update as one who has run into a wall: the game says, by the state
@@ -2085,7 +2109,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
     public virtual bool MovedAgainstWall => MovedAs is RunningState;
 
     /// <summary>Takes hold of the player: they stay where they are put until released.</summary>
-    public virtual void Hold() => ChangeState(new HeldState(State is HeldState held ? held.Was : State));
+    public virtual void Hold() => ChangeState(HeldState.Of(this, State is HeldState held ? held.Was : State));
 
     /// <summary>
     /// Takes hold of the player as they are: what they were doing is kept beneath the hold, neither left nor played,
@@ -2098,7 +2122,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
         if (State is HeldState)
             return;
         _interruption = null;
-        States.Cover(new HeldState(State, keepsSpeed: true) { ShownStill = shownStill });
+        States.Cover(HeldState.Of(this, State, keepsSpeed: true, shownStill));
     }
 
     /// <summary>
@@ -2129,7 +2153,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
     /// </param>
     public virtual void UseStation(bool facingOut = false, bool overWhatTheyDo = false)
     {
-        var held = new UsingStationState { FacingOut = facingOut };
+        var held = UsingStationState.Of(this, facingOut);
         if (overWhatTheyDo)
             CoverWith(held);
         else
@@ -2170,8 +2194,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
     public virtual PlayerState StateAtRest()
     {
         if (Form == Crawling)
-            return new CrawlingState();
-        return IsOnGround ? new StandingState() : new FallingState();
+            return CrawlingState.Of(this);
+        return IsOnGround ? StandingState.Of(this) : FallingState.Of(this);
     }
 
     /// <summary>Starts the player dying. Play hands over to the game's death on the update the room settles it (<see cref="Core.GameDefinition.CreateDeathMode"/>).</summary>
@@ -2185,9 +2209,9 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
         // A state whose movement goes on is kept beneath the death, not left, and goes on moving the player; any
         // other is left, a throw that was carrying them going on.
         if (Thrown is null && from is not HeldState && from.MovesOnWhileDying)
-            States.Cover(new DyingState(null, from));
+            States.Cover(DyingState.Of(this, null, from));
         else
-            ChangeState(new DyingState(Thrown));
+            ChangeState(DyingState.Of(this, Thrown));
     }
 
     /// <summary>
@@ -2648,7 +2672,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
     /// <param name="form">The form they have been put in, by its name.</param>
     /// <returns>The state.</returns>
     protected virtual PlayerState StateFor(string form) =>
-        form == Crouching ? new CrouchingState() : form == Crawling ? new CrawlingState() : StateAtRest();
+        form == Crouching ? CrouchingState.Of(this) : form == Crawling ? CrawlingState.Of(this) : StateAtRest();
 
     /// <summary>Where the player would be in another form: the first place the form fits, or null when it fits nowhere.</summary>
     /// <param name="form">The form's name; one no taller than theirs fits wherever they are.</param>

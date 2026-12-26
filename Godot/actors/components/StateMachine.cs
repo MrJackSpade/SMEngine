@@ -66,7 +66,7 @@ public sealed class StateMachine<TOwner>
     public void Uncover()
     {
         State<TOwner> kept = _covered ?? throw new InvalidOperationException("The current state covers nothing to go back to.");
-        Current.Exit(_owner);
+        Leave(Current);
         Current = kept;
         _covered = null;
     }
@@ -91,16 +91,24 @@ public sealed class StateMachine<TOwner>
                 return;
         }
 
-        Current.Exit(_owner);
+        Leave(Current);
 
         // A state kept beneath the one left is left with it: the owner moves on from both.
         if (_covered is { } kept)
         {
             _covered = null;
-            kept.Exit(_owner);
+            Leave(kept);
         }
 
         Current = next;
         next.Enter(_owner);
+    }
+
+    /// <summary>Has the owner leave <paramref name="state"/>, which its mod's code then keeps nothing of.</summary>
+    /// <param name="state">The state left.</param>
+    private void Leave(State<TOwner> state)
+    {
+        state.Exit(_owner);
+        (state as Mods.IModded)?.LetGoOfCode();
     }
 }

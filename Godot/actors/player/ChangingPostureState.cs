@@ -1,4 +1,5 @@
 using Engine.Collision;
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -11,7 +12,8 @@ namespace Engine.Actors;
 /// A change into or out of the low form made in the air goes on falling, unless the player is adrift, who is pressed
 /// down as one on the ground is. Then the state it leads to follows.
 /// </summary>
-public class ChangingPostureState : PlayerState
+[ModOverridable]
+public partial class ChangingPostureState : PlayerState
 {
     /// <summary>The form the body takes as the change begins, by its name.</summary>
     private readonly string _form;
@@ -46,7 +48,7 @@ public class ChangingPostureState : PlayerState
     }
 
     /// <summary>The state the change leads to.</summary>
-    public PlayerState Then { get; }
+    public virtual PlayerState Then { get; }
 
     /// <inheritdoc/>
     public override bool CanAttack => _attacks;
@@ -88,7 +90,7 @@ public class ChangingPostureState : PlayerState
     /// belong. The view takes the player to have stood where this leaves them.
     /// </summary>
     /// <param name="owner">The player whose posture changes.</param>
-    private void TakeForm(Player owner)
+    protected virtual void TakeForm(Player owner)
     {
         // Whether they are on the ground is asked of the form they are in: a taller one has been fitted already, and
         // they stand where it stands, in a body that is still the smaller one's.

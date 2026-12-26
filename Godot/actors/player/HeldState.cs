@@ -1,21 +1,31 @@
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
 
 /// <summary>Held in place by something: the player does not move or act until whatever holds them lets go.</summary>
-/// <param name="was">What the player was doing as they were taken hold of.</param>
-/// <param name="keepsSpeed">
-/// Whether the speed the player had stays theirs through the hold: a hold that keeps what they were doing. Nothing
-/// moves them by it while they are held, and whether they were on the way up stays as it was, so the view goes on
-/// following where they are carried as it follows a rise or a fall.
-/// </param>
-public class HeldState(PlayerState was, bool keepsSpeed = false) : PlayerState
+[ModOverridable]
+public partial class HeldState : PlayerState
 {
+    /// <summary>Whether the speed the player had stays theirs through the hold.</summary>
+    private readonly bool _keepsSpeed;
+
+    /// <summary>A hold.</summary>
+    /// <param name="was">What the player was doing as they were taken hold of.</param>
+    /// <param name="keepsSpeed">
+    /// Whether the speed the player had stays theirs through the hold: a hold that keeps what they were doing. Nothing
+    /// moves them by it while they are held, and whether they were on the way up stays as it was, so the view goes on
+    /// following where they are carried as it follows a rise or a fall.
+    /// </param>
+    /// <param name="shownStill">Whether the player is shown still while held (<see cref="ShownStill"/>).</param>
+    public HeldState(PlayerState was, bool keepsSpeed = false, bool shownStill = false) =>
+        (Was, _keepsSpeed, ShownStill) = (was ?? throw new ArgumentNullException(nameof(was)), keepsSpeed, shownStill);
+
     /// <summary>
     /// What the player was doing as they were taken hold of, for a game that goes on showing them so while they are
     /// held. It is not stepped.
     /// </summary>
-    public PlayerState Was { get; } = was ?? throw new ArgumentNullException(nameof(was));
+    public virtual PlayerState Was { get; }
 
     /// <summary>
     /// Whether the player is shown still while held, as they were taken hold of, nothing of their pictures played: a
@@ -23,7 +33,7 @@ public class HeldState(PlayerState was, bool keepsSpeed = false) : PlayerState
     /// pictures (#4595). Otherwise their pictures go on as they would, as under an enemy whose hold only locks the
     /// player out.
     /// </summary>
-    public bool ShownStill { get; init; }
+    public virtual bool ShownStill { get; }
 
     /// <inheritdoc/>
     public override bool CanAttack => false;
@@ -44,12 +54,12 @@ public class HeldState(PlayerState was, bool keepsSpeed = false) : PlayerState
     public override bool MeetsExits => false;
 
     /// <summary>Held as they are, nothing of the player's plays, and the liquid they are carried into does them no harm.</summary>
-    public override bool HarmedByLiquid => !keepsSpeed;
+    public override bool HarmedByLiquid => !_keepsSpeed;
 
     /// <inheritdoc/>
     public override void Enter(Player owner)
     {
-        if (!keepsSpeed)
+        if (!_keepsSpeed)
             owner.Velocity = PixelVelocity.Zero;
     }
 

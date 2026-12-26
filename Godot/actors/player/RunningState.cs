@@ -1,5 +1,6 @@
 using Engine.Collision;
 using Engine.Input;
+using Engine.Mods;
 
 namespace Engine.Actors;
 
@@ -7,7 +8,8 @@ namespace Engine.Actors;
 /// Running along the ground. Holding the dash action builds a dash on top of the run. A runner whose input asks for
 /// nothing goes on running unsteered, slowing, and stands once at rest; one who only aims stands at once.
 /// </summary>
-public class RunningState : PlayerState
+[ModOverridable]
+public partial class RunningState : PlayerState
 {
     /// <summary>A throw that goes on carrying the player once they run carries them by the move values they run by.</summary>
     public override string? MovesWhenThrown => RunningMoves;
@@ -30,13 +32,13 @@ public class RunningState : PlayerState
         if (owner.Values.CanCrouch && owner.Values.CrouchWhileRunning && owner.Input.WasPressed(GameAction.Down))
             return owner.Crouch();
         if (owner.JumpPressed)
-            return new JumpingState();
+            return JumpingState.Of(owner);
         if (owner.Intent == 0)
-            return owner.Aim == Aim.Forward ? null : new StandingState();
+            return owner.Aim == Aim.Forward ? null : StandingState.Of(owner);
         if ((owner.Intent > 0) == (owner.Facing == Engine.Shared.Facing.Right))
             return this;
         if (owner.Values.TurnPictures.Length > 0)
-            return new TurningState();
+            return TurningState.Of(owner);
         owner.TurnAround();
         return this;
     }
@@ -49,7 +51,7 @@ public class RunningState : PlayerState
         owner.Steer(owner.Moves(RunningMoves));
         MoveResult across = owner.MoveAcross();
         if (!owner.PressToGround())
-            return new FallingState(offFloor: true);
+            return FallingState.Of(owner, offFloor: true);
 
         // A wall has already brought everything across to rest: the runner stands against it.
         return across.Blocked ? owner.StoppedByWall() : null;
@@ -67,7 +69,7 @@ public class RunningState : PlayerState
         {
             owner.Steering = Steering.Steered;
             owner.EndMomentum();
-            return new StandingState();
+            return StandingState.Of(owner);
         }
 
         owner.Aim = _aimed;

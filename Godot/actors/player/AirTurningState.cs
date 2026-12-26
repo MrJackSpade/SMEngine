@@ -1,3 +1,4 @@
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -9,7 +10,8 @@ namespace Engine.Actors;
 /// a jump aiming level in the stance of steering the way the player now faces, and one begun aiming diagonally down
 /// aiming straight down.
 /// </summary>
-public class AirTurningState : PlayerState
+[ModOverridable]
+public partial class AirTurningState : PlayerState
 {
     /// <summary>A throw that goes on carrying the player in this state carries them by the move values the state itself steers by.</summary>
     public override string? MovesWhenThrown => TurningMoves;
@@ -22,14 +24,7 @@ public class AirTurningState : PlayerState
     public AirTurningState(bool fromJump) => FromJump = fromJump;
 
     /// <summary>Whether the turn came from a jump, and gives way to one; otherwise from a fall.</summary>
-    public bool FromJump { get; }
-
-    /// <summary>
-    /// Whether the input asks a player in the air to turn: it steers against the way they face. A state asks it before
-    /// it reads the aim from what is held, so the turn is made with the aim the player had.
-    /// </summary>
-    /// <param name="owner">The player in the air whose input is asked.</param>
-    public static bool IsAskedFor(Player owner) => owner.Intent != 0 && (owner.Intent > 0) != (owner.Facing == Facing.Right);
+    public virtual bool FromJump { get; }
 
     /// <inheritdoc/>
     public override bool CanAttack => false;
@@ -59,28 +54,10 @@ public class AirTurningState : PlayerState
         owner.StepDash(building: false);
         owner.Steer(owner.Moves(TurningMoves));
         owner.MoveAcross();
-        MoveDown(owner);
+        MoveDownTurning(owner);
         owner.LoseMomentum();
         _left = _left.Stepped(owner);
         return null;
-    }
-
-    /// <summary>
-    /// The turn's move up and down, which a crouched turn made aiming does too (<see cref="TurningState"/>): gravity
-    /// acts on the player's speed, and a floor or ceiling stops the move but leaves the speed as gravity left it. A
-    /// player adrift is held as one on the ground is: pressed down, gravity left out of it.
-    /// </summary>
-    /// <param name="owner">The turning player.</param>
-    internal static void MoveDown(Player owner)
-    {
-        if (owner.IsAdrift)
-        {
-            owner.PressToGround();
-            return;
-        }
-
-        owner.TurnAtTop();
-        owner.MoveDownUnderGravity(keepsSpeedWhenStopped: true);
     }
 
     /// <inheritdoc/>
@@ -96,8 +73,8 @@ public class AirTurningState : PlayerState
         if (owner.Aim == Aim.DiagonalDown)
             owner.Aim = Aim.Down;
         if (!FromJump)
-            return new FallingState();
-        return new JumpingState(owner.Aim == Aim.Forward ? new AirStance(Aim.Forward, AirArm.Forward) : new AirStance(owner.Aim));
+            return FallingState.Of(owner);
+        return JumpingState.Of(owner, owner.Aim == Aim.Forward ? new AirStance(Aim.Forward, AirArm.Forward) : new AirStance(owner.Aim));
     }
 
     /// <inheritdoc/>

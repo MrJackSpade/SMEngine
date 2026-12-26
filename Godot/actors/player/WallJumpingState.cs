@@ -1,4 +1,5 @@
 using Engine.Input;
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -9,7 +10,8 @@ namespace Engine.Actors;
 /// player says when a wall has been found to jump from, and enters it. The jump's taller body is fitted as the
 /// state is entered, as any taller form is.
 /// </summary>
-public class WallJumpingState : PlayerState
+[ModOverridable]
+public partial class WallJumpingState : PlayerState
 {
     /// <inheritdoc/>
     public override bool MayLandStill(Player owner) => true;
@@ -39,12 +41,12 @@ public class WallJumpingState : PlayerState
     public override PlayerState? Asked(Player owner) => owner.Input.IsHeld(GameAction.Jump) ? this : null;
 
     /// <inheritdoc/>
-    public override PlayerState? Unasked(Player owner) => new JumpingState(keepsSpeed: true);
+    public override PlayerState? Unasked(Player owner) => JumpingState.Of(owner, keepsSpeed: true);
 
     /// <inheritdoc/>
     public override PlayerState? Move(Player owner)
     {
-        JumpingState.CutShort(owner);
+        CutShort(owner);
         owner.StepDash(building: false);
         if (!owner.Decides(PlayerDecisions.WallJumpSteered))
         {

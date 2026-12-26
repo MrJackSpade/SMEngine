@@ -1,3 +1,4 @@
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -8,9 +9,16 @@ namespace Engine.Actors;
 /// their control and with no gravity, during which no hit lands on them (<see cref="IUntouchable"/>). It ends when its
 /// time is up or something stops it; then they fall from rest, which on a floor is to stand.
 /// </summary>
-/// <param name="across">The way it goes: 1 for right, -1 for left.</param>
-public class DodgingState(int across) : PlayerState, IUntouchable
+[ModOverridable]
+public partial class DodgingState : PlayerState, IUntouchable
 {
+    /// <summary>The way it goes: 1 for right, -1 for left.</summary>
+    private readonly int _across;
+
+    /// <summary>A dodge.</summary>
+    /// <param name="across">The way it goes: 1 for right, -1 for left.</param>
+    public DodgingState(int across) => _across = across;
+
     /// <summary>How many updates it has moved.</summary>
     private int _moved;
 
@@ -26,11 +34,11 @@ public class DodgingState(int across) : PlayerState, IUntouchable
     /// <inheritdoc/>
     public override PlayerState? Move(Player owner)
     {
-        bool blocked = owner.MoveAcrossBy(Pixels.FromNumber(owner.Values.DodgeSpeed ?? 0) * across).Blocked;
+        bool blocked = owner.MoveAcrossBy(Pixels.FromNumber(owner.Values.DodgeSpeed ?? 0) * _across).Blocked;
         _moved++;
         if (!blocked && _moved < (owner.Values.DodgeUpdates ?? 0))
             return null;
         owner.FallFromRest();
-        return new FallingState();
+        return FallingState.Of(owner);
     }
 }

@@ -1,3 +1,4 @@
+using Engine.Mods;
 using Engine.Shared;
 using Engine.Values;
 using Engine.World;
@@ -12,7 +13,8 @@ namespace Engine.Actors;
 /// a few updates as it lands, where the swing stops it (<see cref="Room.StopBriefly"/>). The player stands where they
 /// are through it, and stands again when it ends.
 /// </summary>
-public class SwingingState : PlayerState
+[ModOverridable]
+public partial class SwingingState : PlayerState
 {
     /// <summary>What this swing has struck already.</summary>
     private readonly HashSet<IHittable> _struck = [];
@@ -21,7 +23,7 @@ public class SwingingState : PlayerState
     private int _heldFor;
 
     /// <summary>Which of its poses it is in, from 0.</summary>
-    public int Pose { get; private set; }
+    public virtual int Pose { get; private set; }
 
     /// <inheritdoc/>
     public override bool InControl => false;
@@ -35,7 +37,8 @@ public class SwingingState : PlayerState
     /// <summary>Where a pose strikes for a player standing where <paramref name="owner"/> does, facing as they do.</summary>
     /// <param name="owner">The player.</param>
     /// <param name="pose">The pose, its box written for one facing right.</param>
-    public static PixelRect AreaOf(Player owner, SwingPoseData pose)
+    /// <returns>The box, in the room.</returns>
+    public virtual PixelRect AreaOf(Player owner, SwingPoseData pose)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(pose);
@@ -48,7 +51,7 @@ public class SwingingState : PlayerState
     {
         SwingData swing = owner.Values.Swing ?? throw new InvalidOperationException("The player swings, and their values give them no swing.");
         if (swing.Poses.Count == 0)
-            return new StandingState();
+            return StandingState.Of(owner);
         SwingPoseData pose = swing.Poses[Pose];
         if (pose.Width > 0 && pose.Height > 0)
             Strike(owner, swing, pose);
@@ -57,14 +60,14 @@ public class SwingingState : PlayerState
             return null;
         _heldFor = 0;
         Pose++;
-        return Pose < swing.Poses.Count ? null : new StandingState();
+        return Pose < swing.Poses.Count ? null : StandingState.Of(owner);
     }
 
     /// <summary>Strikes what can be hit in a pose's box and has not been struck by this swing.</summary>
     /// <param name="owner">The player.</param>
     /// <param name="swing">The swing.</param>
     /// <param name="pose">The pose it is in.</param>
-    private void Strike(Player owner, SwingData swing, SwingPoseData pose)
+    protected virtual void Strike(Player owner, SwingData swing, SwingPoseData pose)
     {
         var hit = new Hit(swing.Damage, HitSide.Player, [.. swing.Kinds.Select(kind => new HitKind(kind))])
         {

@@ -1,4 +1,5 @@
 using Engine.Input;
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -17,7 +18,8 @@ namespace Engine.Actors;
 /// effect when the body can take the form of the new one, and the jump then says so for that update
 /// (<see cref="TookUpStance"/>).
 /// </remarks>
-public class JumpingState : PlayerState
+[ModOverridable]
+public partial class JumpingState : PlayerState
 {
     /// <inheritdoc/>
     public override bool MayLandStill(Player owner) => Stance.Aim == Aim.Forward && Stance.Arm != AirArm.AtRest;
@@ -62,7 +64,12 @@ public class JumpingState : PlayerState
     /// </summary>
     /// <param name="keepsSpeed">Whether it keeps the upward speed the player has; otherwise it is a jump from the ground, and gathers.</param>
     /// <param name="keepsSteering">Whether the player goes on steered or unsteered as they were.</param>
-    public JumpingState(bool keepsSpeed, bool keepsSteering = false) => (_keepsSpeed, _keepsSteering) = (keepsSpeed, keepsSteering);
+    /// <param name="launchesInAir">
+    /// Whether it is a jump made again in the air: the player is launched at once with the speed a jump from the ground starts
+    /// with, without gathering, in the stance the input asks for.
+    /// </param>
+    public JumpingState(bool keepsSpeed, bool keepsSteering = false, bool launchesInAir = false) =>
+        (_keepsSpeed, _keepsSteering, _launchesInAir) = (keepsSpeed, keepsSteering, launchesInAir);
 
     /// <summary>A jump that carries on with the upward speed the player already has, in <paramref name="stance"/>.</summary>
     /// <param name="stance">The stance it begins in, whose aim becomes the player's.</param>
@@ -72,43 +79,37 @@ public class JumpingState : PlayerState
         _stance = stance;
     }
 
-    /// <summary>Whether the jump launches the player as it begins, from where they are in the air (<see cref="InAir"/>).</summary>
-    private bool _launchesInAir;
-
-    /// <summary>
-    /// A jump made again in the air: the player is launched at once with the speed a jump from the ground starts with,
-    /// without gathering, in the stance the input asks for.
-    /// </summary>
-    public static JumpingState InAir() => new(keepsSpeed: true) { _launchesInAir = true };
+    /// <summary>Whether the jump launches the player as it begins, from where they are in the air.</summary>
+    private readonly bool _launchesInAir;
 
     /// <summary>Whether this is a jump from the ground.</summary>
-    public bool FromGround => !_keepsSpeed;
+    public virtual bool FromGround => !_keepsSpeed;
 
     /// <summary>Whether the jump is still gathering itself, and has not risen.</summary>
-    public bool IsGathering => _gathering.IsRunning;
+    public virtual bool IsGathering => _gathering.IsRunning;
 
     /// <summary>The stance the player holds in this jump.</summary>
     /// <exception cref="InvalidOperationException">The jump was given no stance and has not begun.</exception>
-    public AirStance Stance => _stance ?? throw new InvalidOperationException("The jump has no stance before it begins.");
+    public virtual AirStance Stance => _stance ?? throw new InvalidOperationException("The jump has no stance before it begins.");
 
     /// <summary>
     /// The stance this update's input asks of the jump, which it takes up once it has moved if the body has room. As
     /// a gathering ends by its own count it is the stance the jump gathered in; ended early by what is held, it is
     /// the stance that was held for.
     /// </summary>
-    public AirStance StanceAsked => _stanceAsked;
+    public virtual AirStance StanceAsked => _stanceAsked;
 
     /// <summary>How the arm is held in the stance the jump is in: at rest before it has one.</summary>
-    public AirArm Arm => _stance?.Arm ?? AirArm.AtRest;
+    public virtual AirArm Arm => _stance?.Arm ?? AirArm.AtRest;
 
     /// <summary>Whether the player took up another stance within the jump on this update.</summary>
-    public bool TookUpStance { get; private set; }
+    public virtual bool TookUpStance { get; private set; }
 
     /// <summary>
     /// Whether the jump is on an update of its gathering before the last: what is held on those can end the
     /// gathering, and a game whose player listens for more there says so as it is asked (<see cref="Player.ChooseState"/>).
     /// </summary>
-    public bool GatheringListens => _gathering.IsRunning && !_gathering.IsOnLastUpdate;
+    public virtual bool GatheringListens => _gathering.IsRunning && !_gathering.IsOnLastUpdate;
 
     /// <summary>
     /// A jump from the ground is entered in the jump's full form; one that carries on, in the form of the aim its
@@ -167,7 +168,7 @@ public class JumpingState : PlayerState
             bool ahead = input.IsHeld(right ? GameAction.Right : GameAction.Left), behind = input.IsHeld(right ? GameAction.Left : GameAction.Right);
             bool listens = GatheringListens && !owner.Decides(PlayerDecisions.JumpGathersUnheard);
             if (listens && jump && behind)
-                return new AirTurningState(fromJump: true);
+                return AirTurningState.Of(owner, fromJump: true);
             if (!listens || !((jump && (owner.AimIsHeld || ahead)) || owner.IsShotHeld(input)))
             {
                 // It holds its stance; what of its speed a throw carrying it answers goes by whether the input asked
@@ -188,8 +189,8 @@ public class JumpingState : PlayerState
             return owner.TakeLowForm();
 
         // A turn is made aiming as the player aimed before it: what is held with the way behind aims nothing.
-        if (AirTurningState.IsAskedFor(owner))
-            return new AirTurningState(fromJump: true);
+        if (AsksToTurnInAir(owner))
+            return AirTurningState.Of(owner, fromJump: true);
 
         // A jump aimed straight down keeps that aim with the jump alone held, where every other stance takes the jump
         // held as asking for the arm at rest: the jump goes on as it is.
@@ -262,13 +263,14 @@ public class JumpingState : PlayerState
     /// met nothing.
     /// </summary>
     /// <param name="owner">The gathering player.</param>
-    private PlayerState? MoveGatheringByGiven(Player owner)
+    /// <returns>The state; null for none.</returns>
+    protected virtual PlayerState? MoveGatheringByGiven(Player owner)
     {
         if (owner.MoveByGiven() is not ({ Blocked: true }, bool downward))
             return null;
         if (!downward)
             return this;
-        return StandingState.Landed(owner, this);
+        return owner.Landed(this);
     }
 
     /// <summary>
@@ -288,7 +290,7 @@ public class JumpingState : PlayerState
 
     /// <summary>Counts one update of the gathering, and has it over once its pictures have been held.</summary>
     /// <param name="owner">The gathering player, whose medium holds the jump's pictures.</param>
-    private void CountGathering(Player owner)
+    protected virtual void CountGathering(Player owner)
     {
         _gathering = _gathering.Stepped(owner);
         if (!_gathering.IsOver)
@@ -366,7 +368,7 @@ public class JumpingState : PlayerState
     /// momentum ends.
     /// </summary>
     /// <param name="owner">The jumping player, already moved on this update.</param>
-    private void AnswerSpeedOfNothingAsked(Player owner)
+    protected virtual void AnswerSpeedOfNothingAsked(Player owner)
     {
         if (_hadSpeed && !owner.Velocity.X.IsZero)
         {
@@ -379,24 +381,6 @@ public class JumpingState : PlayerState
         }
 
         owner.EndMomentum();
-    }
-
-    /// <summary>
-    /// Ends a rise at its top, the update after gravity has slowed it past rest, and cuts a rising jump short once the
-    /// jump action is no longer held: to the cut speed, or, where that is none, to a fall from rest.
-    /// </summary>
-    /// <param name="owner">The jumping player; one not rising is left alone.</param>
-    public static void CutShort(Player owner)
-    {
-        if (!owner.IsRising)
-            return;
-        if (owner.TurnAtTop() || owner.Input.IsHeld(GameAction.Jump))
-            return;
-        Pixels cut = -Pixels.FromNumber(owner.Values.JumpCutSpeed);
-        if (cut.IsZero)
-            owner.FallFromRest();
-        else if (owner.Velocity.Y < cut)
-            owner.Velocity = owner.Velocity.WithY(cut);
     }
 
     /// <summary>

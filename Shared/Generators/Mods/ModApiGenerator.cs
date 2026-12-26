@@ -523,6 +523,8 @@ public sealed partial class ModApiGenerator : IIncrementalGenerator
 
         if (IsOverridable(type))
             OfferMembers(code, type, kinds, offered, diagnostics);
+        if (type.Interfaces.Any(each => each.ToDisplayString() == Space + "INamesModCode"))
+            OfferMaking(code, type, kinds, offered, diagnostics);
 
         for (INamedTypeSymbol? baseType = type.BaseType; baseType is not null; baseType = baseType.BaseType)
         {
@@ -748,6 +750,7 @@ public sealed partial class ModApiGenerator : IIncrementalGenerator
         code.AppendLine("    };");
         code.AppendLine();
         Classes(code, kinds);
+        Made(code, kinds);
         code.AppendLine("    /// <summary>The kind <paramref name=\"thing\"/> is to code; null for what code knows nothing of.</summary>");
         code.AppendLine("    internal static string? KindOf(object? thing) => thing switch");
         code.AppendLine("    {");

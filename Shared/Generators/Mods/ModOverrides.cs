@@ -34,6 +34,83 @@ public sealed partial class ModApiGenerator
         "RM0013", "A class mods may override cannot be derived from", "{0} is marked [ModOverridable], and is sealed, static, within another class, or generic and not abstract",
         "Mods", DiagnosticSeverity.Error, true);
 
+    /// <summary>The interface of whose data names code for what is made for them (<c>INamesModCode</c>).</summary>
+    private const string NamesCode = "global::" + Space + "INamesModCode";
+
+    /// <summary>
+    /// Whether things of an overridable class are made by its generated <c>Of</c>: one that is no object of Godot's, which no
+    /// scene and no data file of its own makes, as a player's state.
+    /// </summary>
+    /// <param name="type">An overridable class.</param>
+    private static bool IsMadeByOf(INamedTypeSymbol type)
+    {
+        for (INamedTypeSymbol? each = type; each is not null; each = each.BaseType)
+        {
+            if (each.ToDisplayString() == "Godot.GodotObject")
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>The constructors a class declares, in the order its source has them, one that takes the least first.</summary>
+    /// <param name="type">An overridable class.</param>
+    private static List<IMethodSymbol> Constructors(INamedTypeSymbol type) =>
+        [.. type.InstanceConstructors.OrderBy(made => made.Parameters.Length).ThenBy(made => made.Locations.FirstOrDefault()?.SourceSpan.Start ?? 0)];
+
+    /// <summary>What a constructor is given, as it is declared, each with its default.</summary>
+    /// <param name="made">The constructor.</param>
+    private static string DeclaredBy(IMethodSymbol made) => string.Concat(made.Parameters.Select(each => $", {Name(each.Type)} {Escaped(each.Name)}{(each.HasExplicitDefaultValue ? " = " + Default(each) : "")}"));
+
+    /// <summary>
+    /// Writes, within the class's own part, how a thing of it is made: as the class generated from it where the data of whom it
+    /// is made for names code for it, and as itself where it does not.
+    /// </summary>
+    /// <param name="code">The generated file, within the class.</param>
+    /// <param name="type">The class (<see cref="IsMadeByOf"/>).</param>
+    /// <param name="kind">Its kind's name to code.</param>
+    private static void WriteOf(StringBuilder code, INamedTypeSymbol type, string kind)
+    {
+        foreach (IMethodSymbol made in Constructors(type))
+        {
+            string passed = string.Join(", ", made.Parameters.Select(each => Escaped(each.Name)));
+            code.AppendLine($"    /// <summary>A <see cref=\"{type.Name}\"/> for <paramref name=\"modOwner\"/>: with their mod's code for it, where their data names any.</summary>");
+            code.AppendLine($"    public static {type.Name} Of({NamesCode} modOwner{DeclaredBy(made)}) =>");
+            code.AppendLine($"        modOwner.CodeFor(\"{kind}\") is {{ }} modCode ? new {Modded}{type.Name}(modCode{(passed.Length > 0 ? ", " + passed : "")}) : new {type.Name}({passed});");
+            code.AppendLine();
+        }
+    }
+
+    /// <summary>Offers code, on whoever names code for what is made for them, the making of each class so made.</summary>
+    /// <param name="code">The generated file, within <c>OfferToMods</c>.</param>
+    /// <param name="type">The class that names code.</param>
+    /// <param name="kinds">Every kind code knows.</param>
+    /// <param name="offered">What each function written is added to, for the documents.</param>
+    /// <param name="diagnostics">What each constructor that does not cross, or has no comment, is added to.</param>
+    private static void OfferMaking(StringBuilder code, INamedTypeSymbol type, List<Kind> kinds, List<Function> offered, List<Diagnostic> diagnostics)
+    {
+        foreach (Kind kind in kinds.Where(kind => IsOverridable(kind.Type) && !kind.Type.IsAbstract && IsMadeByOf(kind.Type)))
+        {
+            bool first = true;
+            foreach (IMethodSymbol made in Constructors(kind.Type))
+            {
+                var taken = new Taken(made, kinds);
+                foreach (ITypeSymbol refused in taken.Refused)
+                    diagnostics.Add(Refused(made, refused));
+                if (taken.Refused.Count > 0 || taken.Running)
+                    continue;
+                string name = $"make_{kind.Name}{(first ? "" : "_with_" + string.Join("_and_", made.Parameters.Select(each => Snake(each.Name))))}";
+                first = false;
+                Comment comment = made.IsImplicitlyDeclared ? Comment.None : Told(made, diagnostics);
+                Crossing result = Cross(kind.Type, kinds, whole: true)!;
+                Offer(code, type, name, [.. taken.All.Select(each => (Snake(each.Symbol.Name), each.Cross, each.Symbol.HasExplicitDefaultValue ? Default(each.Symbol) : null))], result,
+                    values => $"{Name(kind.Type)}.Of(self{string.Concat(values.Select(value => ", " + value))})");
+                offered.Add(new Function(name, $"Makes one, for `change_state` or an answer that wants one: {kind.Summary}",
+                    [.. taken.All.Select(each => (Snake(each.Symbol.Name), each.Cross, each.Symbol.HasExplicitDefaultValue, comment.Of(each.Symbol.Name)))], result, "It, not begun."));
+            }
+        }
+    }
+
     /// <summary>Whether a class is one mods' code may override.</summary>
     /// <param name="type">The class.</param>
     private static bool IsOverridable(INamedTypeSymbol type) => Mark(type, OverridableAttribute) is not null;
@@ -72,12 +149,26 @@ public sealed partial class ModApiGenerator
             }
 
             ISymbol root = RootOf(member);
-            if (member.IsOverride && (!SymbolEqualityComparer.Default.Equals(root.ContainingAssembly, type.ContainingAssembly) || IsOverridable(root.ContainingType)))
+            if (member.IsOverride && (!SymbolEqualityComparer.Default.Equals(root.ContainingAssembly, type.ContainingAssembly) || IsBroughtByABase(member)))
                 continue;
             brought.Add(member);
         }
 
         return brought;
+    }
+
+    /// <summary>Whether what <paramref name="member"/> overrides, at whatever remove, an overridable base of its class has, which brought it.</summary>
+    /// <param name="member">A method or a property that overrides another.</param>
+    private static bool IsBroughtByABase(ISymbol member)
+    {
+        for (ISymbol? from = member; from is not null;)
+        {
+            from = from is IMethodSymbol method ? method.OverriddenMethod?.OriginalDefinition : (from as IPropertySymbol)?.OverriddenProperty?.OriginalDefinition;
+            if (from is not null && IsOverridable(from.ContainingType))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>What code calls a member by: the name it is given, or its own in lower-case words joined by underscores.</summary>
@@ -365,6 +456,8 @@ public sealed partial class ModApiGenerator
             offers.AppendLine("        });");
         }
 
+        if (!type.IsAbstract && IsMadeByOf(type))
+            WriteOf(code, type, KindOf(type, kinds)!.Name);
         INamedTypeSymbol? from = OverridableBase(type);
         code.AppendLine("    /// <summary>Offers mods' code the game's own of each member of things of <paramref name=\"kind\"/>, by its name after <c>base_</c>.</summary>");
         code.AppendLine($"    internal static {(from is null ? "" : "new ")}void OfferOwnToMods(global::Engine.Mods.ModThings mod, string kind)");
@@ -410,7 +503,7 @@ public sealed partial class ModApiGenerator
         code.AppendLine($"namespace {type.ContainingNamespace.ToDisplayString()};");
         code.AppendLine();
         code.AppendLine($"/// <summary>A <see cref=\"{type.Name}\"/> each of whose members is a mod's code's where the code has a function of its name.</summary>");
-        code.AppendLine($"internal sealed partial class {Modded}{type.Name} : {Name(type)}, global::Engine.Mods.IModded");
+        code.AppendLine($"internal sealed partial class {Modded}{type.Name} : {Name(type)}, global::Engine.Mods.IModded{(IsMadeByOf(type) ? ", global::Engine.Mods.IHasModCode" : "")}");
         code.AppendLine("{");
         code.AppendLine("    /// <summary>Its side of the mod's code.</summary>");
         code.AppendLine("    private global::Engine.Mods.ModSide _modSide;");
@@ -424,6 +517,24 @@ public sealed partial class ModApiGenerator
         code.AppendLine("    /// <inheritdoc/>");
         code.AppendLine("    void global::Engine.Mods.IModded.LetGoOfCode() => _modSide.LetGo();");
         code.AppendLine();
+        if (IsMadeByOf(type))
+        {
+            const string named = "(global::Engine.Content.ContentLibrary Content, string File)";
+            code.AppendLine("    /// <summary>The code it is made with, what it is read from and its file.</summary>");
+            code.AppendLine($"    private readonly {named} _modCode;");
+            code.AppendLine();
+            code.AppendLine("    /// <inheritdoc/>");
+            code.AppendLine($"    {named}? global::Engine.Mods.IHasModCode.ModCode => _modCode;");
+            code.AppendLine();
+            foreach (IMethodSymbol made in Constructors(type))
+            {
+                code.AppendLine($"    /// <summary>One made with <paramref name=\"modCode\"/>.</summary>");
+                code.AppendLine($"    public {Modded}{type.Name}({named} modCode{DeclaredBy(made)})");
+                code.AppendLine($"        : base({string.Join(", ", made.Parameters.Select(each => Escaped(each.Name)))}) => _modCode = modCode;");
+                code.AppendLine();
+            }
+        }
+
         foreach (INamedTypeSymbol from in bases)
         {
             foreach ((ISymbol member, IMethodSymbol? method, ITypeSymbol returned, Taken taken, Crossing? result) in Crossed(from, kinds))
@@ -637,9 +748,24 @@ public sealed partial class ModApiGenerator
         code.AppendLine("    /// <summary>The class each class mods' code may override is made as where its data names code.</summary>");
         code.AppendLine("    private static readonly global::System.Collections.Generic.Dictionary<global::System.Type, ModClass> Overriding = new()");
         code.AppendLine("    {");
-        foreach (Kind kind in kinds.Where(kind => IsOverridable(kind.Type) && !kind.Type.IsAbstract))
+        foreach (Kind kind in kinds.Where(kind => IsOverridable(kind.Type) && !kind.Type.IsAbstract && !IsMadeByOf(kind.Type)))
             code.AppendLine($"        [typeof({Name(kind.Type)})] = ModClass.Of<{DerivedName(kind.Type)}>(),");
         code.AppendLine("    };");
+        code.AppendLine();
+    }
+
+    /// <summary>Writes, within <c>ModApi</c>, which kinds are made for whoever's data names code for them (<see cref="IsMadeByOf"/>).</summary>
+    /// <param name="code">The generated <c>ModApi</c>, within the class.</param>
+    /// <param name="kinds">Every kind.</param>
+    private static void Made(StringBuilder code, List<Kind> kinds)
+    {
+        Kind[] made = [.. kinds.Where(kind => IsOverridable(kind.Type) && IsMadeByOf(kind.Type))];
+        code.AppendLine("    /// <summary>The kinds made for whoever's data names code for them (<see cref=\"INamesModCode\"/>).</summary>");
+        code.AppendLine($"    internal static global::System.Collections.Generic.IReadOnlyList<string> MadeWithCode {{ get; }} = [{string.Join(", ", made.Where(kind => !kind.Type.IsAbstract).Select(kind => $"\"{kind.Name}\""))}];");
+        code.AppendLine();
+        string[] lent = [.. made.Where(kind => OverridableBase(kind.Type) is null).Select(kind => Name(kind.Type)), "global::Engine.Looks.SeenPicture", "global::Engine.Looks.LookPicture"];
+        code.AppendLine("    /// <summary>Whether <paramref name=\"thing\"/> comes and goes with none told of it, and is code's to hold, and not known for as long as the code runs.</summary>");
+        code.AppendLine($"    internal static bool IsLent(object thing) => thing is {string.Join(" or ", lent)};");
         code.AppendLine();
     }
 

@@ -1,5 +1,6 @@
 using Engine.Collision;
 using Engine.Input;
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -10,7 +11,8 @@ namespace Engine.Actors;
 /// while a direction is held and stops dead when it is let go. Coming down fast it bounces, twice, before it is on the
 /// ground again. Where the game allows it, the low form can jump, and one that lands with the jump held jumps again.
 /// </summary>
-public class CrawlingState : PlayerState
+[ModOverridable]
+public partial class CrawlingState : PlayerState
 {
     /// <summary>The low form.</summary>
     /// <param name="inAir">
@@ -31,7 +33,7 @@ public class CrawlingState : PlayerState
     /// bouncing. It is the state's own account, kept from one update to the next, and not a look at what lies under
     /// the player now: a game whose enemies choose by what the player is doing asks it.
     /// </summary>
-    public bool IsAirborne => _airborne && !_asOnGround;
+    public virtual bool IsAirborne => _airborne && !_asOnGround;
 
     /// <summary>
     /// Whether, in the air, it is taken to be on the ground (<see cref="TakeAsOnGround"/>): it rolls and may jump as
@@ -40,7 +42,7 @@ public class CrawlingState : PlayerState
     private bool _asOnGround;
 
     /// <summary>Whether it does what the low form on the ground does: it is on it, or is taken to be.</summary>
-    private bool StandsAsOnGround => !_airborne || _asOnGround;
+    protected virtual bool StandsAsOnGround => !_airborne || _asOnGround;
 
     /// <summary>
     /// Takes a low form that is in the air to be on the ground from here on, without moving it or changing its
@@ -51,7 +53,7 @@ public class CrawlingState : PlayerState
     /// and in the air as any low form is, since its movement then reports no rise and no floor. On the ground it
     /// changes nothing.
     /// </summary>
-    public void TakeAsOnGround()
+    public virtual void TakeAsOnGround()
     {
         if (_airborne)
             (_asOnGround, _jumping, _bounces) = (true, false, 0);
@@ -67,7 +69,7 @@ public class CrawlingState : PlayerState
     private bool _rolling;
 
     /// <summary>Whether it is rolling along the ground, a direction having been held, and not sitting still.</summary>
-    public bool IsRolling => _rolling;
+    public virtual bool IsRolling => _rolling;
 
     /// <summary>What this update's input asked for within the state.</summary>
     private bool _jumpAsked, _turnAsked, _rollAsked;
@@ -78,7 +80,7 @@ public class CrawlingState : PlayerState
     /// it changes nothing. A game that carries the low form along and gives it up as its input changes it asks this,
     /// as a jump by a bomb may.
     /// </summary>
-    public bool AskedAChange => _turnAsked || _jumpAsked || (_rollAsked && StandsAsOnGround && !_rolling);
+    public virtual bool AskedAChange => _turnAsked || _jumpAsked || (_rollAsked && StandsAsOnGround && !_rolling);
 
     /// <summary>Whether it had any speed of its own across as this update's input was asked.</summary>
     private bool _hadSpeed;
@@ -105,7 +107,7 @@ public class CrawlingState : PlayerState
     /// it has, rolling if it rolled, and its first move is the one a throw off the ground leaves it: across by the
     /// ground's rule, not pressed down, and falling from rest in the air from there.
     /// </summary>
-    public void ComeBackOffGround() => _comesBackOffGround = true;
+    public virtual void ComeBackOffGround() => _comesBackOffGround = true;
 
     /// <summary>Whether it is about to be entered again by a player still rising in it (<see cref="ComeBackRising"/>).</summary>
     private bool _comesBackRising;
@@ -116,7 +118,7 @@ public class CrawlingState : PlayerState
     /// ground in the air (<see cref="TakeAsOnGround"/>): it rolls by the ground's rule and goes on rising under
     /// gravity at the speed it has.
     /// </summary>
-    public void ComeBackRising() => _comesBackRising = true;
+    public virtual void ComeBackRising() => _comesBackRising = true;
 
     /// <inheritdoc/>
     public override void Enter(Player owner)
@@ -161,7 +163,7 @@ public class CrawlingState : PlayerState
     /// began: thrown in the ground's pose, it goes by the ground's move values and answers its input by the ground's
     /// poses (<see cref="KnockedBackState.ThrowOfLowForm"/>, <see cref="OnThrown"/>).
     /// </summary>
-    public bool WasInTheGroundsPoseAsAsked { get; private set; }
+    public virtual bool WasInTheGroundsPoseAsAsked { get; private set; }
 
     /// <summary>
     /// Whether the throw carrying it took it in the ground's pose: it was on the ground as the update it was thrown on
@@ -262,7 +264,7 @@ public class CrawlingState : PlayerState
     /// and what a state that carries it in the ground's pose has it do for the same once that state has moved it.
     /// </summary>
     /// <param name="owner">The player in the low form, whose speed up or down is left alone.</param>
-    public void ComeToRestAcross(Player owner)
+    public virtual void ComeToRestAcross(Player owner)
     {
         owner.StopAcross();
         _rolling = false;
@@ -282,7 +284,7 @@ public class CrawlingState : PlayerState
     /// unsteered while it has speed, its dash added into that speed.
     /// </summary>
     /// <param name="owner">The player in the low form, already moved on this update.</param>
-    private void AnswerNothingAsked(Player owner)
+    protected virtual void AnswerNothingAsked(Player owner)
     {
         if (!_airborne || owner.MayJumpWhileCrawling)
         {
@@ -348,7 +350,7 @@ public class CrawlingState : PlayerState
             // in the air as any low form is, and that outranks what the input asked, a turn among it, as rolling off a
             // floor does.
             _rolledInAir = !RollAcross(owner);
-            settled = RiseOrFall(owner, out bool wentDown);
+            (settled, bool wentDown) = RiseOrFall(owner);
             if (wentDown && !settled)
             {
                 owner.FallFromRest();
@@ -365,7 +367,8 @@ public class CrawlingState : PlayerState
 
     /// <summary>Moves across as on the ground: rolling, or sitting still but for a dash. Returns whether it sits still.</summary>
     /// <param name="owner">The player in the low form.</param>
-    private bool RollAcross(Player owner)
+    /// <returns>Whether it is so.</returns>
+    protected virtual bool RollAcross(Player owner)
     {
         bool still = owner.Steering == Steering.Steered && !_rolling;
         if (still)
@@ -385,7 +388,8 @@ public class CrawlingState : PlayerState
 
     /// <summary>Rolls along the ground, or sits still. Returns whether it rolled off a floor.</summary>
     /// <param name="owner">The player in the low form, on the ground as the update began.</param>
-    private bool MoveOnGround(Player owner)
+    /// <returns>Whether it is so.</returns>
+    protected virtual bool MoveOnGround(Player owner)
     {
         bool still = RollAcross(owner);
         if (!owner.PressToGround())
@@ -404,13 +408,14 @@ public class CrawlingState : PlayerState
 
     /// <summary>Moves through the air: in a jump of its own, falling, or bouncing. Returns whether something stopped it, below or above.</summary>
     /// <param name="owner">The player in the low form, in the air as the update began.</param>
-    private bool MoveInAir(Player owner)
+    /// <returns>Whether it is so.</returns>
+    protected virtual bool MoveInAir(Player owner)
     {
         bool directionHeld = owner.Input.IsHeld(GameAction.Left) || owner.Input.IsHeld(GameAction.Right);
         if (_jumping && _bounces == 0)
         {
             // A jump of its own is cut short like any jump, and steered with no direction held it does not move across.
-            JumpingState.CutShort(owner);
+            CutShort(owner);
             owner.SteerAndMoveInAir(owner.Moves(CrawlingJumpingMoves));
         }
         else if (!_jumping && _bounces == 0 && owner.Decides(PlayerDecisions.LowFormFallsAsJump) && owner.MayJumpWhileCrawling)
@@ -442,29 +447,27 @@ public class CrawlingState : PlayerState
             return given.Blocked;
         }
 
-        return RiseOrFall(owner, out _);
+        return RiseOrFall(owner).Stopped;
     }
 
     /// <summary>
     /// Goes on up or down under gravity, landing where it comes down on something or into what holds it up, and falling
-    /// from rest where it rises into something. Returns whether something stopped it, below or above; <paramref name="wentDown"/> says
-    /// its move was not up.
+    /// from rest where it rises into something.
     /// </summary>
     /// <param name="owner">The player in the low form, already moved across on this update.</param>
-    /// <param name="wentDown">Whether the move was down, or of no distance; false for one up.</param>
-    private bool RiseOrFall(Player owner, out bool wentDown)
+    /// <returns>Whether something stopped it, and whether the move was down, or of no distance; false for one up.</returns>
+    protected virtual (bool Stopped, bool WentDown) RiseOrFall(Player owner)
     {
         owner.TurnAtTop();
         bool falling = owner.GoesDownUnderGravity;
-        wentDown = falling;
         MoveResult down = owner.MoveDownUnderGravity(keepsSpeedWhenStopped: true);
         if (!down.Blocked)
-            return false;
+            return (false, falling);
         if (falling)
             Land(owner);
         else
             owner.FallFromRest();
-        return true;
+        return (true, falling);
     }
 
     /// <summary>What it was in the air before this update's move came down, while that landing may yet be left untaken; null otherwise.</summary>
@@ -475,7 +478,7 @@ public class CrawlingState : PlayerState
     /// it was in the air, as something that throws the low form up again on the update it lands does: the throw
     /// outranks the landing. With no landing made on this update it does nothing.
     /// </summary>
-    public void TakeBackLanding()
+    public virtual void TakeBackLanding()
     {
         if (_beforeLanding is { } before)
             (_airborne, _jumping, _bounces, _rolling, _asOnGround) = before;
@@ -487,7 +490,7 @@ public class CrawlingState : PlayerState
     /// bounces, and bounces once more, lower; otherwise it is on the ground, at rest across.
     /// </summary>
     /// <param name="owner">The player in the low form, whose speed down is still the one they came down at.</param>
-    private void Land(Player owner)
+    protected virtual void Land(Player owner)
     {
         _beforeLanding = (_airborne, _jumping, _bounces, _rolling, _asOnGround);
         _asOnGround = false;

@@ -1,4 +1,5 @@
 using Engine.Input;
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -9,7 +10,8 @@ namespace Engine.Actors;
 /// stand asked for where there is no room to stand is refused, and the player stays as they are: it was asked all
 /// the same, so nothing else is asked that update and their momentum is not ended.
 /// </summary>
-public class CrouchingState : PlayerState
+[ModOverridable]
+public partial class CrouchingState : PlayerState
 {
     /// <summary>A throw that goes on carrying the player once they crouch carries them by the move values they crouch by.</summary>
     public override string? MovesWhenThrown => CrouchingMoves;
@@ -38,16 +40,16 @@ public class CrouchingState : PlayerState
         // face the way behind without moving (#4814), the player turns crouched, as for that way pressed.
         if (!up && (input.WasPressed(owner.ActionBehind)
             || (owner.AsksToFaceBehind && input.WasPressed(owner.Facing == Facing.Right ? GameAction.FaceLeft : GameAction.FaceRight))))
-            return new TurningState(crouched: true);
+            return TurningState.Of(owner, crouched: true);
         owner.AimFromInput();
         if (up)
             return owner.CanTakeForm(Player.Standing) ? owner.StandUp() : PlainCrouch(owner);
         if (owner.MayCrawl && input.WasPressed(GameAction.Crawl))
             return owner.TakeLowForm();
         if (owner.JumpPressed)
-            return owner.CanTakeForm(owner.FormOr(Player.Jumping), aroundMiddle: true) ? new JumpingState() : PlainCrouch(owner);
+            return owner.CanTakeForm(owner.FormOr(Player.Jumping), aroundMiddle: true) ? JumpingState.Of(owner) : PlainCrouch(owner);
         if (input.IsHeld(owner.ActionAhead))
-            return owner.CanTakeForm(Player.Standing) ? new StandingState() : PlainCrouch(owner);
+            return owner.CanTakeForm(Player.Standing) ? StandingState.Of(owner) : PlainCrouch(owner);
         return owner.Aim == Aim.Forward ? null : this;
     }
 
@@ -58,7 +60,7 @@ public class CrouchingState : PlayerState
     /// </summary>
     /// <param name="owner">The crouched player.</param>
     /// <returns>This state, to carry on in.</returns>
-    private PlayerState PlainCrouch(Player owner)
+    protected virtual PlayerState PlainCrouch(Player owner)
     {
         owner.Aim = Aim.Forward;
         RefusedTaller = true;
@@ -69,7 +71,7 @@ public class CrouchingState : PlayerState
     /// Whether the input last asked of the crouch asked for a taller form, a stand or a jump, that had no room: the
     /// player stayed crouched, and was asked for another posture all the same.
     /// </summary>
-    public bool RefusedTaller { get; private set; }
+    public virtual bool RefusedTaller { get; private set; }
 
     /// <inheritdoc/>
     public override void Enter(Player owner) => RefusedTaller = false;
@@ -92,7 +94,7 @@ public class CrouchingState : PlayerState
         // same, and leaves them the part of a pixel its tries left them.
         string falling = owner.FormOr(Player.Falling);
         if (owner.CanTakeForm(falling, aroundMiddle: true))
-            return new FallingState(offFloor: true);
+            return FallingState.Of(owner, offFloor: true);
         owner.TrySetForm(falling, aroundMiddle: true);
         return this;
     }

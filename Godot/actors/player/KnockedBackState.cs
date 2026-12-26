@@ -1,4 +1,5 @@
 using Engine.Input;
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -10,7 +11,8 @@ namespace Engine.Actors;
 /// momentum ends. When the throw's time is up they spend one update more being set down, and then stand or fall.
 /// The low form is not put in this state: it is thrown as it is, in its own (<see cref="Player.Admit"/>).
 /// </summary>
-public class KnockedBackState : PlayerState
+[ModOverridable]
+public partial class KnockedBackState : PlayerState
 {
     /// <summary>The way the player is thrown.</summary>
     private readonly Facing _toward;
@@ -43,7 +45,7 @@ public class KnockedBackState : PlayerState
     /// <summary>How long the knockback lasts from here: its own length, less as long as it has waited.</summary>
     /// <param name="owner">The player, whose values say how long a knockback usually lasts.</param>
     /// <returns>In updates; nothing or less for one that has waited itself out.</returns>
-    private int Length(Player owner) => (_updates ?? owner.Values.KnockbackUpdates) - _waited;
+    protected virtual int Length(Player owner) => (_updates ?? owner.Values.KnockbackUpdates) - _waited;
 
     /// <summary>
     /// A knockback that had to wait is shorter by as long as it waited, and one that waited out its whole length does
@@ -83,7 +85,8 @@ public class KnockedBackState : PlayerState
     /// ground's pose, since the low form keeps the pose it had through the knockback.
     /// </summary>
     /// <param name="owner">The player in the low form, still in their own state.</param>
-    internal Throw ThrowOfLowForm(Player owner)
+    /// <returns>The throw.</returns>
+    internal virtual Throw ThrowOfLowForm(Player owner)
     {
         bool onGround = owner.State is CrawlingState crawling && owner.Decides(PlayerDecisions.ThrowKeepsLowFormsPose) ? crawling.WasInTheGroundsPoseAsAsked : owner.IsOnGround;
         return new(_toward, Length(owner), low: false, onGround ? CrawlingMoves : CrawlingInAirMoves);
@@ -92,7 +95,7 @@ public class KnockedBackState : PlayerState
     /// <summary>Renews <paramref name="under"/>, the throw already carrying the player, with this knockback's way and time.</summary>
     /// <param name="owner">The player it carries.</param>
     /// <param name="under">The throw under way, which goes on as itself.</param>
-    internal void Renew(Player owner, Throw under) => under.Renew(_toward, Length(owner));
+    internal virtual void Renew(Player owner, Throw under) => under.Renew(_toward, Length(owner));
 
     /// <inheritdoc/>
     public override void Enter(Player owner)
@@ -136,21 +139,6 @@ public class KnockedBackState : PlayerState
     /// without being solid, as the surface of quicksand does.
     /// </summary>
     /// <param name="owner">The player the throw has let go.</param>
-    public override PlayerState? Move(Player owner) => MoveOnceOver(owner);
+    public override PlayerState? Move(Player owner) => SetDown(owner);
 
-    /// <summary>
-    /// The move of a player whose knockback has ended: they are pressed down once more as one on the ground is, and
-    /// stand if that met ground, or fall. A game's state that holds the player in a knockback's pose ends so too as it
-    /// lets them go.
-    /// </summary>
-    /// <param name="owner">The player set down.</param>
-    /// <returns>Standing, or falling where no ground was met.</returns>
-    public static PlayerState MoveOnceOver(Player owner)
-    {
-        ArgumentNullException.ThrowIfNull(owner);
-        if (!owner.PressToGround() && !owner.IsHeldUpWhereTheyStand)
-            return new FallingState(offFloor: true);
-        owner.Land(Pixels.Zero);
-        return new StandingState();
-    }
 }

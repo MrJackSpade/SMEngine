@@ -1,3 +1,4 @@
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -7,7 +8,8 @@ namespace Engine.Actors;
 /// speed is at rest while they are held, and they come out of it neither rising nor falling. A knockback waits while
 /// they are held. A game whose player does more in a grip, as aiming, gives a state of its own (<see cref="Player.SeizedIn"/>).
 /// </summary>
-public class GrippedState : PlayerState
+[ModOverridable]
+public partial class GrippedState : PlayerState
 {
     /// <inheritdoc/>
     public override bool InControl => false;

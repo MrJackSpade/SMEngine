@@ -92,10 +92,10 @@ public readonly record struct AirStance(Aim Aim, AirArm Arm)
             if (!owner.Velocity.X.IsZero && owner.KeepsSpeedLanding(from))
             {
                 owner.Land(owner.Velocity.Y, keepsSpeedAcross: true);
-                return new RunningState();
+                return RunningState.Of(owner);
             }
 
-            return StandingState.Landed(owner, from);
+            return owner.Landed(from);
         }
 
         if (!down.Blocked)

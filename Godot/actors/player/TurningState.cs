@@ -1,3 +1,4 @@
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -10,7 +11,8 @@ namespace Engine.Actors;
 /// gravity builds on the player's speed down through it, and the ground stops the move but not the speed, which stays
 /// with them until something sets it afresh.
 /// </summary>
-public class TurningState : PlayerState
+[ModOverridable]
+public partial class TurningState : PlayerState
 {
     /// <summary>A throw that goes on carrying the player in this state carries them by the move values the state itself steers by.</summary>
     public override string? MovesWhenThrown => TurningMoves;
@@ -34,13 +36,13 @@ public class TurningState : PlayerState
     private readonly PlayerState? _then;
 
     /// <summary>Whether the player turns crouched.</summary>
-    public bool Crouched { get; }
+    public virtual bool Crouched { get; }
 
     /// <summary>
     /// Whether a jump can be asked for during the turn: not in a standing one that leads to standing, begun in one of
     /// the player's jumpless aims (<see cref="PlayerValues.JumplessTurnAims"/>). One that leads to a state of its own takes it.
     /// </summary>
-    public bool TakesJump { get; private set; } = true;
+    public virtual bool TakesJump { get; private set; } = true;
 
     /// <inheritdoc/>
     public override bool CanAttack => false;
@@ -66,7 +68,7 @@ public class TurningState : PlayerState
         if (Crouched)
             return owner.Input.AnyHeld ? this : null;
         if (owner.JumpPressed && TakesJump)
-            return new JumpingState();
+            return JumpingState.Of(owner);
         return owner.Intent != 0 && (owner.Intent > 0) == (owner.Facing == Facing.Right) ? this : null;
     }
 
@@ -79,7 +81,7 @@ public class TurningState : PlayerState
         owner.Steer(owner.Moves(TurningMoves));
         owner.MoveAcross();
         if (Crouched && owner.Aim != Aim.Forward)
-            AirTurningState.MoveDown(owner);
+            MoveDownTurning(owner);
         else
             owner.PressToGround();
         owner.LoseMomentum();
@@ -97,7 +99,7 @@ public class TurningState : PlayerState
         if (_left.IsRunning)
             return null;
         owner.ArmJumpBuffer();
-        return _then ?? (Crouched ? new CrouchingState() : new StandingState());
+        return _then ?? (Crouched ? CrouchingState.Of(owner) : StandingState.Of(owner));
     }
 
     /// <summary>A jump asked for on the last update of the turn is not lost to its end.</summary>

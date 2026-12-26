@@ -1,4 +1,5 @@
 using Engine.Input;
+using Engine.Mods;
 
 namespace Engine.Actors;
 
@@ -6,7 +7,8 @@ namespace Engine.Actors;
 /// Falling through the air, having walked off a floor or been let go in the air, until landing. Steering against the
 /// way the player faces turns them in the air.
 /// </summary>
-public class FallingState : PlayerState
+[ModOverridable]
+public partial class FallingState : PlayerState
 {
     /// <inheritdoc/>
     public override bool MayLandStill(Player owner) => (Stance?.Aim ?? owner.Aim) == Aim.Forward;
@@ -24,10 +26,10 @@ public class FallingState : PlayerState
     private bool _aimsBeforeTurning;
 
     /// <summary>How the arm is held in the stance the fall is in: at rest before it has one.</summary>
-    public AirArm Arm => _stance?.Arm ?? AirArm.AtRest;
+    public virtual AirArm Arm => _stance?.Arm ?? AirArm.AtRest;
 
     /// <summary>The stance the player holds in this fall; none before they have held one.</summary>
-    public AirStance? Stance => _stance;
+    public virtual AirStance? Stance => _stance;
 
     /// <summary>Whether the player walked off a floor into this fall, and so begins it from rest.</summary>
     private readonly bool _offFloor;
@@ -66,8 +68,8 @@ public class FallingState : PlayerState
             return owner.TakeLowForm();
 
         // A turn is made aiming as the player aimed before it: what is held with the way behind aims nothing.
-        if (AirTurningState.IsAskedFor(owner))
-            return new AirTurningState(fromJump: false);
+        if (AsksToTurnInAir(owner))
+            return AirTurningState.Of(owner, fromJump: false);
         owner.AimFromInput();
         AirStance asked = AirStance.Of(owner, forwardCounts: false);
         _stanceAsked = _stance is { } held ? held.Kept(asked) : asked;

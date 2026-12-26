@@ -1,4 +1,5 @@
 using Engine.Input;
+using Engine.Mods;
 using Engine.Shared;
 
 namespace Engine.Actors;
@@ -7,7 +8,8 @@ namespace Engine.Actors;
 /// Standing upright on the ground. Standing keeps none of the player's speed across: on each update a dash's speed
 /// alone still carries them, and then everything across is at rest.
 /// </summary>
-public class StandingState : PlayerState
+[ModOverridable]
+public partial class StandingState : PlayerState
 {
     /// <summary>A throw that goes on carrying the player once they stand carries them by the move values they stand by.</summary>
     public override string? MovesWhenThrown => StandingMoves;
@@ -27,43 +29,28 @@ public class StandingState : PlayerState
     /// Whether the standing body is taken where the player is, about its middle and into whatever is there
     /// (<see cref="FormAsked.Unfitted"/>), as something of the game's that stands them outright asks.
     /// </param>
-    public StandingState(PictureCount settling = default, bool takenWhereTheyAre = false) =>
-        (_settling, _takenWhereTheyAre) = (settling, takenWhereTheyAre);
-
-    /// <summary>
-    /// Lands the player on their feet out of <paramref name="from"/>, the state they came down in, and stands them
-    /// settling for as long as a landing out of it takes (<see cref="Player.SettlingPicturesAfter"/>). Where the
-    /// player holds still landing out of it (<see cref="PlayerDecisions.LandingHoldsStill"/>), their speed across is not brought
-    /// to rest, and they hold still while they settle.
-    /// </summary>
-    /// <param name="owner">The player, whose speed down is still the one they came down at.</param>
-    /// <param name="from">The state the landing ends.</param>
-    /// <returns>The state to go on into, which the player has yet to enter.</returns>
-    public static StandingState Landed(Player owner, PlayerState from)
-    {
-        bool still = owner.Decides(PlayerDecisions.LandingHoldsStill) && from.MayLandStill(owner);
-        owner.Land(owner.Velocity.Y, keepsSpeedAcross: still);
-        return new StandingState(PictureCount.Begin(owner, owner.SettlingPicturesAfter(from))) { _holdsStill = still };
-    }
+    /// <param name="holdsStill">Whether the player holds still while they settle.</param>
+    public StandingState(PictureCount settling = default, bool takenWhereTheyAre = false, bool holdsStill = false) =>
+        (_settling, _takenWhereTheyAre, _holdsStill) = (settling, takenWhereTheyAre, holdsStill);
 
     /// <summary>
     /// Whether the player holds still while they settle: they neither move nor are pressed to the ground, and keep
     /// their speed across, their dash and their momentum (<see cref="PlayerDecisions.LandingHoldsStill"/>).
     /// </summary>
-    private bool _holdsStill;
+    private readonly bool _holdsStill;
 
     /// <summary>Whether the player is still settling from a landing.</summary>
-    public bool IsSettling => _settling.IsRunning;
+    public virtual bool IsSettling => _settling.IsRunning;
 
     /// <summary>Whether the player was still settling from a landing through this state's latest move.</summary>
-    public bool MovedSettling { get; private set; }
+    public virtual bool MovedSettling { get; private set; }
 
     /// <summary>
     /// Whether the landing's own end falls on this update: its last picture's time is up as the state next moves. On
     /// that update the end outranks what the input asks of the player's stance, which waits an update; only a jump
     /// takes its place.
     /// </summary>
-    public bool LandingEndsNow => _settling.IsOnLastUpdate;
+    public virtual bool LandingEndsNow => _settling.IsOnLastUpdate;
 
     /// <summary>Whether an aim taken up on this update ends the settling once the state has moved.</summary>
     private bool _aimEndsSettling;
@@ -99,7 +86,7 @@ public class StandingState : PlayerState
         if (_settling.IsRunning && owner.Aim != Aim.Forward)
             _aimEndsSettling = true;
         if (owner.JumpPressed)
-            return new JumpingState();
+            return JumpingState.Of(owner);
         if (owner.Values.CanCrouch && owner.Input.WasPressed(GameAction.Down))
             return owner.Crouch();
         if (owner.Intent == 0)
@@ -109,7 +96,7 @@ public class StandingState : PlayerState
             if (owner.AsksToFaceBehind)
             {
                 if (owner.Values.TurnPictures.Length > 0)
-                    return new TurningState();
+                    return TurningState.Of(owner);
                 owner.TurnAround();
                 return this;
             }
@@ -117,13 +104,13 @@ public class StandingState : PlayerState
             return owner.Aim == Aim.Forward ? null : this;
         }
         if ((owner.Intent > 0) == (owner.Facing == Engine.Shared.Facing.Right))
-            return new RunningState();
+            return RunningState.Of(owner);
         if (owner.Values.TurnPictures.Length > 0)
-            return new TurningState();
+            return TurningState.Of(owner);
 
         // A player who turns at once is already running the other way.
         owner.TurnAround();
-        return new RunningState();
+        return RunningState.Of(owner);
     }
 
     /// <inheritdoc/>
@@ -171,7 +158,7 @@ public class StandingState : PlayerState
         // Walked off the floor, they fall as they stood: what the input asked of them on this update is not taken,
         // the aim it asked for with the rest: walking off a floor outranks the input's change of pose.
         owner.Aim = _aimAsTheyStood;
-        return new FallingState(offFloor: true);
+        return FallingState.Of(owner, offFloor: true);
     }
 
     /// <summary>Left and right held together are read as the way behind: the player turns, and turns again once turned.</summary>
