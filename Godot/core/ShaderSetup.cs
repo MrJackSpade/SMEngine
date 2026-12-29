@@ -17,7 +17,7 @@ namespace Engine.Core;
 /// <para>
 /// The shaders are every one the game's code holds (<see cref="ShaderTexts"/>), each Godot 3D material its code makes
 /// (<see cref="MaterialsInCode"/>), Godot's own 2D material in each of the ways it lays a thing down and lights it, and
-/// Godot's own shaders for a thing drawn with no material and for shadows. The build writes the first two into this
+/// Godot's own shaders for a 2D thing drawn with no material and for shadows. The build writes the first two into this
 /// class: a shader's text the game puts together from parts is written whole, as the compiler works it out.
 /// </para>
 /// <para>
@@ -135,25 +135,14 @@ public partial class ShaderSetup : Control
     /// <summary>
     /// Godot's own materials, one of each kind the game draws with: its 2D material in every blend and way of lighting, and
     /// each 3D material the game's code makes. Godot has one shader for all materials of a kind, for as long as there is one.
-    /// A material lit in 3D is let go of at once on a card whose driver fails at that (<see cref="CardFault.LightingIn3D"/>).
     /// </summary>
     private static readonly Lazy<IReadOnlyList<(string From, Material? Material, bool Deep)>> Materials = new(() =>
     [
         .. from blend in Enum.GetValues<CanvasItemMaterial.BlendModeEnum>()
            from light in Enum.GetValues<CanvasItemMaterial.LightModeEnum>()
            select ($"CanvasItemMaterial {blend} {light}", (Material?)new CanvasItemMaterial { BlendMode = blend, LightMode = light }, false),
-        .. MaterialsInCode().Where(made => IsDrawable(made.Material)).Select(made => ($"{made.From}: {made.Material.GetClass()}", (Material?)made.Material, true)),
+        .. MaterialsInCode().Select(made => ($"{made.From}: {made.Material.GetClass()}", (Material?)made.Material, true)),
     ]);
-
-    /// <summary>Whether the card can draw <paramref name="made"/>, which is let go of where it cannot.</summary>
-    /// <param name="made">A 3D material just made, which nothing else holds yet.</param>
-    private static bool IsDrawable(Material made)
-    {
-        if (!CardFault.LightingIn3D.IsHere || made is BaseMaterial3D { ShadingMode: BaseMaterial3D.ShadingModeEnum.Unshaded })
-            return true;
-        made.Dispose();
-        return false;
-    }
 
     /// <summary>
     /// Makes Godot's own materials, so their shaders are kept for as long as the program runs: asked of every start that
@@ -289,7 +278,9 @@ public partial class ShaderSetup : Control
         RenderingServer.MultimeshSetMesh(_flatMultimesh, _mesh.GetRid());
         RenderingServer.MultimeshInstanceSetTransform2D(_flatMultimesh, 0, new Transform2D(0, new Vector2(Side, Side)));
 
-        // The 3D scene, lit as the game's are: a light from one way, over light from all about, and no fog.
+        // The 3D scene, lit as the game's are: a light from one way, over light from all about, and no fog. Every 3D shader
+        // drawn is unshaded, so the light lights nothing, but it is here as it is in the game's scenes: without a
+        // directional light the renderer compiles every shader again, unshaded ones too (#5886).
         _deep.AddChild(new Camera3D
         {
             Name = "Camera", Projection = Camera3D.ProjectionType.Orthogonal, Size = Side * 2, Near = 1, Far = 100, Position = new Vector3(0, 0, 50),
@@ -302,12 +293,10 @@ public partial class ShaderSetup : Control
         _deep.AddChild(new DirectionalLight3D { Name = "Key", Rotation = new Vector3(Mathf.DegToRad(-40), Mathf.DegToRad(-35), 0) });
         AddChild(_deep);
 
-        // What the card's driver is known to fail at is drawn neither here nor by the game, which shows something else there.
-        bool lit = !CardFault.LightingIn3D.IsHere;
         IEnumerable<(string From, string Text, string? Folder)> shaders = _looks is null
             ? ShaderTexts.Select(shader => (shader.From, shader.Text, (string?)null))
             : _looks.Select(look => (look.From, look.Text, (string?)look.Folder));
-        foreach ((string from, string text, string? folder) in shaders.Where(shader => lit || !IsDeep(shader.Text) || IsUnlit(shader.Text)))
+        foreach ((string from, string text, string? folder) in shaders)
             _steps.Add((from, new ShaderMaterial { Shader = KeptShaders.Of(text) }, IsDeep(text), folder));
         if (_looks is not null)
         {
@@ -317,10 +306,9 @@ public partial class ShaderSetup : Control
 
         _steps.AddRange(Materials.Value.Select(made => (made.From, made.Material, made.Deep, (string?)null)));
 
-        // Godot's own shaders, for a thing drawn with no material.
+        // Godot's own shader for a 2D thing drawn with no material. Its 3D one is lit by Godot, which nothing in 3D is
+        // (#5886), and every 3D thing has a material.
         _steps.Add(("Godot's own 2D", null, false, null));
-        if (lit)
-            _steps.Add(("Godot's own 3D", null, true, null));
         ShowProgress();
     }
 
@@ -336,10 +324,6 @@ public partial class ShaderSetup : Control
             return true;
         throw new InvalidOperationException($"The setup draws 2D and 3D shaders, and a shader of the game's is of another kind: {text[..Math.Min(text.Length, 80)]}");
     }
-
-    /// <summary>Whether a 3D shader's text takes none of Godot's lighting: its modes of drawing say it is unshaded.</summary>
-    /// <param name="text">The shader's whole text.</param>
-    private static bool IsUnlit(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, @"render_mode[^;]*\bunshaded\b");
 
     /// <inheritdoc/>
     public override void _Process(double delta)
