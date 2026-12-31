@@ -579,6 +579,10 @@ public sealed unsafe partial class LuauMod : IDisposable
     }
 
     /// <summary>The library that holds Luau and the bridge (<c>native/ModBridge.cpp</c>), linked into a game compiled ahead of time and a file beside any other.</summary>
+    /// <remarks>
+    /// Each import below names the bridge's own function as its entry point (<c>ModOpen</c>, <c>ModCall</c> ...): a game compiled
+    /// ahead of time links them by that name, and fails to load at all where one is missing, as v2.2.11 did on Android.
+    /// </remarks>
     private const string Library = "engine_luau";
 
     /// <summary>Opens a mod's code, with none loaded.</summary>
@@ -590,14 +594,14 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <param name="error">Where what went wrong is written, in UTF-8, ended by a zero.</param>
     /// <param name="errorSize">How many bytes there is room for there.</param>
     /// <returns>The code, to give every other function here; 0 for an error.</returns>
-    [LibraryImport(Library)]
+    [LibraryImport(Library, EntryPoint = "ModOpen")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial nint LinkedModOpen(delegate* unmanaged[Cdecl]<nint, int, Crossed*, int, Crossed*, byte*, int, int> call, delegate* unmanaged[Cdecl]<nint, void> goes,
         delegate* unmanaged[Cdecl]<nint, byte*, byte**, int*, byte*, int, int> source, nint context, int* stop, byte* error, int errorSize);
 
     /// <summary>Closes a mod's code and frees all of it.</summary>
     /// <param name="mod">The code, given to nothing here again.</param>
-    [LibraryImport(Library)]
+    [LibraryImport(Library, EntryPoint = "ModClose")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial void LinkedModClose(nint mod);
 
@@ -609,7 +613,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <param name="error">Where what went wrong is written, in UTF-8, ended by a zero.</param>
     /// <param name="errorSize">How many bytes there is room for there.</param>
     /// <returns>0 for an error, and otherwise another number.</returns>
-    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [LibraryImport(Library, EntryPoint = "ModOffer", StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial int LinkedModOffer(nint mod, string? kind, string? name, int function, byte* error, int errorSize);
 
@@ -621,7 +625,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <param name="error">Where what went wrong is written, in UTF-8, ended by a zero.</param>
     /// <param name="errorSize">How many bytes there is room for there.</param>
     /// <returns>The number of the table of functions the file returns; 0 for an error.</returns>
-    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [LibraryImport(Library, EntryPoint = "ModLoad", StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial int LinkedModLoad(nint mod, string name, byte* source, int length, byte* error, int errorSize);
 
@@ -631,7 +635,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <param name="error">Where what went wrong is written, in UTF-8, ended by a zero.</param>
     /// <param name="errorSize">How many bytes there is room for there.</param>
     /// <returns>The number of the table of functions the file returns; 0 for an error.</returns>
-    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [LibraryImport(Library, EntryPoint = "ModRequire", StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial int LinkedModRequire(nint mod, string name, byte* error, int errorSize);
 
@@ -642,7 +646,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <param name="error">Where what went wrong is written, in UTF-8, ended by a zero.</param>
     /// <param name="errorSize">How many bytes there is room for there.</param>
     /// <returns>The function's number; 0 where the table has nothing of that name, and -1 for an error.</returns>
-    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [LibraryImport(Library, EntryPoint = "ModFind", StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial int LinkedModFind(nint mod, int module, string name, byte* error, int errorSize);
 
@@ -654,7 +658,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <param name="error">Where what went wrong is written, in UTF-8, ended by a zero.</param>
     /// <param name="errorSize">How many bytes there is room for there.</param>
     /// <returns>The thing's handle; 0 for an error.</returns>
-    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
+    [LibraryImport(Library, EntryPoint = "ModMake", StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial int LinkedModMake(nint mod, int module, string kind, int lent, byte* error, int errorSize);
 
@@ -664,7 +668,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <param name="error">Where what went wrong is written, in UTF-8, ended by a zero.</param>
     /// <param name="errorSize">How many bytes there is room for there.</param>
     /// <returns>1 once it is forgotten; 0 for an error.</returns>
-    [LibraryImport(Library)]
+    [LibraryImport(Library, EntryPoint = "ModForget")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial int LinkedModForget(nint mod, int thing, byte* error, int errorSize);
 
@@ -677,14 +681,14 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <param name="error">Where what went wrong is written, in UTF-8, ended by a zero.</param>
     /// <param name="errorSize">How many bytes there is room for there.</param>
     /// <returns>How many results it gave; -1 for an error.</returns>
-    [LibraryImport(Library)]
+    [LibraryImport(Library, EntryPoint = "ModCall")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial int LinkedModCall(nint mod, int function, Crossed* arguments, int count, Crossed* results, byte* error, int errorSize);
 
     /// <summary>Lets go of the tables among a call's results, once the game has read them.</summary>
     /// <param name="values">The results, as the call wrote them.</param>
     /// <param name="count">How many there are.</param>
-    [LibraryImport(Library)]
+    [LibraryImport(Library, EntryPoint = "ModRelease")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial void LinkedModRelease(Crossed* values, int count);
 }
