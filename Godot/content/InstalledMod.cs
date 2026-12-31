@@ -22,6 +22,15 @@ public sealed record InstalledMod(string Id, Engine.Values.ModManifestData Manif
     /// <summary>Whether it is played with where it lies for as long as the program runs, and is not installed (<see cref="InstalledMods.PlayWith"/>).</summary>
     public bool IsTemporary { get; init; }
 
+    /// <summary>The GitHub repository it was installed from, as the list of the mods installed keeps it; none for one not installed from a repository (#5945).</summary>
+    public string? InstalledFrom { get; init; }
+
+    /// <summary>The GitHub repository it is updated from: the one it was installed from, or else the one its manifest says publishes it; none for neither.</summary>
+    public string? Source => InstalledFrom ?? Manifest.Source;
+
+    /// <summary>Its revision in the repository it was installed from, as it was installed; none for one not installed from a repository.</summary>
+    public int? Revision { get; init; }
+
     /// <summary>
     /// Why its manifest could not be read; null where it was. One unread is never played with: its manifest is only its id, and
     /// its options are only the player's choices of them.

@@ -31,9 +31,6 @@ public static class ModRepository
     [Engine.Mods.ModFile(typeof(Engine.Values.ModRepositoryData))]
     public const string Manifest = "mods.json";
 
-    /// <summary>The file of a mod's <c>Release</c> folder that says what the mod needs (<see cref="Engine.Values.ModNeedsData"/>).</summary>
-    [Engine.Mods.ModFile(typeof(Engine.Values.ModNeedsData))]
-    public const string NeedsFile = "needs.json";
 
     /// <summary>Where GitHub serves a repository's files as they were at a commit.</summary>
     private const string Files = "https://raw.githubusercontent.com";
@@ -77,7 +74,7 @@ public static class ModRepository
         {
             try
             {
-                offered.Add(new RepositoryMod(commit.Commit.Tree.Sha, commit.Sha, Described(id, mod, repository)) { Files = mod.Files });
+                offered.Add(new RepositoryMod(commit.Commit.Tree.Sha, commit.Sha, Described(id, mod), repository, mod.Revision) { Files = mod.Files });
             }
             catch (InvalidDataException wrong)
             {
@@ -94,9 +91,8 @@ public static class ModRepository
     /// </summary>
     /// <param name="id">The name the list has it under, which is its folder's too.</param>
     /// <param name="mod">What the list says of it: its name, author, description, revision, options, tags and previews.</param>
-    /// <param name="repository">The repository as GitHub writes its name, kept as where the mod is updated from.</param>
     /// <exception cref="InvalidDataException">It is not a mod's manifest: a wrong id, name or option.</exception>
-    public static Engine.Values.ModManifestData Described(string id, Engine.Values.RepositoryModData mod, string repository)
+    public static Engine.Values.ModManifestData Described(string id, Engine.Values.RepositoryModData mod)
     {
         ArgumentNullException.ThrowIfNull(mod);
         var described = new Engine.Values.ModManifestData
@@ -105,8 +101,6 @@ public static class ModRepository
             Name = mod.Name,
             Author = mod.Author,
             Description = mod.Description,
-            Source = repository,
-            Revision = mod.Revision,
             Options = mod.Options,
             Settings = mod.Settings,
             Tags = mod.Tags,
@@ -142,8 +136,8 @@ public static class ModRepository
     {
         string repository = mod.Repository;
         string within = WithinOf(mod);
-        if (files.ContainsKey(InstalledMods.ManifestFile))
-            throw new InvalidDataException($"{repository}'s {within} holds a {InstalledMods.ManifestFile}; a repository's mod is described by its {Folder}/{Manifest}.");
+        if (!files.ContainsKey(InstalledMods.ManifestFile))
+            throw new InvalidDataException($"{repository}'s {within} holds no {InstalledMods.ManifestFile}: a repository's mod gives its own manifest in its {Released} folder.");
         long total = files.Values.Sum();
         long downloaded = 0;
         progress.Report(0);
@@ -191,7 +185,7 @@ public static class ModRepository
     {
         ArgumentNullException.ThrowIfNull(mods);
         ArgumentNullException.ThrowIfNull(mod);
-        return mods.Install(staging => Fill(staging, mod.Manifest, files));
+        return mods.Install(staging => Fill(staging, mod.Id, files), (mod.Repository, mod.Revision));
     }
 
     /// <summary>Downloads <paramref name="mod"/>'s files (<see cref="Download"/>) and installs it into <paramref name="mods"/> from them.</summary>
@@ -218,31 +212,17 @@ public static class ModRepository
     /// <param name="described">The manifest, which is given what the mod needs and then written.</param>
     /// <param name="files">Each file by its path within the mod; the one that says what it needs is read and not written.</param>
     /// <exception cref="InvalidDataException">A file lies outside the mod, or what it needs cannot be read.</exception>
-    public static void Fill(string staging, Engine.Values.ModManifestData described, IEnumerable<(string Path, byte[] Bytes)> files)
+    public static void Fill(string staging, string id, IEnumerable<(string Path, byte[] Bytes)> files)
     {
-        ArgumentNullException.ThrowIfNull(described);
+        ArgumentException.ThrowIfNullOrEmpty(id);
         ArgumentNullException.ThrowIfNull(files);
-        var needs = new Engine.Values.ModNeedsData();
         foreach ((string path, byte[] bytes) in files)
-        {
-            if (path != NeedsFile)
-            {
-                File.WriteAllBytes(InstalledMods.PlaceIn(staging, path), bytes);
-                continue;
-            }
-
-            try
-            {
-                needs.Deserialize(System.Text.Encoding.UTF8.GetString(bytes));
-            }
-            catch (Engine.Json.JsonReadException wrong)
-            {
-                throw new InvalidDataException($"The mod's {NeedsFile} cannot be read: {wrong.Message}", wrong);
-            }
-        }
-
-        (described.Api, described.Requires, described.Conflicts) = (needs.Api, needs.Requires, needs.Conflicts);
-        File.WriteAllText(InstalledMods.PlaceIn(staging, InstalledMods.ManifestFile), InstalledMods.Checked(described).Serialize());
+            File.WriteAllBytes(InstalledMods.PlaceIn(staging, path), bytes);
+        string manifest = InstalledMods.PlaceIn(staging, InstalledMods.ManifestFile);
+        if (!File.Exists(manifest))
+            throw new InvalidDataException($"The mod \"{id}\" gives no {InstalledMods.ManifestFile} of its own.");
+        if (InstalledMods.ManifestOf(File.ReadAllText(manifest)).Id is var given && given != id)
+            throw new InvalidDataException($"The repository lists the mod as \"{id}\", and its {InstalledMods.ManifestFile} says it is \"{given}\".");
     }
 
     /// <summary>
@@ -432,7 +412,7 @@ public static class ModRepository
     public static async Task<RepositoryMod?> UpdateOf(InstalledMod mod, NuGetVersion? running, GitHub github, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(mod);
-        string repository = mod.Manifest.Source ?? throw new InvalidOperationException($"The mod \"{mod.Id}\" names no repository to update from.");
+        string repository = mod.Source ?? throw new InvalidOperationException($"The mod \"{mod.Id}\" was installed from no repository to update from.");
         RepositoryMod offered = (await List(repository, running, github, cancel)).Mods.FirstOrDefault(each => each.Id == mod.Id)
             ?? throw new InvalidDataException($"{repository} offers no mod \"{mod.Id}\".");
         return offered.Updates(mod) ? offered : null;

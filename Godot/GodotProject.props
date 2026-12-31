@@ -15,6 +15,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The old marks of what mods reach ([ForMods], [AsksMods], [ModStandIn]) are obsolete (#5944), and each use of them
+         warns, telling the reader to make the class [ModOverridable]; what the new pattern cannot make yet still has them,
+         so the warning stays a warning and does not fail the build. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);RMOD0001</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <!-- Whether the project writes the reference of what mods reach (Engine.Mods.Generator): the game alone does. -->

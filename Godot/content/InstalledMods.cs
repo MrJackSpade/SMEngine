@@ -106,7 +106,7 @@ public sealed partial class InstalledMods
         var installed = new Engine.Values.InstalledModsData();
         Read(list, installed.Deserialize);
         foreach (Engine.Values.InstalledModData mod in installed.Mods)
-            _mods.Add(LoadFrom(Path.Combine(_folder, mod.Id), mod.Id, mod.On, mod.Options ?? []));
+            _mods.Add(LoadFrom(Path.Combine(_folder, mod.Id), mod.Id, mod.On, mod.Options ?? []) with { InstalledFrom = mod.Source, Revision = mod.Revision });
         _sources.AddRange(installed.Sources);
     }
 
@@ -201,7 +201,7 @@ public sealed partial class InstalledMods
     internal void ReadAgain()
     {
         for (int at = 0; at < _mods.Count; at++)
-            _mods[at] = LoadFrom(_mods[at].Folder, _mods[at].Id, _mods[at].On, _mods[at].Options.ToDictionary(option => option.Id, option => option.On)) with { IsTemporary = _mods[at].IsTemporary, InPlaceOf = _mods[at].InPlaceOf };
+            _mods[at] = LoadFrom(_mods[at].Folder, _mods[at].Id, _mods[at].On, _mods[at].Options.ToDictionary(option => option.Id, option => option.On)) with { IsTemporary = _mods[at].IsTemporary, InPlaceOf = _mods[at].InPlaceOf, InstalledFrom = _mods[at].InstalledFrom, Revision = _mods[at].Revision };
         Changed();
     }
 
@@ -295,6 +295,8 @@ public sealed partial class InstalledMods
                 Id = mod.Here.Id,
                 On = true,
                 Options = mod.Here.Options.ToDictionary(option => option.Id, option => mod.Recorded.Options.Contains(option.Id)),
+                Source = mod.Here.InstalledFrom,
+                Revision = mod.Here.Revision,
             })],
         };
         File.WriteAllText(Path.Combine(to, ListFile), list.Serialize());
@@ -308,16 +310,17 @@ public sealed partial class InstalledMods
     /// installed.
     /// </summary>
     /// <param name="fill">Puts the mod's files in the folder, each at <see cref="PlaceIn"/>, or unpacks it there (<see cref="Unpack"/>).</param>
+    /// <param name="from">The repository it is installed from and its revision there, kept in the list of the mods installed and never in the mod (#5945); none for a mod from anywhere else.</param>
     /// <returns>The mod installed.</returns>
     /// <exception cref="InvalidDataException">A file of it lies outside it, or its manifest is missing or wrong.</exception>
-    public InstalledMod Install(Action<string> fill)
+    public InstalledMod Install(Action<string> fill, (string Repository, int? Revision)? from = null)
     {
         ArgumentNullException.ThrowIfNull(fill);
         string staging = Fresh(Staging);
         try
         {
             fill(staging);
-            return Place(staging);
+            return Place(staging, from);
         }
         finally
         {
@@ -502,9 +505,10 @@ public sealed partial class InstalledMods
     /// lists it.
     /// </summary>
     /// <param name="staging">The folder it was unpacked into, which becomes the mod's own.</param>
+    /// <param name="from">The repository it is installed from and its revision there; none for a mod from anywhere else.</param>
     /// <returns>The mod as it is now installed.</returns>
     /// <exception cref="InvalidDataException">Its manifest is wrong.</exception>
-    private InstalledMod Place(string staging)
+    private InstalledMod Place(string staging, (string Repository, int? Revision)? from)
     {
         Engine.Values.ModManifestData manifest = ReadManifest(Path.Combine(staging, ManifestFile));
         string folder = Path.Combine(_folder, manifest.Id);
@@ -514,7 +518,7 @@ public sealed partial class InstalledMods
         if (Directory.Exists(folder))
             Directory.Delete(folder, recursive: true);
         Directory.Move(staging, folder);
-        InstalledMod placed = LoadFrom(folder, manifest.Id, on, choices);
+        InstalledMod placed = LoadFrom(folder, manifest.Id, on, choices) with { InstalledFrom = from?.Repository, Revision = from?.Revision };
         if (at < 0)
             _mods.Add(placed);
         else
@@ -615,8 +619,6 @@ public sealed partial class InstalledMods
             throw new InvalidDataException($"Its id \"{manifest.Id}\" is not lower-case letters, figures, '-' and '_', beginning with a letter or figure.");
         if (manifest.Name.Length == 0)
             throw new InvalidDataException($"Its {ManifestFile} gives no name.");
-        if (manifest.Source is { } source && !Source().IsMatch(source))
-            throw new InvalidDataException($"Its source \"{source}\" is not a GitHub repository, owner/repository.");
         var optionIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (Engine.Values.ModOptionData option in manifest.Options ?? [])
         {
@@ -649,6 +651,8 @@ public sealed partial class InstalledMods
                 throw new InvalidDataException($"Its preview \"{preview}\" is not a path in the mod to a .png, its folders parted by '/'.");
         }
 
+        if (manifest.Source is { } source && !Source().IsMatch(source))
+            throw new InvalidDataException($"Its source \"{source}\" is not a GitHub repository, owner/repository.");
         CheckOnline(manifest);
         return manifest;
     }
@@ -671,6 +675,8 @@ public sealed partial class InstalledMods
                 Id = mod.Id,
                 On = mod.On,
                 Options = mod.Options.Count == 0 ? null : mod.Options.ToDictionary(option => option.Id, option => option.On),
+                Source = mod.InstalledFrom,
+                Revision = mod.Revision,
             })],
             Sources = [.. _sources],
         };

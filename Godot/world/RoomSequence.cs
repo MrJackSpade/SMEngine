@@ -7,33 +7,34 @@ namespace Engine.World;
 /// A scripted sequence belonging to one room. It owns its own timeline, and at the right moments tells the room's
 /// objects, terrain, effects and camera what to do through their own methods. It holds no behaviour that belongs to
 /// something in the room. It starts when it is told to "start", or by itself as the room is set up if its condition
-/// holds or the room was entered at the entry point it names.
+/// holds or the room was entered at the entry point it names. A mod's code may take the place of any member of one whose
+/// code it is (<see cref="Mods.ScriptedSequence"/>).
 /// </summary>
 [ModKind("sequence")]
+[ModOverridable]
 public abstract partial class RoomSequence : Node, IPlaced, ITriggerTarget
 {
     /// <summary>The condition under which the sequence starts by itself as the room is set up; null when it waits to be told.</summary>
     [Export]
-    public Condition? StartsWhen { get; set; }
+    public virtual Condition? StartsWhen { get; set; }
 
     /// <summary>The entry point whose use starts the sequence as the room is set up; empty for none.</summary>
     [Export]
-    public string StartsAtEntry { get; set; } = "";
+    public virtual string StartsAtEntry { get; set; } = "";
 
     /// <summary>The fact recorded when the sequence finishes; empty for none.</summary>
     [Export]
-    public string RememberedAs { get; set; } = "";
+    public virtual string RememberedAs { get; set; } = "";
 
-    /// <inheritdoc/>
+    /// <summary>The condition it is in its room by, asked as the room is set up; none for a sequence that is always there.</summary>
     [Export]
-    public Condition? PresentWhen { get; set; }
+    public virtual Condition? PresentWhen { get; set; }
 
     /// <summary>Whether the sequence is playing.</summary>
-    public bool IsRunning { get; private set; }
+    public virtual bool IsRunning { get; private set; }
 
     /// <summary>How many updates the sequence has played since it started.</summary>
-    [ForMods]
-    public int Elapsed { get; private set; }
+    public virtual int Elapsed { get; private set; }
 
     /// <summary>
     /// What of the room waits while the sequence is playing: nothing, unless the sequence says otherwise, as one that
@@ -42,15 +43,14 @@ public abstract partial class RoomSequence : Node, IPlaced, ITriggerTarget
     public virtual Stopped Stops => Stopped.Nothing;
 
     /// <summary>The room it was set up in; null before.</summary>
-    private Room? _room;
+    private protected Room? _room;
 
     /// <summary>The room the sequence is of, from the room's setting up on.</summary>
-    [ForMods]
-    protected Room Room => _room ?? throw new InvalidOperationException($"The sequence \"{Name}\" is in no room that has been set up.");
+    protected virtual Room Room => _room ?? throw new InvalidOperationException($"The sequence \"{Name}\" is in no room that has been set up.");
 
     /// <summary>Puts the sequence at its start, and starts it if its condition says so.</summary>
     /// <param name="room">The room it is of, with everything else of it already there.</param>
-    internal void Setup(Room room)
+    internal virtual void Setup(Room room)
     {
         _room = room;
         IsRunning = false;
@@ -60,8 +60,7 @@ public abstract partial class RoomSequence : Node, IPlaced, ITriggerTarget
     }
 
     /// <summary>Starts the sequence from the beginning. Starting one that is playing changes nothing.</summary>
-    [ForMods]
-    public void Start()
+    public virtual void Start()
     {
         if (IsRunning)
             return;
@@ -74,14 +73,13 @@ public abstract partial class RoomSequence : Node, IPlaced, ITriggerTarget
     /// Called as the sequence starts, before its first update is played: as its room is set up, for one that starts
     /// by itself, with the player already in the room. What must hold from the first moment is done here.
     /// </summary>
-    [AsksMods]
     protected virtual void OnStarted()
     {
     }
 
     /// <summary>Plays the sequence's part of the opening of an update, if it is running and has one.</summary>
     /// <param name="room">The room it is of, whose liquid has just moved.</param>
-    internal void OpenUpdate(Room room)
+    internal virtual void OpenUpdate(Room room)
     {
         if (IsRunning && this is IOpeningStep opening)
             opening.StepOpening(room);
@@ -89,7 +87,7 @@ public abstract partial class RoomSequence : Node, IPlaced, ITriggerTarget
 
     /// <summary>Plays the sequence's part of a step of the room's animated blocks outside play, if it is running and has one.</summary>
     /// <param name="room">The room it is of, which a passage between rooms is stepping in part.</param>
-    internal void StepBlocks(Room room)
+    internal virtual void StepBlocks(Room room)
     {
         if (IsRunning && this is IStepsWithBlocks blocks)
             blocks.StepWithBlocks(room);
@@ -97,7 +95,7 @@ public abstract partial class RoomSequence : Node, IPlaced, ITriggerTarget
 
     /// <summary>Plays one update of the sequence if it is running.</summary>
     /// <param name="room">The room it is of, in whose session's progress its fact is recorded as it finishes.</param>
-    internal void Step(Room room)
+    internal virtual void Step(Room room)
     {
         if (!IsRunning)
             return;
@@ -117,12 +115,11 @@ public abstract partial class RoomSequence : Node, IPlaced, ITriggerTarget
     /// <param name="room">The room the sequence is of.</param>
     /// <param name="elapsed">How many updates have gone by since it started: none on its first.</param>
     /// <returns>True once it is over.</returns>
-    [AsksMods]
     protected abstract bool Play(Room room, int elapsed);
 
     /// <summary>Plays the sequence's part of an update on which the room is held still, if it is running.</summary>
     /// <param name="room">The room held still, handed on to <see cref="WhileRoomHeld"/>.</param>
-    internal void StepHeld(Room room)
+    internal virtual void StepHeld(Room room)
     {
         if (IsRunning)
             WhileRoomHeld(room);
@@ -134,13 +131,13 @@ public abstract partial class RoomSequence : Node, IPlaced, ITriggerTarget
     /// same, a count kept through held time say, plays that here.
     /// </summary>
     /// <param name="room">The room the sequence is of.</param>
-    [AsksMods]
     protected virtual void WhileRoomHeld(Room room)
     {
     }
 
-    /// <inheritdoc/>
-    public void Triggered(string what)
+    /// <summary>Told <paramref name="what"/> by a trigger of the room, a rule or other code: "start" starts it, and any other word is <see cref="OnTold"/>'s.</summary>
+    /// <param name="what">The word it is told.</param>
+    public virtual void Triggered(string what)
     {
         if (what == "start")
             Start();
@@ -150,7 +147,6 @@ public abstract partial class RoomSequence : Node, IPlaced, ITriggerTarget
 
     /// <summary>Called when the sequence is told anything but "start". A sequence that knows other words acts on them here.</summary>
     /// <param name="what">The word it is told.</param>
-    [AsksMods]
     protected virtual void OnTold(string what) =>
         throw new ArgumentException($"The room sequence \"{Name}\" can be told to \"start\", not \"{what}\".", nameof(what));
 }

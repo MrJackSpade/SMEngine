@@ -8,8 +8,10 @@ namespace Engine.Content;
 /// <summary>A mod a GitHub repository offers (<see cref="ModRepository"/>), as its files are there.</summary>
 /// <param name="Tree">The git tree of the repository's files at the commit it was found at, through which its folder is found.</param>
 /// <param name="Commit">That commit, whose files are downloaded.</param>
-/// <param name="Manifest">Its manifest, as installing it writes it: its source the repository, and its revision there.</param>
-public sealed record RepositoryMod(string Tree, string Commit, Engine.Values.ModManifestData Manifest)
+/// <param name="Manifest">What the repository's list says of it, as the MODS page shows it before it is installed; installing it installs its own manifest (#5945).</param>
+/// <param name="Repository">The repository that offers it, as GitHub writes its name.</param>
+/// <param name="Revision">Its revision there, as the list gives it; none where it gives none.</param>
+public sealed record RepositoryMod(string Tree, string Commit, Engine.Values.ModManifestData Manifest, string Repository, int? Revision)
 {
     /// <summary>Its id.</summary>
     public string Id => Manifest.Id;
@@ -20,9 +22,6 @@ public sealed record RepositoryMod(string Tree, string Commit, Engine.Values.Mod
     /// </summary>
     public IReadOnlyDictionary<string, long>? Files { get; init; }
 
-    /// <summary>The repository that offers it, as GitHub writes its name.</summary>
-    public string Repository => Manifest.Source ?? throw new InvalidOperationException($"The repository's mod \"{Id}\" names no repository.");
-
     /// <summary>
     /// Whether it is an update of <paramref name="installed"/>, the mod of its id: whether its revision is later than the one
     /// installed, a mod installed with none taken as at none.
@@ -31,6 +30,6 @@ public sealed record RepositoryMod(string Tree, string Commit, Engine.Values.Mod
     public bool Updates(InstalledMod installed)
     {
         ArgumentNullException.ThrowIfNull(installed);
-        return (Manifest.Revision ?? 0) > (installed.Manifest.Revision ?? 0);
+        return (Revision ?? 0) > (installed.Revision ?? 0);
     }
 }

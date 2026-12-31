@@ -184,7 +184,8 @@ public sealed class RoomBuilder(ContentLibrary content, IReadOnlyList<PlacedKind
 
         // A thing only looked at is known by what it is as its plan is read, so that a room built of the plan is given its
         // place and not the thing (#5311).
-        bool coded = thing[Code] is JsonText && (made is RoomObject or Actors.Enemy);
+        // A sequence that is a mod's code is made with the code its own setting names (#5944).
+        bool coded = (thing[Code] is JsonText && (made is RoomObject or Actors.Enemy)) || made is Mods.ScriptedSequence;
         string? onlyLook = made is Looks.IOnlyLook only ? only.LookName : null;
         bool handsSeen = made is Looks.ISeenInItsPlace;
         string? layer = null;
