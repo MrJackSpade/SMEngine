@@ -15,3 +15,4 @@ RCF0007 | Configuration | Error | A setting several properties read is given no 
 RCF0008 | Configuration | Error | A [SettingsGroup] record is not partial, is generic, or has a setting of a type no setting is
 RCF0009 | Configuration | Error | A [ConfigurationCategory] is placed twice, opened from itself, dresses a layout's place, or shares a ModTab
 RCF0010 | Configuration | Error | A [ConfigurationRow] is not a category and a name, is on no class that makes rows, or is placed twice
+RCF0011 | Configuration | Error | A [SettingRows] is on no class that makes rows, names no setting or a layout it has no place in, or makes a setting's rows another does

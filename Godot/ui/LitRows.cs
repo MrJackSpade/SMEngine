@@ -25,6 +25,7 @@ public abstract partial class LitRows : SettingsRows
 }
 
 /// <summary>The darkness, a sub-item of the lighting: held at none while the lights are off.</summary>
+[SettingRows("Lighting:Darkness")]
 public sealed class DarknessRows : LitRows
 {
     /// <inheritdoc/>
@@ -36,6 +37,7 @@ public sealed class DarknessRows : LitRows
 }
 
 /// <summary>The effects in depth, a sub-item of the lighting, which lights them: held off while the lights are off.</summary>
+[SettingRows("Lighting:3dEffects")]
 public sealed class Effects3DRows : LitRows
 {
     /// <inheritdoc/>

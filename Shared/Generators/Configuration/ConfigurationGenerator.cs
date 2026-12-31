@@ -16,7 +16,7 @@ namespace Engine.Configuration.Generator;
 /// read it; the body of each property, which reads its setting from the <c>Configuration</c> its class has; and the list of
 /// every setting with its places (<c>ConfiguredSettings.All</c>) and of the places <c>[ConfigurationCategory]</c>s give the
 /// categories (<c>ConfiguredSettings.Categories</c>), which menus are made from; and the list of the classes that make rows,
-/// each setting's that names one (<c>Row</c>) and each placed row's (<c>[ConfigurationRow]</c>), each made with <c>new</c>
+/// each that makes a setting's (<c>[SettingRows]</c>) and each placed row's (<c>[ConfigurationRow]</c>), each made with <c>new</c>
 /// (<c>Engine.Ui.SettingsRowClasses</c>). A setting's path says where it is shown, and
 /// its key where it is kept: its class's full name and the property's, unless it is given one. A mistake is a compile
 /// error, not a guess.
@@ -32,6 +32,9 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
 
     /// <summary>The attribute that places a row that is no setting.</summary>
     private const string RowAttribute = "Engine.Configuration.ConfigurationRowAttribute";
+
+    /// <summary>The attribute, on a class that makes rows, that says whose setting's rows it makes.</summary>
+    private const string SettingRowsAttribute = "Engine.Configuration.SettingRowsAttribute";
 
     /// <summary>What a class that makes rows is.</summary>
     private const string RowsInterface = "Engine.Ui.ISettingsRows";
@@ -70,6 +73,9 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor RowWrong = Error(
         "RCF0010", "A [ConfigurationRow] is wrong", "\"{0}\": {1}");
 
+    private static readonly DiagnosticDescriptor SettingRowsWrong = Error(
+        "RCF0011", "A [SettingRows] is wrong", "\"{0}\": {1}");
+
     /// <summary>How generated code writes a type: from the global namespace.</summary>
     private static readonly SymbolDisplayFormat TypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
@@ -91,8 +97,12 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
             RowAttribute,
             static (node, _) => node is TypeDeclarationSyntax,
             static (context, _) => RowsOf(context.Attributes, context.TargetSymbol, context.TargetNode)).SelectMany(static (each, _) => each);
-        context.RegisterSourceOutput(uses.Collect().Combine(categories.Collect()).Combine(rows.Collect()),
-            static (context, all) => Write(context, all.Left.Left, all.Left.Right, all.Right));
+        IncrementalValuesProvider<SettingRowsUse> settingRows = context.SyntaxProvider.ForAttributeWithMetadataName(
+            SettingRowsAttribute,
+            static (node, _) => node is TypeDeclarationSyntax,
+            static (context, _) => SettingRowsOf(context.Attributes, context.TargetSymbol, context.TargetNode)).SelectMany(static (each, _) => each);
+        context.RegisterSourceOutput(uses.Collect().Combine(categories.Collect()).Combine(rows.Collect()).Combine(settingRows.Collect()),
+            static (context, all) => Write(context, all.Left.Left.Left, all.Left.Left.Right, all.Left.Right, all.Right));
         InitializeGroups(context);
     }
 
@@ -134,8 +144,7 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
     /// <param name="order">Where it stands among the category's rows, as code writes it.</param>
     /// <param name="group">The name of its group's words as code writes it, or null.</param>
     /// <param name="sub">Whether it is a sub-item, as code writes it.</param>
-    /// <param name="row">The class that makes its rows there, as code writes it; null for the setting's own.</param>
-    private sealed class Place(string layout, string category, string order, string group, string sub, string? row)
+    private sealed class Place(string layout, string category, string order, string group, string sub)
     {
         /// <summary>The layout's name.</summary>
         public string Layout { get; } = layout;
@@ -143,11 +152,8 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
         /// <summary>The place as generated code makes it.</summary>
         public string Made { get; } = $"new SettingPlace({Literal(layout)}, {Literal(category)}, {order}, {group}, {sub})";
 
-        /// <summary>The class that makes its rows there, as code writes it; null for the setting's own.</summary>
-        public string? Row { get; } = row;
-
         /// <summary>What two places that are the same have the same of.</summary>
-        public string Same => $"{Made} {Row}";
+        public string Same => Made;
     }
 
     /// <summary>
@@ -246,14 +252,6 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
                 continue;
             }
 
-            if (given.Key == "Row")
-            {
-                if (RowClassWrong(given.Value.Value as ITypeSymbol) is { } wrongRow)
-                    return Wrong(DoesNotFit, use.Path, $"its Row {wrongRow}");
-                use.Given[given.Key] = ((ITypeSymbol)given.Value.Value!).ToDisplayString(TypeFormat);
-                continue;
-            }
-
             if (given.Key is "ChangesPlay" or "Inverted")
             {
                 if (!use.IsSwitch || use.MayBeNone)
@@ -286,18 +284,12 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
             if (parts[1] != names[1])
                 return Wrong(DoesNotFit, use.Path, $"its place in a layout, \"{path}\", is not named as the setting is");
             string layout = "", order = "0", group = "null", sub = "false";
-            string? row = null;
             foreach (KeyValuePair<string, TypedConstant> given in elsewhere.NamedArguments)
             {
                 switch (given.Key)
                 {
                     case "Layout" when given.Value.Value is string { Length: > 0 } named:
                         layout = named;
-                        break;
-                    case "Row":
-                        if (RowClassWrong(given.Value.Value as ITypeSymbol) is { } wrongRow)
-                            return Wrong(DoesNotFit, use.Path, $"its place in a layout's Row {wrongRow}");
-                        row = ((ITypeSymbol)given.Value.Value!).ToDisplayString(TypeFormat);
                         break;
                     case "Order":
                         order = Convert.ToString(given.Value.Value, CultureInfo.InvariantCulture)!;
@@ -309,13 +301,13 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
                         sub = Literal(given.Value.Value);
                         break;
                     default:
-                        return Wrong(DoesNotFit, use.Path, $"its place in a layout gives {given.Key} as it may not: a place gives a Layout that is a name, and its Order, its Group, its Sub and its Row alone");
+                        return Wrong(DoesNotFit, use.Path, $"its place in a layout gives {given.Key} as it may not: a place gives a Layout that is a name, and its Order, its Group and its Sub alone");
                 }
             }
 
             if (use.Elsewhere.ContainsKey(layout))
                 return Wrong(DoesNotFit, use.Path, $"it is placed in the layout \"{layout}\" twice");
-            use.Elsewhere[layout] = new Place(layout, parts[0], order, group, sub, row);
+            use.Elsewhere[layout] = new Place(layout, parts[0], order, group, sub);
         }
 
         if (!HasSource(holder, compilation))
@@ -500,6 +492,46 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
         return all.ToImmutable();
     }
 
+    /// <summary>One <c>[SettingRows]</c>: the setting whose rows a class makes, in a layout or every one, or what is wrong with it.</summary>
+    private sealed class SettingRowsUse
+    {
+        /// <summary>The setting's path, and the layout, empty for every layout that names none of its own.</summary>
+        public string Path = "", Layout = "";
+
+        /// <summary>The class that makes the rows, as generated code writes it.</summary>
+        public string Class = "";
+
+        /// <summary>Where it stands, by which errors are shown.</summary>
+        public Location At = Location.None;
+
+        /// <summary>What is wrong with it alone; null for nothing.</summary>
+        public Diagnostic? Problem;
+    }
+
+    /// <summary>What each <c>[SettingRows]</c> on a class gives, or what is wrong with it.</summary>
+    private static ImmutableArray<SettingRowsUse> SettingRowsOf(ImmutableArray<AttributeData> attributes, ISymbol symbol, SyntaxNode node)
+    {
+        ImmutableArray<SettingRowsUse>.Builder all = ImmutableArray.CreateBuilder<SettingRowsUse>();
+        foreach (AttributeData attribute in attributes)
+        {
+            var use = new SettingRowsUse { Path = PathOf(attribute), At = attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation() ?? node.GetLocation() };
+            all.Add(use);
+            if (RowClassWrong(symbol as ITypeSymbol) is { } wrongClass)
+                use.Problem = Diagnostic.Create(SettingRowsWrong, use.At, use.Path, $"it is on a class that {wrongClass.Substring("names ".Length)}");
+            else
+                use.Class = ((ITypeSymbol)symbol).ToDisplayString(TypeFormat);
+            foreach (KeyValuePair<string, TypedConstant> given in attribute.NamedArguments)
+            {
+                if (given.Key == "Layout" && given.Value.Value is string { Length: > 0 } layout)
+                    use.Layout = layout;
+                else if (given.Key != "Layout")
+                    use.Problem ??= Diagnostic.Create(SettingRowsWrong, use.At, use.Path, $"its {given.Key} is not one a setting's rows are given");
+            }
+        }
+
+        return all.ToImmutable();
+    }
+
     /// <summary>
     /// What is wrong with the places the categories are given, reported: a category placed twice in one layout, or one that is
     /// opened, through others, from itself in some layout. Whether anything was.
@@ -625,7 +657,7 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
     private static string RecordOf(string section) => new([.. section.Replace("_", "__").Select(each => SyntaxFacts.IsIdentifierPartCharacter(each) ? each : '_')]);
 
     /// <summary>Writes the records, the properties and the list of the settings; or, where anything is wrong, only the errors of it all.</summary>
-    private static void Write(SourceProductionContext context, ImmutableArray<Use> uses, ImmutableArray<CategoryUse> categories, ImmutableArray<RowUse> rows)
+    private static void Write(SourceProductionContext context, ImmutableArray<Use> uses, ImmutableArray<CategoryUse> categories, ImmutableArray<RowUse> rows, ImmutableArray<SettingRowsUse> settingRows)
     {
         bool failed = false;
         void Report(Diagnostic problem)
@@ -676,6 +708,22 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
                 Report(Diagnostic.Create(RowWrong, row.At, row.Path, $"it is placed twice{(row.Layout.Length > 0 ? $" in the layout \"{row.Layout}\"" : "")}"));
         }
 
+        foreach (SettingRowsUse made in settingRows)
+        {
+            if (made.Problem is not null)
+                Report(made.Problem);
+            else if (!settings.TryGetValue(made.Path, out Setting? setting))
+                Report(Diagnostic.Create(SettingRowsWrong, made.At, made.Path, "it names no setting"));
+            else if (made.Layout.Length > 0 && !setting.Elsewhere.ContainsKey(made.Layout))
+                Report(Diagnostic.Create(SettingRowsWrong, made.At, made.Path, $"the setting has no place in the layout \"{made.Layout}\""));
+        }
+
+        foreach (IGrouping<(string Path, string Layout), SettingRowsUse> twice in settingRows.GroupBy(made => (made.Path, made.Layout)).Where(alike => alike.Count() > 1))
+        {
+            foreach (SettingRowsUse made in twice.Skip(1))
+                Report(Diagnostic.Create(SettingRowsWrong, made.At, made.Path, $"its rows are made by two classes{(made.Layout.Length > 0 ? $" in the layout \"{made.Layout}\"" : "")}"));
+        }
+
         foreach (Setting setting in settings.Values.Where(setting => setting.First is { IsText: true, MayBeNone: false } && !setting.Given.ContainsKey("Default")))
             Report(Diagnostic.Create(DoesNotFit, setting.First.At, setting.First.Path, "text that is never none needs its Default"));
         foreach (Setting setting in settings.Values.Where(setting => setting.HasChoices && !$", {setting.Of("Choices", "")}, ".Contains($", {setting.Default}, ")))
@@ -706,7 +754,7 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
 
         context.AddSource("ConfigurationRecords.g.cs", RecordsOf(settings.Values));
         context.AddSource("ConfiguredSettings.g.cs", ListOf(settings.Values, categories));
-        context.AddSource("SettingsRowClasses.g.cs", RowClassesOf(settings.Values, rows));
+        context.AddSource("SettingsRowClasses.g.cs", RowClassesOf(settingRows, rows));
         foreach (IGrouping<string, Use> holder in uses.GroupBy(use => use.Holder, StringComparer.Ordinal))
         {
             var source = new StringBuilder("// <auto-generated/>\n#nullable enable\n");
@@ -823,23 +871,17 @@ public sealed partial class ConfigurationGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// The list of the classes that make rows: each setting's that names one, its own and then each layout's, and each placed
-    /// row's with its place, each made with <c>new</c>.
+    /// The list of the classes that make rows: each that makes a setting's (<c>[SettingRows]</c>), by the setting and the layout,
+    /// and each placed row's with its place, each made with <c>new</c>.
     /// </summary>
-    private static string RowClassesOf(IEnumerable<Setting> settings, ImmutableArray<RowUse> rows)
+    private static string RowClassesOf(ImmutableArray<SettingRowsUse> settingRows, ImmutableArray<RowUse> rows)
     {
         var source = new StringBuilder("// <auto-generated/>\n#nullable enable\n");
         source.AppendLine("namespace Engine.Ui;").AppendLine();
         source.AppendLine("public static partial class SettingsRowClasses").AppendLine("{");
         source.AppendLine("    private static readonly global::System.Collections.Generic.IReadOnlyList<NamedRows> NamedList =").AppendLine("    [");
-        foreach (Setting setting in settings)
-        {
-            string path = Literal(setting.First.Path);
-            if (setting.Given.TryGetValue("Row", out (string Value, Use By) own))
-                source.AppendLine($"        new NamedRows({path}, null, static () => new {own.Value}()),");
-            foreach ((Place place, Use _) in setting.Elsewhere.Values.Where(each => each.Place.Row is not null))
-                source.AppendLine($"        new NamedRows({path}, {Literal(place.Layout)}, static () => new {place.Row}()),");
-        }
+        foreach (SettingRowsUse made in settingRows.OrderBy(made => made.Path, StringComparer.Ordinal).ThenBy(made => made.Layout, StringComparer.Ordinal))
+            source.AppendLine($"        new NamedRows({Literal(made.Path)}, {(made.Layout.Length > 0 ? Literal(made.Layout) : "null")}, static () => new {made.Class}()),");
 
         source.AppendLine("    ];").AppendLine();
         source.AppendLine("    public static partial global::System.Collections.Generic.IReadOnlyList<NamedRows> Named => NamedList;").AppendLine();

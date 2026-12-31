@@ -89,7 +89,10 @@ public partial class KnockedBackState : PlayerState
     internal virtual Throw ThrowOfLowForm(Player owner)
     {
         bool onGround = owner.State is CrawlingState crawling && owner.Decides(PlayerDecisions.ThrowKeepsLowFormsPose) ? crawling.WasInTheGroundsPoseAsAsked : owner.IsOnGround;
-        return new(_toward, Length(owner), low: false, onGround ? CrawlingMoves : CrawlingInAirMoves);
+        // Thrown moving as a jump of its own, it is moved across by that jump's values, as the cartridge's ball keeps the
+        // jump's movement while it is knocked back ($90:8EDF, $90:9BD1).
+        string inAir = owner.State is CrawlingState ball && ball.MovesAsJump(owner) ? CrawlingJumpingMoves : CrawlingInAirMoves;
+        return new(_toward, Length(owner), low: false, onGround ? CrawlingMoves : inAir);
     }
 
     /// <summary>Renews <paramref name="under"/>, the throw already carrying the player, with this knockback's way and time.</summary>

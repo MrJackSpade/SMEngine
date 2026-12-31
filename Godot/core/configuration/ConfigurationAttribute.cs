@@ -80,11 +80,4 @@ public sealed class ConfigurationAttribute(string path) : Attribute
 
     /// <summary>Whether it has no row of its own on any page: what it is is shown by another setting's row.</summary>
     public bool Unlisted { get; set; }
-
-    /// <summary>
-    /// The class that makes its rows where they do more than its kind's (<see cref="Ui.ISettingsRows"/>), made by the generator
-    /// with <c>new</c>; null for the row of its kind. Given by one declaration of the setting, as its <see cref="Key"/> is; a
-    /// place in a <see cref="Layout"/> may give its own, and takes the setting's where it gives none.
-    /// </summary>
-    public Type? Row { get; set; }
 }

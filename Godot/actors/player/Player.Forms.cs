@@ -151,6 +151,19 @@ public abstract partial class Player
             ? new FormFit(form, place, place.Y.Whole != Position.Y.Whole)
             : new FormFit(null, Position, false);
 
+    /// <summary>
+    /// Feels for room for <paramref name="form"/> where the body is, as a change of pose does, for one that has none: the
+    /// player keeps their form and their whole pixel, and is at the part of a pixel up and down that the tries left, as the
+    /// cartridge's test of a taller pose leaves its position where a block stops it ($91:FDAE, $94:8FB6).
+    /// </summary>
+    /// <param name="form">The form's name.</param>
+    /// <param name="aroundMiddle">Whether it is felt for about the middle.</param>
+    public virtual void FeelForForm(string form, bool aroundMiddle = false)
+    {
+        FormFit fit = FitForm(form, aroundMiddle);
+        Position = new PixelPosition(Position.X, Position.Y.WithFraction(fit.Place.Y.Fraction));
+    }
+
     /// <summary>Puts the player where a fitting leaves them, in the form it gives, and returns that form: null when they stay in the form they have.</summary>
     /// <param name="fit">What <see cref="FitForm"/> came to; the player goes to its place even where it gives no form.</param>
     /// <returns>The form's name; null when they stay in the form they have.</returns>

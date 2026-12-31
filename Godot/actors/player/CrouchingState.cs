@@ -43,25 +43,29 @@ public partial class CrouchingState : PlayerState
             return TurningState.Of(owner, crouched: true);
         owner.AimFromInput();
         if (up)
-            return owner.CanTakeForm(Player.Standing) ? owner.StandUp() : PlainCrouch(owner);
+            return owner.CanTakeForm(Player.Standing) ? owner.StandUp() : PlainCrouch(owner, Player.Standing, aroundMiddle: false);
         if (owner.MayCrawl && input.WasPressed(GameAction.Crawl))
             return owner.TakeLowForm();
         if (owner.JumpPressed)
-            return owner.CanTakeForm(owner.FormOr(Player.Jumping), aroundMiddle: true) ? JumpingState.Of(owner) : PlainCrouch(owner);
+            return owner.CanTakeForm(owner.FormOr(Player.Jumping), aroundMiddle: true) ? JumpingState.Of(owner) : PlainCrouch(owner, owner.FormOr(Player.Jumping), aroundMiddle: true);
         if (input.IsHeld(owner.ActionAhead))
-            return owner.CanTakeForm(Player.Standing) ? StandingState.Of(owner, keepsStill: owner.Decides(PlayerDecisions.LandingHoldsStill)) : PlainCrouch(owner);
+            return owner.CanTakeForm(Player.Standing) ? StandingState.Of(owner, keepsStill: owner.Decides(PlayerDecisions.LandingHoldsStill)) : PlainCrouch(owner, Player.Standing, aroundMiddle: false);
         return owner.Aim == Aim.Forward ? null : this;
     }
 
     /// <summary>
     /// What a taller form asked for that has no room leaves: the plain crouch. The player stays crouched with their
     /// aim level for the update, whatever aim the input asked for: the taller pose was picked, and what is fallen back
-    /// to is the plain crouching one.
+    /// to is the plain crouching one. The room felt for the taller form leaves its mark, as the cartridge's test of a
+    /// taller pose does (<see cref="Player.FeelForForm"/>).
     /// </summary>
     /// <param name="owner">The crouched player.</param>
+    /// <param name="form">The taller form asked for.</param>
+    /// <param name="aroundMiddle">Whether it was felt for about the middle.</param>
     /// <returns>This state, to carry on in.</returns>
-    protected virtual PlayerState PlainCrouch(Player owner)
+    protected virtual PlayerState PlainCrouch(Player owner, string form, bool aroundMiddle)
     {
+        owner.FeelForForm(form, aroundMiddle);
         owner.Aim = Aim.Forward;
         RefusedTaller = true;
         return this;

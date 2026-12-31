@@ -54,11 +54,11 @@ public readonly partial struct StandardSettings(IConfiguration configuration)
     /// How dark the rooms are while the lights are on: from none, through the lighting's usual darkness
     /// at <see cref="UsualDarkness"/>, to twice it at the most.
     /// </summary>
-    [Configuration("Lighting:Darkness", Key = "DisplaySettings:Darkness", Default = DefaultDarkness, Max = FullLevel, Step = DarknessStep, Order = 20, Sub = true, Row = typeof(Ui.DarknessRows))]
+    [Configuration("Lighting:Darkness", Key = "DisplaySettings:Darkness", Default = DefaultDarkness, Max = FullLevel, Step = DarknessStep, Order = 20, Sub = true)]
     public partial int Darkness { get; }
 
     /// <summary>Every effect drawn in depth in place of flat pictures: shots, blasts, liquids and particles.</summary>
-    [Configuration("Lighting:3dEffects", Key = "DisplaySettings:Effects3D", Default = true, Order = 40, Sub = true, Row = typeof(Ui.Effects3DRows))]
+    [Configuration("Lighting:3dEffects", Key = "DisplaySettings:Effects3D", Default = true, Order = 40, Sub = true)]
     public partial bool Effects3D { get; }
 
     /// <summary>

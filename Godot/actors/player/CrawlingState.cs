@@ -166,6 +166,17 @@ public partial class CrawlingState : PlayerState
     public virtual bool WasInTheGroundsPoseAsAsked { get; private set; }
 
     /// <summary>
+    /// Whether it goes across in the air as a jump of its own does, by that jump's move values (<see cref="PlayerState.CrawlingJumpingMoves"/>)
+    /// and stepping its dash: in one, falling or bouncing too; or, where the player's low form falls as in a jump of its own
+    /// (<see cref="PlayerDecisions.LowFormFallsAsJump"/>), falling or bouncing with that jump to hand, as Redux's falling spring
+    /// ball has the jump's movement.
+    /// </summary>
+    /// <param name="owner">The player in the low form.</param>
+    /// <returns>Whether it is so.</returns>
+    public virtual bool MovesAsJump(Player owner) =>
+        _jumping || (owner.Decides(PlayerDecisions.LowFormFallsAsJump) && owner.MayJumpWhileCrawling);
+
+    /// <summary>
     /// Whether the throw carrying it took it in the ground's pose: it was on the ground as the update it was thrown on
     /// began, whatever its move on that update found under it.
     /// </summary>
@@ -431,20 +442,27 @@ public partial class CrawlingState : PlayerState
         if (_jumping && _bounces == 0)
         {
             // A jump of its own is cut short like any jump, and steered with no direction held it does not move across.
+            // It moves across as a jump does, its dash stepped though not built: the cartridge's ball in a jump of its
+            // own goes by a jump's own movement across ($90:8FB3), whose boost keeps her body an attack ($90:9821).
             CutShort(owner);
+            owner.StepDash(building: false);
             owner.SteerAndMoveInAir(owner.Moves(CrawlingJumpingMoves));
         }
-        else if (!_jumping && _bounces == 0 && owner.Decides(PlayerDecisions.LowFormFallsAsJump) && owner.MayJumpWhileCrawling)
+        else if (!_jumping && _bounces == 0 && MovesAsJump(owner))
         {
             // A fall the player's low form makes as in a jump of its own is steered as that jump is.
+            owner.StepDash(building: false);
             owner.SteerAndMoveInAir(owner.Moves(CrawlingJumpingMoves));
         }
         else
         {
             // Falling or bouncing, steered with no direction held it loses everything across.
+            bool asJump = MovesAsJump(owner);
+            if (asJump)
+                owner.StepDash(building: false);
             if (!directionHeld && owner.Steering == Steering.Steered)
                 owner.StopAcross();
-            owner.SteerInAir(owner.Moves(_jumping ? CrawlingJumpingMoves : CrawlingInAirMoves));
+            owner.SteerInAir(owner.Moves(asJump ? CrawlingJumpingMoves : CrawlingInAirMoves));
             if (!directionHeld && owner.Steering == Steering.Steered)
                 owner.ComeToRest();
             owner.MoveAcross();
