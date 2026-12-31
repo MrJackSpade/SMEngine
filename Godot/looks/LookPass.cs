@@ -93,8 +93,8 @@ public sealed partial class LookPass : Node
     /// <summary>What it covers of the room.</summary>
     internal PenCovers Covers => _data.Covers;
 
-    /// <summary>The picture it drew last, which a pen's shader reads; a clear one while it rests.</summary>
-    internal Texture2D Picture => _rested ? ClearOf(new Vector2I(_data.Width, _data.Height)) : _pictures[_drawnLast].GetTexture();
+    /// <summary>The picture it drew last, which a pen's shader reads; a clear one while it rests or before it is first drawn.</summary>
+    internal Texture2D Picture => _rested || !_drawnOnce ? ClearOf(new Vector2I(_data.Width, _data.Height)) : _pictures[_drawnLast].GetTexture();
 
     /// <summary>The clear picture of <paramref name="cells"/>.</summary>
     /// <param name="cells">How many cells across and down it is.</param>

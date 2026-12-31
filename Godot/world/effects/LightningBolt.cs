@@ -93,7 +93,7 @@ internal sealed partial class LightningBolt : Node2D
             int at = (int)(shown.Width * Between(AcrossLeast, AcrossMost)), sky = 0;
             for (int y = 0; y < bottom; y += RowsApart)
             {
-                if (room.Terrain.PictureDrawnAt(shown.Left + at, shown.Top + y).Length == 0)
+                if (!room.Terrain.HasPictureDrawnAt(shown.Left + at, shown.Top + y))
                     sky++;
             }
 

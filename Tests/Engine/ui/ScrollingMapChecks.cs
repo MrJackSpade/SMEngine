@@ -77,6 +77,32 @@ public sealed class ScrollingMapChecks
         }
     }
 
+    /// <summary>An area that lies on a joined map in two parts, one farther on, has each place explored bound the map in the part it is in alone, and a place with no cell once.</summary>
+    [Check]
+    public void AnAreaInTwoPartsIsBoundedByEachPlaceOnce()
+    {
+        using var assets = new TempAssets();
+        Long(assets).Free();
+        Area own = Area.Read(assets.Library, "areas/long.json");
+        Area joined = Area.Joined("whole", [(Part(cell => cell.Place.X < 30), Vector2I.Zero), (Part(cell => cell.Place.X >= 30), new Vector2I(7, 0))]);
+        Expect.Equal(new Rect2I(16, 0, 24, 0), Bounds((2, 0), (5, 0)));
+        Expect.Equal(new Rect2I(16, 0, (40 + 7 - 2) * 8, 0), Bounds((2, 0), (40, 0)));
+        Expect.Equal(new Rect2I(16, 0, 24, 24), Bounds((2, 0), (5, 3)));
+
+        Area Part(Func<AreaCell, bool> of) => Area.Composed(own.Name, own.RevealedBy, own.TileSize, own.Cells.Where(of), [], []);
+
+        Rect2I Bounds(params (int Column, int Row)[] explored)
+        {
+            var progress = new Progress();
+            foreach ((int column, int row) in explored)
+                progress.MarkExplored(own.Name, column, row);
+            ScrollingMap map = ScrollingMap.Of(Layout, joined, progress, assets.Library, GameText.Read(assets.Library, "languages/english.json"), Vector2I.Zero, Vector2I.Zero, Vector2I.Zero);
+            Rect2I bounds = map.Bounds;
+            map.Free();
+            return bounds;
+        }
+    }
+
     /// <summary>The directions move a map by the screen's pixels whatever its zoom, up to its ends there, and not once they are told to stop.</summary>
     [Check]
     public void TheDirectionsMoveAMapByTheScreensPixelsAtAnyZoom()

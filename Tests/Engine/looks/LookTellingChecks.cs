@@ -149,6 +149,56 @@ public sealed class LookTellingChecks
         Expect.True(told is not null && told.Contains($"broke at 40 in {stood} by shot.", StringComparison.Ordinal), told ?? "nothing told");
     }
 
+    /// <summary>
+    /// A block whose picture names the room's set of graphics and a colouring of it is told in <c>on_block_broke</c> and read by
+    /// <c>tile_picture_at</c> with both resolved, so a look's pen draws it as it is (<c>pen:picture_part</c>).
+    /// </summary>
+    [Check]
+    public void ABlockWhosePictureNamesAColouringOfTheRoomsSetOfGraphicsIsToldWithItsResolvedPathSoAPenCanDrawIt()
+    {
+        const string resolved = "tiles/cave/pink/shot_block.png";
+        using var mod = new LookMod("telling", """{ "of": "rooms", "pens": { "shards": { "depth": "blasts" } }, "code": "looks/telling/look.luau" }""",
+            $$"""
+            return {
+                on_block_broke = function(self, x, y, breaking)
+                    if breaking.picture ~= "{{resolved}}" then
+                        error("unexpected breaking picture: " .. breaking.picture)
+                    end
+                    self.broke = breaking.picture
+                end,
+                draw = function(self)
+                    local path = self.broke or self:room():tile_picture_at(32, 80)
+                    if path ~= "{{resolved}}" then
+                        error("unexpected picture: " .. path)
+                    end
+                    self:pen("shards"):picture_part(path, 0, 0, 0, 0, 8, 8)
+                end,
+            }
+            """);
+        using var world = new StandInWorld("................", "................", "................", "................", "................",
+            "##S#############", "################");
+        string roomJson = File.ReadAllText(Path.Combine(world.Assets.Folder, "room.json"))
+            .Replace("\"tile_size\": 16,", "\"tile_size\": 16, \"graphics\": \"cave\",", StringComparison.Ordinal);
+        world.Assets
+            .With("room.json", roomJson)
+            .With("tiles/cave/colourings.json", """{ "colourings": { "shot_block": "pink" } }""")
+            .WithBytes(resolved, Image.CreateEmpty(16, 16, false, Image.Format.Rgba8).SavePngToBuffer())
+            .With("blocks/shot.json", """{ "solid": true, "broken_by": ["shot"], "pictures": { "hidden": "tiles/{graphics}/{colouring:shot_block}/shot_block.png", "intact": "tiles/{graphics}/{colouring:shot_block}/shot_block.png" } }""");
+        world.StartAt(88, 80);
+        Begin(world, mod);
+
+        // Before it breaks: tile_picture_at gives the resolved path and the pen draws a part of it.
+        Expect.Equal(resolved, world.Room.Terrain.PictureDrawnAt(32, 80));
+        world.Room.Looks!.DrawFrame();
+
+        // When it breaks: on_block_broke gives the resolved path, the tile itself is now empty, and the pen draws the saved path.
+        world.Room.Terrain.TakeHit(new Hit(1, HitSide.Player, new HitKind("shot")), new PixelRect(32, 80, 1, 1));
+        world.Room.Looks!.AfterUpdate(played: true);
+        world.Room.Terrain.ShowChanges();
+        Expect.Equal("", world.Room.Terrain.PictureDrawnAt(32, 80));
+        world.Room.Looks!.DrawFrame();
+    }
+
     /// <summary>An enemy's death is told with its place, data file, body and colours as they were, though it has left the room, and nothing through twenty updates of its life.</summary>
     [Check]
     public void AnEnemyThatDiesIsToldWhereItStoodAfterTheUpdateItDiesAndNeverWhileItLives()

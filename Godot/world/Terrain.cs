@@ -1255,7 +1255,20 @@ public partial class Terrain : Node2D, ITerrainShape, Ui.IRecoloured
         }
     }
 
-    /// <summary>The picture last drawn on the tile at the pixel <paramref name="x"/>, <paramref name="y"/>, by its path; none outside the room or where no picture is drawn.</summary>
+    /// <summary>Whether any picture was last drawn on the tile at the pixel <paramref name="x"/>, <paramref name="y"/>; false outside the room.</summary>
+    /// <param name="x">How many of the room's pixels from its left edge.</param>
+    /// <param name="y">How many of the room's pixels from its top.</param>
+    /// <exception cref="InvalidOperationException">The terrain has not been drawn.</exception>
+    internal bool HasPictureDrawnAt(int x, int y)
+    {
+        if (x < 0 || y < 0 || x >= WidthInPixels || y >= HeightInPixels)
+            return false;
+        if (_drawnPicture.Length != _tiles.Length)
+            throw new InvalidOperationException("The terrain has not been drawn, and shows no pictures yet.");
+        return _drawnPicture[y / TileSize][x / TileSize].Length > 0;
+    }
+
+    /// <summary>The picture last drawn on the tile at the pixel <paramref name="x"/>, <paramref name="y"/>, by its path in the room's set of graphics; none outside the room or where no picture is drawn.</summary>
     /// <param name="x">How many of the room's pixels from its left edge.</param>
     /// <param name="y">How many of the room's pixels from its top.</param>
     /// <returns>The path; empty for none.</returns>
@@ -1266,7 +1279,11 @@ public partial class Terrain : Node2D, ITerrainShape, Ui.IRecoloured
             return "";
         if (_drawnPicture.Length != _tiles.Length)
             throw new InvalidOperationException("The terrain has not been drawn, and shows no pictures yet.");
-        return _drawnPicture[y / TileSize][x / TileSize];
+        string picture = _drawnPicture[y / TileSize][x / TileSize];
+        if (picture.Length == 0)
+            return "";
+        ContentLibrary content = _content ?? throw new InvalidOperationException("The terrain has no content to read its tiles' pictures from.");
+        return content.Named(picture);
     }
 
     /// <summary>
