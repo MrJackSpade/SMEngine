@@ -11,7 +11,7 @@ namespace Engine.Tests.Core;
 /// kept until a value is set; the names kept before moved once; and the configuration kept with the options, which
 /// neither beginning a game nor loading one changes.
 /// </summary>
-public sealed class ConfigurationChecks
+public sealed partial class ConfigurationChecks
 {
     /// <summary>A choice of <see cref="Sample"/>'s.</summary>
     public enum Shade
@@ -24,7 +24,8 @@ public sealed class ConfigurationChecks
     }
 
     /// <summary>A group of settings of each kind the configuration holds.</summary>
-    public sealed record Sample
+    [SettingsGroup]
+    public sealed partial record Sample
     {
         /// <summary>On by default.</summary>
         public bool Flag { get; init; } = true;
@@ -43,14 +44,16 @@ public sealed class ConfigurationChecks
     }
 
     /// <summary>A group every game has, which a game's own is made from.</summary>
-    public record Shared
+    [SettingsGroup]
+    public partial record Shared
     {
         /// <summary>A whole number, none by default.</summary>
         public int Number { get; init; }
     }
 
     /// <summary>A game's group, made from <see cref="Shared"/>: its settings, and one of its own.</summary>
-    public sealed record Own : Shared
+    [SettingsGroup]
+    public sealed partial record Own : Shared
     {
         /// <summary>The game's own setting, off by default.</summary>
         public bool Flag { get; init; }

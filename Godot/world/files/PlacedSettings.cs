@@ -84,8 +84,9 @@ public static class PlacedSettings
     /// <returns>The class's full name; or the path of its script, where the object is the editor's stand-in for one.</returns>
     private static string ClassOf(GodotObject thing)
     {
+        // Godot's own classes are in its namespace alone, and no class of the engine's or a game's is.
         Type type = thing.GetType();
-        return type.Assembly != typeof(GodotObject).Assembly ? type.FullName! : ScriptOf(thing.GetScript());
+        return type.Namespace != typeof(GodotObject).Namespace ? type.FullName! : ScriptOf(thing.GetScript());
     }
 
     /// <summary>

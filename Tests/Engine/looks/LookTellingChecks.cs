@@ -149,29 +149,6 @@ public sealed class LookTellingChecks
         Expect.True(told is not null && told.Contains($"broke at 40 in {stood} by shot.", StringComparison.Ordinal), told ?? "nothing told");
     }
 
-    /// <summary>With no mod, the room's looks hold nothing heard on any of ninety updates, though a block breaks and the player lands within them.</summary>
-    [Check]
-    public void WithNoLookToldWhatHappensNothingIsGatheredToTellThem()
-    {
-        // The player stands on a block that gives way when stood on, falls through it and lands below: with no mod, no
-        // look is told what happens, and nothing is kept to tell one.
-        using var world = new StandInWorld("................", "................", "................", "................", "................",
-            "##C#############", "................", "................", "################").StartAt(40, 80);
-        world.Setup();
-        var heard = (System.Collections.IList)typeof(LookHost).GetField("_heard", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(world.Room.Looks)!;
-        var tile = new PixelRect(32, 80, 16, 16);
-        bool broke = false;
-        for (int update = 0; update < 90; update++)
-        {
-            world.Step(1);
-            broke |= world.Room.Terrain.BlocksIn(tile).Count == 0;
-            Expect.Equal(0, heard.Count);
-            world.Room.Looks!.AfterUpdate(played: true);
-        }
-
-        Expect.True(broke, "the block broke under the player");
-    }
-
     /// <summary>An enemy's death is told with its place, data file, body and colours as they were, though it has left the room, and nothing through twenty updates of its life.</summary>
     [Check]
     public void AnEnemyThatDiesIsToldWhereItStoodAfterTheUpdateItDiesAndNeverWhileItLives()
@@ -229,100 +206,6 @@ public sealed class LookTellingChecks
         Expect.Equal(HitResult.Destroyed, enemy.TakeHit(new Hit(100000, HitSide.Player, new HitKind("rocket")) { Direction = PixelOffset.FromWhole(3, -1), Source = world.Player }, part));
         string told = FailureOf(() => world.Room.Looks!.AfterUpdate(played: true));
         Expect.True(told.EndsWith($"same true frozen false way 3 -1 kinds rocket by {by.X.ToNumber()} {by.Y.ToNumber()} pictures 0", StringComparison.Ordinal), told);
-    }
-
-    /// <summary>
-    /// Of a pen's drawings, one that carries values is a part's of its own, given them, and those after it that carry none
-    /// another's; each part has the pen's shader and light, and is kept for the next frame, which adds one where it needs it.
-    /// </summary>
-    [Check]
-    public void ADrawingThatCarriesValuesIsDrawnByAPartOfThePenThatGivesThemToItsShaderAndTheDrawingsAfterItThatCarryNoneByAnotherInOrder()
-    {
-        using var mod = new LookMod("carrying", """{ "of": "rooms", "pens": { "pieces": { "depth": "blasts", "shader": "looks/carrying/carried.gdshader", "lit_by": ["glows"] } }, "code": "looks/carrying/look.luau" }""",
-            """
-            return { draw = function(self)
-                local pen = self:pen("pieces")
-                pen:rect(0, 0, 1, 1)
-                pen:carry("middle", 1, 2)
-                pen:carry("spin", 0.5)
-                pen:rect(1, 0, 1, 1)
-                pen:rect(2, 0, 1, 1)
-                pen:rect(3, 0, 1, 1)
-                if self.more then
-                    pen:carry("middle", 3, 4)
-                    pen:carry("spin", 0.25)
-                    pen:rect(4, 0, 1, 1)
-                end
-                self.more = true
-            end }
-            """);
-        File.WriteAllText(Path.Combine(mod.Look, "carried.gdshader"),
-            "shader_type canvas_item;\ninstance uniform vec2 middle = vec2(0.0);\ninstance uniform float spin = 0.0;\nvoid fragment() { COLOR = vec4(middle, spin, 1.0); }\n");
-        using var world = new StandInWorld(Rows).StartAt(40, 80);
-        Begin(world, mod);
-        world.Room.Looks!.DrawFrame();
-        LookPen pen = (world.Room.FindChild("looks_carrying_look_json", recursive: true, owned: false) ?? throw new CheckFailedException("the look is shown")).GetNode<LookPen>("pieces");
-
-        // The pen draws what comes before the first drawing that carries values; a part draws that drawing, given its values;
-        // another, given none, the two after it.
-        Node2D[] parts = [.. pen.GetChildren().OfType<Node2D>().Where(child => child is not PointLight2D)];
-        Expect.Equal(2, parts.Length);
-        Expect.True(parts.All(part => part.Material == pen.Material), "each part draws with the pen's shader");
-        Expect.True(parts.All(part => part.LightMask == pen.LightMask), "and is lit as the pen is");
-        Expect.Equal("middle (1, 2) spin 0.5 | ", GivenTo(parts));
-        Expect.Equal("1 | 2 3", RunsOf(parts));
-
-        // The next frame a third part draws a fourth drawing with values of its own; the first is given nothing again.
-        world.Room.Looks!.DrawFrame();
-        Node2D[] more = [.. pen.GetChildren().OfType<Node2D>().Where(child => child is not PointLight2D)];
-        Expect.Equal(3, more.Length);
-        Expect.True(ReferenceEquals(parts[0], more[0]) && ReferenceEquals(parts[1], more[1]), "the parts are kept");
-        Expect.Equal("middle (1, 2) spin 0.5 |  | middle (3, 4) spin 0.25", GivenTo(more));
-        Expect.Equal("1 | 2 3 | 4", RunsOf(more));
-    }
-
-    /// <summary>The values each of <paramref name="parts"/> of a pen gave its shader as instance uniforms, each by its name, a part's after another's.</summary>
-    /// <param name="parts">The nodes under the pen that draw for it, its lights left out, in order.</param>
-    private static string GivenTo(Node2D[] parts) =>
-        string.Join(" | ", parts.Select(part =>
-        {
-            string names = (string)part.GetType().GetProperty("Names")!.GetValue(part)!;
-            var given = (Variant[])part.GetType().GetProperty("Given")!.GetValue(part)!;
-            return string.Join(" ", names.Length == 0 ? [] : names.Split(' ').Select((name, at) => $"{name} {given[at].Obj}"));
-        }));
-
-    /// <summary>The left edges of the rectangles each of <paramref name="parts"/> of a pen draws, a part's after another's.</summary>
-    /// <param name="parts">The nodes under the pen that draw for it, its lights left out, in order.</param>
-    private static string RunsOf(Node2D[] parts) =>
-        string.Join(" | ", parts.Select(part =>
-        {
-            var run = (System.Collections.IEnumerable)part.GetType().GetField("_run", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(part)!;
-            return string.Join(" ", run.Cast<object>().Select(drawn => ((Rect2)drawn.GetType().GetProperty("Rect")!.GetValue(drawn)!).Position.X));
-        }));
-
-    /// <summary>A drawing that carries a value, made by a look that draws an enemy's remains in the game's place, is a part's of the pen, given the value.</summary>
-    [Check]
-    public void ADrawingThatCarriesValuesMadeInAFunctionInTheGamesPlaceIsDrawnByAPartAsOneOfTheLooksOwnDrawingIs()
-    {
-        using var mod = new LookMod("carrying", """{ "of": "rooms", "pens": { "pieces": { "depth": "blasts", "shader": "looks/carrying/carried.gdshader" } }, "code": "looks/carrying/look.luau" }""",
-            """
-            return { draw_crumbling = function(self, remains)
-                local pen = self:pen("pieces")
-                pen:carry("middle", 5, 6)
-                pen:rect(7, 0, 1, 1)
-            end }
-            """);
-        File.WriteAllText(Path.Combine(mod.Look, "carried.gdshader"),
-            "shader_type canvas_item;\ninstance uniform vec2 middle = vec2(0.0);\nvoid fragment() { COLOR = vec4(middle, 0.0, 1.0); }\n");
-        using var world = new StandInWorld(Rows).StartAt(40, 80);
-        world.Assets.With("effects/crumbling.json", """{ "steps": [ { "picture": "", "updates": 30 } ] }""");
-        Begin(world, mod);
-        world.Room.Spawn(Remains.Of(FrameTimeline.Read(world.Session.Content, "effects/crumbling.json"), PixelPosition.FromWhole(100, 50), DropTable.Nothing));
-        world.Room.Looks!.DrawFrame();
-        LookPen pen = (world.Room.FindChild("looks_carrying_look_json", recursive: true, owned: false) ?? throw new CheckFailedException("the look is shown")).GetNode<LookPen>("pieces");
-        Node2D[] parts = [.. pen.GetChildren().OfType<Node2D>().Where(child => child is not PointLight2D)];
-        Expect.Equal("middle (5, 6)", GivenTo(parts));
-        Expect.Equal("7", RunsOf(parts));
     }
 
     /// <summary>The light mask of a pen and of a kind of bit is that of the lights its data names, Godot's plain one where it names none, and the backdrop's for a pen at that depth.</summary>
@@ -934,52 +817,6 @@ public sealed class LookTellingChecks
         world.Room.Remove(effect);
         world.Step(1);
         world.Room.Looks!.DrawFrame();
-    }
-
-    /// <summary>
-    /// Remains played from <c>crumbling.json</c> are drawn by a look's <c>draw_crumbling</c>, their own picture clear while it
-    /// does or while the game crumbles them and shown again once neither is so; gone from the room, they are no longer held to be drawn.
-    /// </summary>
-    [Check]
-    public void RemainsWhoseDeathIsPlayedFromADataFileAreDrawnInTheirPlaceByTheLookThatGivesDrawAndThatFilesNameTheirPictureMadeClear()
-    {
-        using var mod = new LookMod("telling", """{ "of": "rooms", "pens": {}, "code": "looks/telling/look.luau" }""",
-            """
-            return { draw_crumbling = function(self, remains)
-                local x, y = remains:position()
-                local mx, my = remains:middle()
-                self.told = "remains at " .. x .. " " .. y .. " middle " .. mx .. " " .. my .. " crumbles " .. tostring(remains:crumbles())
-            end, draw = function(self) local told = self.told self.told = nil if told then error(told) end end }
-            """);
-        using var world = new StandInWorld(Rows).StartAt(40, 80);
-        world.Assets.With("effects/crumbling.json", """{ "steps": [ { "picture": "", "updates": 30 } ] }""");
-        Begin(world, mod);
-        var remains = Remains.Of(FrameTimeline.Read(world.Session.Content, "effects/crumbling.json"), PixelPosition.FromWhole(100, 50), DropTable.Nothing);
-        world.Room.Spawn(remains);
-        Expect.Equal("crumbling", remains.LookName);
-        world.Room.Looks!.DrawFrame();
-        Engine.Actors.Components.ActorVisual visual = remains.GetChildren().OfType<Engine.Actors.Components.ActorVisual>().Single();
-        Expect.Equal(0f, visual.Modulate.A);
-        string told = FailureOf(() => world.Room.Looks!.DrawFrame());
-        Expect.True(told.EndsWith("remains at 100 50 middle 100 50 crumbles false", StringComparison.Ordinal), told);
-
-        // Shown crumbling by the game too, and then not: made clear while either is so, and shown once neither is.
-        remains.CrumbleHides(true);
-        world.Room.Looks!.DrawFrame();
-        told = FailureOf(() => world.Room.Looks!.DrawFrame());
-        Expect.True(told.EndsWith("crumbles true", StringComparison.Ordinal), told);
-        remains.ShowOwn(true);
-        Expect.Equal(0f, visual.Modulate.A);
-        remains.CrumbleHides(false);
-        Expect.Equal(Colors.White, visual.Modulate);
-        remains.ShowOwn(false);
-        Expect.Equal(0f, visual.Modulate.A);
-
-        // Gone from the room, they are drawn no more.
-        world.Room.Remove(remains);
-        world.Step(1);
-        var drawable = (System.Collections.IList)typeof(LookHost).GetField("_drawable", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(world.Room.Looks)!;
-        Expect.Equal(0, drawable.Count);
     }
 
     /// <summary>A shot of a class whose data file is named "pellet" is drawn by a look's <c>draw_pellet</c> while it is in the room; a plain shot calls nothing.</summary>

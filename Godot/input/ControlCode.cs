@@ -60,14 +60,29 @@ public abstract class ControlCode
             return table.concat(words, " ")
         end
 
+        function Caller.say(self: any, file: string, says: string): string
+            local told = self[says]
+            if told == nil then
+                return ""
+            end
+            local said = told(self)
+            if said == nil then
+                return ""
+            end
+            if type(said) ~= "string" then
+                error(`{file}:1: {says} gives what is not a name`, 0)
+            end
+            return said
+        end
+
         return Caller
         """;
 
     /// <summary>The caller's file, as an error in it would name it, and its functions in each mod's code it has been loaded into.</summary>
     private const string CallerFile = "the game's caller of control code";
 
-    /// <summary>The caller's functions <c>input</c> and <c>ask</c>, in that order, in each mod's code it has been loaded into.</summary>
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LuauMod, Tuple<int, int>> Callers = [];
+    /// <summary>The caller's functions <c>input</c>, <c>ask</c> and <c>say</c>, in that order, in each mod's code it has been loaded into.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LuauMod, Tuple<int, int, int>> Callers = [];
 
     /// <summary>The file of code, as an error in what it answers names it.</summary>
     private readonly string _file;
@@ -82,7 +97,7 @@ public abstract class ControlCode
     private readonly ModPart _part;
 
     /// <summary>The caller's functions <c>input</c> and <c>ask</c>, in that order, in this mod's code.</summary>
-    private readonly Tuple<int, int> _caller;
+    private readonly Tuple<int, int, int> _caller;
 
     /// <summary>What the code was last told each thing is doing, by its name: it is told again only of one that changes.</summary>
     private readonly Dictionary<string, InputState> _given = new(StringComparer.Ordinal);
@@ -108,12 +123,13 @@ public abstract class ControlCode
         if (_part.Find(asks) is null)
             throw _part.Lacks(asks);
         LuauMod code = _part.Things.Code;
-        if (!Callers.TryGetValue(code, out Tuple<int, int>? caller))
+        if (!Callers.TryGetValue(code, out Tuple<int, int, int>? caller))
         {
             int module = code.Load(CallerFile, Caller);
             Callers.Add(code, caller = Tuple.Create(
                 code.Find(module, "input") ?? throw new InvalidOperationException("The caller of control code has no \"input\"."),
-                code.Find(module, "ask") ?? throw new InvalidOperationException("The caller of control code has no \"ask\".")));
+                code.Find(module, "ask") ?? throw new InvalidOperationException("The caller of control code has no \"ask\"."),
+                code.Find(module, "say") ?? throw new InvalidOperationException("The caller of control code has no \"say\".")));
         }
         _caller = caller;
     }
@@ -161,6 +177,20 @@ public abstract class ControlCode
         }
 
         _asked.Give(intents, held);
+    }
+
+    /// <summary>
+    /// What the code's function <paramref name="says"/> gives, given only <c>self</c>: a name, or nothing where the code has no such
+    /// function or it gives nil.
+    /// </summary>
+    /// <exception cref="ModCodeException">The function failed, or gave what is not a name.</exception>
+    /// <param name="says">The function's name.</param>
+    /// <returns>The name it gave; empty for none.</returns>
+    private protected string Say(string says)
+    {
+        Span<ModValue> answer = new ModValue[1];
+        _part.Things.Code.Call(_caller.Item3, [_part.Self, ModValue.Of(_file), ModValue.Of(says)], answer);
+        return answer[0].Text;
     }
 
     /// <summary>What the code is for is left, and what it kept with it.</summary>

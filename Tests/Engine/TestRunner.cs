@@ -1,4 +1,3 @@
-using System.Reflection;
 using Engine.Content;
 using Godot;
 
@@ -6,8 +5,8 @@ namespace Engine.Tests;
 
 /// <summary>
 /// Runs the project's checks and ends the process: exit code 0 when every check passed, 1 otherwise. A check is a
-/// public, parameterless method marked <see cref="CheckAttribute"/> on a class with a parameterless constructor; each
-/// check gets a fresh instance. Names given after "--" on the command line limit the run to checks whose class or
+/// public, parameterless method marked <see cref="CheckAttribute"/> on a class with a parameterless constructor, which the
+/// checks generator lists as the project is compiled (<see cref="FoundChecks"/>); each check gets a fresh instance. Names given after "--" on the command line limit the run to checks whose class or
 /// method name contains one of them. With "--mod=folder", the argument the game is started with to play a mod, only the
 /// checks kept in that mod's folder are run; each still lays the mod itself, with the options it is about. With
 /// "--shard=index/count" among them the process runs its share of those checks (<see cref="CheckShard"/>), as one of
@@ -30,7 +29,7 @@ public partial class TestRunner : Node
     public static Node Stage => _stage ?? throw new InvalidOperationException("The checks are not being run by the test runner.");
 
     /// <summary>The checks this process runs, in the order they are run; none before the runner is readied.</summary>
-    private List<(Type Type, MethodInfo Method)> _checks = [];
+    private List<FoundCheck> _checks = [];
 
     /// <summary>How many of the checks have been run.</summary>
     private int _run;
@@ -93,7 +92,7 @@ public partial class TestRunner : Node
     /// says so and returns null; a share that holds no check is not that, and reports none run.
     /// </summary>
     /// <param name="arguments">What followed "--" on the command line: names to limit the run to, the mod whose checks to run, and the share.</param>
-    private static List<(Type Type, MethodInfo Method)>? FindChecks(string[] arguments)
+    private static List<FoundCheck>? FindChecks(string[] arguments)
     {
         const string ShardArgument = "--shard=";
         string[] filters = [.. arguments.Where(argument => !argument.StartsWith(ShardArgument, StringComparison.Ordinal)
@@ -105,16 +104,11 @@ public partial class TestRunner : Node
             CheckShard.Set(int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        var checks = Assembly.GetExecutingAssembly().GetTypes()
-            .OrderBy(type => type.FullName, StringComparer.Ordinal)
-            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
-                .Where(method => method.GetCustomAttribute<CheckAttribute>() is not null)
-                .OrderBy(method => method.Name, StringComparer.Ordinal)
-                .Select(method => (Type: type, Method: method)))
-            .Where(check => mod is null || check.Method.GetCustomAttribute<CheckAttribute>()!.IsKeptIn(mod))
+        var checks = FoundChecks.All
+            .Where(check => mod is null || check.IsKeptIn(mod))
             .Where(check => filters.Length == 0 || filters.Any(filter =>
-                check.Type.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                check.Method.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
+                check.Class.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                check.Method.Contains(filter, StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
         if (checks.Count == 0)
@@ -128,31 +122,28 @@ public partial class TestRunner : Node
 
         // A check is run whole by one process of several, in turn, unless it splits its cases among them all.
         // A share may hold no check: it reports none.
-        return [.. checks.Where((check, at) => check.Method.GetCustomAttribute<CheckAttribute>()!.SplitsCases || at % CheckShard.Count == CheckShard.Index)];
+        return [.. checks.Where((check, at) => check.SplitsCases || at % CheckShard.Count == CheckShard.Index)];
     }
 
     /// <summary>Runs one check on a fresh instance of its class and prints its result, a failure in full.</summary>
-    /// <param name="check">The check: its class and its method.</param>
-    private void Run((Type Type, MethodInfo Method) check)
+    /// <param name="check">The check.</param>
+    private void Run(FoundCheck check)
     {
-        var (type, method) = check;
-        string name = $"{type.Name}.{method.Name}";
+        string name = $"{check.Class}.{check.Method}";
         try
         {
-            object instance = Activator.CreateInstance(type)
-                ?? throw new InvalidOperationException($"{type.FullName} could not be created.");
             CheckShard.BeginCheck();
-            method.Invoke(instance, null);
-            if (method.GetCustomAttribute<CheckAttribute>()!.SplitsCases && !CheckShard.WasAsked)
-                throw new TargetInvocationException(new InvalidOperationException($"{name} says it splits its cases and never asked for its share."));
+            check.Run();
+            if (check.SplitsCases && !CheckShard.WasAsked)
+                throw new InvalidOperationException($"{name} says it splits its cases and never asked for its share.");
             Console.Out.WriteLine($"pass  {name}");
         }
-        catch (TargetInvocationException invocation) when (invocation.InnerException is not null)
+        catch (Exception failure)
         {
             // The runner's job is to report every check's result, so a failing check is recorded and the run goes on.
             _failed++;
             Console.Out.WriteLine($"FAIL  {name}");
-            Console.Error.WriteLine($"{name}: {invocation.InnerException}");
+            Console.Error.WriteLine($"{name}: {failure}");
         }
     }
 }

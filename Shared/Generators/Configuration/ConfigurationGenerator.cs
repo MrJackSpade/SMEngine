@@ -19,7 +19,7 @@ namespace Engine.Configuration.Generator;
 /// error, not a guess.
 /// </summary>
 [Generator]
-public sealed class ConfigurationGenerator : IIncrementalGenerator
+public sealed partial class ConfigurationGenerator : IIncrementalGenerator
 {
     /// <summary>The attribute of a property that reads a setting.</summary>
     private const string Attribute = "Engine.Configuration.ConfigurationAttribute";
@@ -66,6 +66,7 @@ public sealed class ConfigurationGenerator : IIncrementalGenerator
             static (node, _) => node is PropertyDeclarationSyntax,
             static (context, _) => UseOf((IPropertySymbol)context.TargetSymbol, (PropertyDeclarationSyntax)context.TargetNode, context.Attributes[0], context.SemanticModel.Compilation));
         context.RegisterSourceOutput(uses.Collect(), static (context, uses) => Write(context, uses));
+        InitializeGroups(context);
     }
 
     /// <summary>One property that reads a setting, and what its attribute says of the setting.</summary>
@@ -350,7 +351,7 @@ public sealed class ConfigurationGenerator : IIncrementalGenerator
         foreach (IGrouping<string, Setting> section in settings.GroupBy(setting => setting.Section, StringComparer.Ordinal))
         {
             source.AppendLine().AppendLine($"[{Engine}.ConfigurationSection({SymbolDisplay.FormatLiteral(section.Key, true)})]");
-            source.AppendLine($"internal sealed record {RecordOf(section.Key)}").AppendLine("{");
+            source.AppendLine($"internal sealed record {RecordOf(section.Key)} : {Engine}.ISettingsGroup<{RecordOf(section.Key)}>").AppendLine("{");
             foreach (Setting setting in section)
             {
                 Use use = setting.First;
@@ -362,10 +363,20 @@ public sealed class ConfigurationGenerator : IIncrementalGenerator
                 source.AppendLine($"    public {use.Type} {setting.KeptAs} {{ get; {init} }} = {setting.Default};");
             }
 
+            source.AppendLine();
+            source.Append(GroupMembers(RecordOf(section.Key), section.Key, section.Select(GroupSettingOf)));
             source.AppendLine("}");
         }
 
         return source.ToString();
+    }
+
+    /// <summary>A setting of a generated record as the group's members read and write it.</summary>
+    private static GroupSetting GroupSettingOf(Setting setting)
+    {
+        Use use = setting.First;
+        Kind kind = use.IsDictionary ? Kind.Values : use.IsEnum ? Kind.Choice : use.IsNumber ? Kind.Whole : use.IsText ? Kind.Text : Kind.Flag;
+        return new GroupSetting(setting.KeptAs, kind, use.IsEnum ? use.Type.TrimEnd('?') : "");
     }
 
     /// <summary>The list of the settings that have a row of their own kind, each with how it is read and written, and the reading of every group.</summary>
@@ -397,7 +408,12 @@ public sealed class ConfigurationGenerator : IIncrementalGenerator
         source.AppendLine("    public static partial void ReadAll(IConfiguration configuration)").AppendLine("    {");
         foreach (string record in settings.Select(setting => setting.Record).Distinct(StringComparer.Ordinal))
             source.AppendLine($"        _ = ConfigurationBinder.Get<{record}>(configuration);");
-        source.AppendLine("    }").AppendLine("}");
+        source.AppendLine("    }").AppendLine();
+        source.AppendLine("    internal static partial string ValueKeptAt(IConfiguration configuration, string key) => key switch").AppendLine("    {");
+        foreach (Setting setting in settings.Where(setting => !setting.First.IsDictionary))
+            source.AppendLine($"        {SymbolDisplay.FormatLiteral(setting.Key, true)} => ConfigurationBinder.Written(ConfigurationBinder.Get<{setting.Record}>(configuration).{setting.KeptAs}) ?? \"\",");
+        source.AppendLine("        _ => throw new global::System.Collections.Generic.KeyNotFoundException($\"No setting is kept by \\\"{key}\\\".\"),");
+        source.AppendLine("    };").AppendLine("}");
         return source.ToString();
     }
 }

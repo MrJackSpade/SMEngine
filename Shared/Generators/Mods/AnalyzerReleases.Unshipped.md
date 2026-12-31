@@ -18,3 +18,4 @@ RM0010 | Mods | Error | A member marked for mods joins a look's kind and one of 
 RM0011 | Mods | Error | A member of a class mods may override is not virtual
 RM0012 | Mods | Error | Two members of a class mods may override have one name to code
 RM0013 | Mods | Error | A class mods may override cannot be derived from
+RM0014 | Mods | Error | A document of what mods reach holds a character C# ends a line at, and cannot be written out

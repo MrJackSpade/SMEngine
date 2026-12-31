@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 using Engine.Shared;
 using Godot;
@@ -11,22 +10,35 @@ namespace Engine.World;
 /// <see cref="Engine"/>; the game's are its definition's (<see cref="Core.GameDefinition.PlacedKinds"/>).
 /// </summary>
 /// <param name="Name">What a room's file calls it: the class's name in lower-case words joined by underscores.</param>
-/// <param name="Script">The path of the class's script, by which the editor knows one it has no object of the class for.</param>
 /// <param name="Make">Makes one.</param>
 /// <param name="Exit">For a kind of exit, how one is read from a room's file as it is authored, by what it is called, its settings there, and the room's barriers; null for any other.</param>
-public sealed record PlacedKind(string Name, string Script, Func<Node> Make, Func<ExitRef, PlacedValues, IReadOnlyList<PlacedBarrier>, AuthoredExit>? Exit = null)
+public sealed record PlacedKind(string Name, Func<Node> Make, Func<ExitRef, PlacedValues, IReadOnlyList<PlacedBarrier>, AuthoredExit>? Exit = null)
 {
     /// <summary>The kind that is the class <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">A node's class with a script of its own, which its name in files and its making come from.</typeparam>
-    /// <exception cref="InvalidOperationException">The class has no script.</exception>
     public static PlacedKind Of<T>()
         where T : Node, new() =>
-        new(SnakeCase(typeof(T).Name),
-            typeof(T).GetCustomAttribute<ScriptPathAttribute>(inherit: false)?.Path ?? throw new InvalidOperationException($"{typeof(T).Name} has no script."),
-            static () => new T());
+        new(SnakeCase(typeof(T).Name), static () => new T());
+
+    /// <summary>
+    /// The path of the class's script, by which the editor knows one it has no object of the class for; empty for a kind that
+    /// is Godot's own class, with none. Godot is asked, of one made and let go of again, as <see cref="Mods.ModClass"/> asks it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The class is not Godot's, and has no script.</exception>
+    public string Script
+    {
+        get
+        {
+            Node one = Make();
+            string? path = one.GetScript().As<Script>()?.ResourcePath;
+            bool godots = one.GetType().Namespace == typeof(Node).Namespace;
+            one.Free();
+            return path ?? (godots ? "" : throw new InvalidOperationException($"The kind \"{Name}\" has no script."));
+        }
+    }
 
     /// <summary>Nothing of itself: a place that other things are parts of, moved and shown as one.</summary>
-    private static PlacedKind Group { get; } = new("group", "", static () => new Node2D());
+    private static PlacedKind Group { get; } = new("group", static () => new Node2D());
 
     /// <summary>The engine's kinds.</summary>
     public static IReadOnlyList<PlacedKind> Engine { get; } =

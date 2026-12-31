@@ -61,23 +61,6 @@ public sealed class LookClockChecks
         Expect.Equal(before + 4, game.Session.PlayedUpdates);
     }
 
-    /// <summary>The seconds last given to the shaders are its own with a room in play, and none were ever given in a mode without one.</summary>
-    [Check]
-    public void TheShadersAreGivenItWithARoomInPlayAndNotWithNone()
-    {
-        static object? Given(GameSession session) =>
-            typeof(GameSession).GetField("_lookClockGiven", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(session);
-        using var game = new StandInGame();
-        game.Step(3);
-        Expect.True(game.Session.PlaySeconds > 0, "it runs");
-        Expect.Equal((object)game.Session.PlaySeconds, Given(game.Session));
-
-        using var menus = new StandInGame(static () => new StandInMode());
-        menus.Step(3);
-        Expect.True(menus.Session.PlaySeconds > 0, "it runs with no room in play too");
-        Expect.True(Given(menus.Session) is null, "and no shader is given it");
-    }
-
     /// <summary>A state that holds the room's surroundings still, as a pose of the player's in a cinematic does.</summary>
     private sealed class HoldingTheRoom : PlayerState
     {

@@ -57,6 +57,9 @@ public sealed class ScriptedScheme : ControlScheme
     /// <summary>The scheme is left, and what its code kept with it.</summary>
     public void LetGo() => _code.LetGo();
 
+    /// <summary>What the scheme's code says is chosen (<see cref="SchemeCode.Shown"/>); empty for nothing.</summary>
+    public string Shown => _code.Shown();
+
     /// <summary>The inputs <paramref name="data"/> declares.</summary>
     /// <param name="data">The scheme's data; an input it gives no buttons has none until the player gives it one.</param>
     internal static IReadOnlyList<SchemeInput> InputsOf(ControlSchemeData data) => [.. data.Inputs.Select(input => new SchemeInput(input.Key, input.Value.Name, input.Value.Buttons ?? [], Kind: input.Value.Kind ?? SchemeInputKind.Button))];

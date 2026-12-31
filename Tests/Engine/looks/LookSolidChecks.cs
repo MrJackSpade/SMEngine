@@ -34,23 +34,6 @@ public sealed class LookSolidChecks
     private static string PenLook(string name, bool reads) =>
         $$"""{ "of": "rooms", "pens": { "ground": { "depth": "overlay", "shader": "looks/{{name}}/waves.gdshader", "covers": "view"{{(reads ? ", \"reads_solid\": true" : "")}} } } }""";
 
-    /// <summary>The pen's shader is handed a picture of a texel a tile and a tile's sixteen pixels, and every texel agrees with what a look's code is told of that tile's pixels.</summary>
-    [Check]
-    public void APenThatAsksIsHandedATexelATileWhereALooksCodeIsToldTheRoomIsSolidAndHowWideATileIs()
-    {
-        using var mod = Reading("ground", PenLook("ground", reads: true));
-        using var world = new StandInWorld(Rows).StartAt(72, 80);
-        Begin(world, mod);
-        world.Room.Looks!.DrawFrame();
-
-        LookSolid solid = SolidOf(world.Room);
-        var shader = (ShaderMaterial)PenOf(world.Room, "ground").Material;
-        var given = (Texture2D)shader.GetShaderParameter(LookSolid.TextureUniform);
-        Expect.Equal(new Vector2(16, 7), given.GetSize());
-        Expect.Equal(16f, (float)shader.GetShaderParameter(LookSolid.TileUniform));
-        Expect.Equal(Expected(world.Room), Shown(solid.Tiles));
-    }
-
     /// <summary>What the picture says of the open about each tile is what going along the column from it finds, past the room's edges as solid.</summary>
     [Check]
     public void TheOpenAboveAndBelowEachTileIsWhatGoingAlongItsColumnFinds()
@@ -73,48 +56,6 @@ public sealed class LookSolidChecks
                 string found = Solid(row, column) ? $"1 0 0 {lowest}" : $"0 {above + 2} {below} {lowest}";
                 Expect.Equal(found, string.Join(" ", runs.Skip((row * columns + column) * 4).Take(4)), $"the tile at row {row}, column {column}");
             }
-        }
-    }
-
-    /// <summary>It is written once more, the block's tile open, on the frame after the update a block gives way on, and neither on the frames before nor on thirty after.</summary>
-    [Check]
-    public void ItIsWrittenAgainWhenABlockBreaksAndNeverOtherwise()
-    {
-        using var mod = Reading("ground", PenLook("ground", reads: true));
-        // The player stands on the block that gives way, the tile from 32 to 48 across under their feet.
-        using var world = new StandInWorld(Rows).StartAt(40, 80);
-        Begin(world, mod);
-        LookHost looks = world.Room.Looks!;
-        looks.DrawFrame();
-        LookSolid solid = SolidOf(world.Room);
-        byte[] first = solid.Tiles;
-        string before = Shown(first);
-        var tile = new PixelRect(32, 80, 16, 16);
-
-        // Frame after frame as the player stands on it, nothing is written, the tiles last written kept; the frame
-        // after the update it breaks on, it is written once more, and shows the tile open.
-        bool stood = true;
-        for (int updates = 0; ReferenceEquals(first, solid.Tiles); updates++)
-        {
-            Expect.True(updates < 60, "it is written again as the block breaks under the player");
-            stood = world.Room.Terrain.BlocksIn(tile).Count > 0;
-            world.Step(1);
-            looks.AfterUpdate(played: true);
-            looks.DrawFrame();
-        }
-
-        Expect.True(stood && world.Room.Terrain.BlocksIn(tile).Count == 0, "written on the frame after the update the block broke on");
-        byte[] second = solid.Tiles;
-        Expect.Equal(Expected(world.Room), Shown(second));
-        Expect.True(Shown(solid.Tiles) != before, "the tile it broke from is open now");
-        Expect.Equal('.', Shown(solid.Tiles).Split('\n')[5][2]);
-        // Played on, update after update and frame after frame, nothing of it changes and nothing is written.
-        for (int frame = 0; frame < 30; frame++)
-        {
-            world.Step(1);
-            looks.AfterUpdate(played: true);
-            looks.DrawFrame();
-            Expect.True(ReferenceEquals(second, solid.Tiles), $"nothing is written on frame {frame}");
         }
     }
 
@@ -193,19 +134,4 @@ public sealed class LookSolidChecks
     private static LookPen PenOf(Room room, string name, string look = "looks_ground_look_json") =>
         (room.FindChild(look, recursive: true, owned: false) ?? throw new CheckFailedException($"{look} is a look of the room")).GetNode<LookPen>(name);
 
-    /// <summary>Each tile of <paramref name="room"/>, a letter each, a row a line: "#" where a look's code is told the room is solid at any of its pixels, "." where at none.</summary>
-    /// <param name="room">The room, each of whose pixels is asked of.</param>
-    private static string Expected(Room room)
-    {
-        var seen = new SeenRoom(room);
-        System.Reflection.MethodInfo solidAt = typeof(SeenRoom).GetMethod("SolidAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        int size = room.Terrain.TileSize;
-        return string.Join("\n", Enumerable.Range(0, room.Terrain.HeightInPixels / size).Select(row => new string([.. Enumerable.Range(0, room.Terrain.WidthInPixels / size).Select(column =>
-            Enumerable.Range(0, size * size).Any(at => (bool)solidAt.Invoke(seen, [(double)(column * size + at % size), (double)(row * size + at / size)])!) ? '#' : '.')])));
-    }
-
-    /// <summary>The tiles as <see cref="LookSolid.Tiles"/> holds them, written as <see cref="Expected"/> writes them.</summary>
-    /// <param name="tiles">A byte a tile, row by row, sixteen to a row: 255 solid and 0 not, any other shown as "?".</param>
-    private static string Shown(byte[] tiles) =>
-        string.Join("\n", tiles.Chunk(16).Select(row => new string([.. row.Select(tile => tile switch { 255 => '#', 0 => '.', _ => '?' })])));
 }

@@ -45,6 +45,14 @@ public abstract class SchemeCode : ControlCode
         Ask(declared.Select(input => (input.Name, inputs[input.Name])), situation, Told(configuration), intents);
     }
 
+    /// <summary>
+    /// What the code says is chosen, by its function <c>shown</c>, for a scheme that keeps a choice of its own beside what the
+    /// game has armed, as one whose next item goes round its own items does: the game shows it. Empty for a scheme whose code
+    /// has no such function, or that chooses nothing now.
+    /// </summary>
+    /// <exception cref="ModCodeException">The function failed, or gave what is not a name.</exception>
+    public string Shown() => Say("shown");
+
     /// <summary>The player's settings of the controls as the code is given them: each field's name and its value.</summary>
     /// <param name="configuration">The player's settings as they stand on this update.</param>
     protected abstract IEnumerable<(string Name, ModValue Value)> Told(IConfiguration configuration);

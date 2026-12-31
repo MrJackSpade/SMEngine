@@ -49,6 +49,16 @@ public static partial class ConfiguredSettings
     /// <param name="configuration">The configuration read.</param>
     public static partial void ReadAll(IConfiguration configuration);
 
+    /// <summary>
+    /// The value of the setting kept by <paramref name="key"/>, as the game reads it from <paramref name="configuration"/> and the
+    /// configuration writes it (<see cref="ConfigurationBinder.Written"/>): "true" or "false" for a switch, empty for one that is none.
+    /// Every setting but a dictionary is here, by the key players' files keep it by.
+    /// </summary>
+    /// <param name="configuration">The configuration read.</param>
+    /// <param name="key">The setting's key: its section and its name, parted by ':'.</param>
+    /// <exception cref="KeyNotFoundException">No setting is kept by the key.</exception>
+    internal static partial string ValueKeptAt(IConfiguration configuration, string key);
+
     /// <summary>The setting at <paramref name="path"/>.</summary>
     /// <param name="path">Its page and its name, parted by ':'.</param>
     /// <exception cref="ArgumentException">No property reads a setting of that path.</exception>

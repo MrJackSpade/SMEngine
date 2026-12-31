@@ -481,6 +481,103 @@ public sealed unsafe partial class LuauMod : IDisposable
         }
     }
 
+    /// <summary>
+    /// The library as it was loaded by its path, where .NET cannot find it beside the assembly (an editor's build, which loads
+    /// the game's assembly from memory): its functions are called through it. Null where it is linked in, or found beside the
+    /// assembly, and called by name.
+    /// </summary>
+    private static Loaded? _loaded;
+
+    /// <summary>Has every call of Luau's library go to <paramref name="library"/>, loaded by its path (<see cref="NativeLibrary.Load(string)"/>).</summary>
+    /// <param name="library">The library's handle.</param>
+    public static void UseLibrary(nint library) => _loaded = new Loaded(library);
+
+    /// <summary>The functions of Luau's library as it was loaded by its path, each found by its name.</summary>
+    /// <param name="library">The library's handle.</param>
+    private sealed class Loaded(nint library)
+    {
+        public readonly delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<nint, int, Crossed*, int, Crossed*, byte*, int, int>, delegate* unmanaged[Cdecl]<nint, void>, delegate* unmanaged[Cdecl]<nint, byte*, byte**, int*, byte*, int, int>, nint, int*, byte*, int, nint> Open = (delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<nint, int, Crossed*, int, Crossed*, byte*, int, int>, delegate* unmanaged[Cdecl]<nint, void>, delegate* unmanaged[Cdecl]<nint, byte*, byte**, int*, byte*, int, int>, nint, int*, byte*, int, nint>)NativeLibrary.GetExport(library, "ModOpen");
+        public readonly delegate* unmanaged[Cdecl]<nint, void> Close = (delegate* unmanaged[Cdecl]<nint, void>)NativeLibrary.GetExport(library, "ModClose");
+        public readonly delegate* unmanaged[Cdecl]<nint, byte*, byte*, int, byte*, int, int> Offer = (delegate* unmanaged[Cdecl]<nint, byte*, byte*, int, byte*, int, int>)NativeLibrary.GetExport(library, "ModOffer");
+        public readonly delegate* unmanaged[Cdecl]<nint, byte*, byte*, int, byte*, int, int> Load = (delegate* unmanaged[Cdecl]<nint, byte*, byte*, int, byte*, int, int>)NativeLibrary.GetExport(library, "ModLoad");
+        public readonly delegate* unmanaged[Cdecl]<nint, byte*, byte*, int, int> Require = (delegate* unmanaged[Cdecl]<nint, byte*, byte*, int, int>)NativeLibrary.GetExport(library, "ModRequire");
+        public readonly delegate* unmanaged[Cdecl]<nint, int, byte*, byte*, int, int> Find = (delegate* unmanaged[Cdecl]<nint, int, byte*, byte*, int, int>)NativeLibrary.GetExport(library, "ModFind");
+        public readonly delegate* unmanaged[Cdecl]<nint, int, byte*, int, byte*, int, int> Make = (delegate* unmanaged[Cdecl]<nint, int, byte*, int, byte*, int, int>)NativeLibrary.GetExport(library, "ModMake");
+        public readonly delegate* unmanaged[Cdecl]<nint, int, byte*, int, int> Forget = (delegate* unmanaged[Cdecl]<nint, int, byte*, int, int>)NativeLibrary.GetExport(library, "ModForget");
+        public readonly delegate* unmanaged[Cdecl]<nint, int, Crossed*, int, Crossed*, byte*, int, int> Call = (delegate* unmanaged[Cdecl]<nint, int, Crossed*, int, Crossed*, byte*, int, int>)NativeLibrary.GetExport(library, "ModCall");
+        public readonly delegate* unmanaged[Cdecl]<Crossed*, int, void> Release = (delegate* unmanaged[Cdecl]<Crossed*, int, void>)NativeLibrary.GetExport(library, "ModRelease");
+    }
+
+    /// <summary>Text as the library takes it: UTF-8, ended by a zero; null for none.</summary>
+    /// <param name="text">The text.</param>
+    private static byte[]? Utf8(string? text) => text is null ? null : Encoding.UTF8.GetBytes(text + '\0');
+
+    // Each function of the library, called through the library as it was loaded where it was, and by name where it is linked in.
+    private static nint ModOpen(delegate* unmanaged[Cdecl]<nint, int, Crossed*, int, Crossed*, byte*, int, int> call, delegate* unmanaged[Cdecl]<nint, void> goes, delegate* unmanaged[Cdecl]<nint, byte*, byte**, int*, byte*, int, int> source, nint context, int* stop, byte* error, int errorSize) =>
+        _loaded is { } loaded ? loaded.Open(call, goes, source, context, stop, error, errorSize) : LinkedModOpen(call, goes, source, context, stop, error, errorSize);
+
+    private static void ModClose(nint mod)
+    {
+        if (_loaded is { } loaded)
+            loaded.Close(mod);
+        else
+            LinkedModClose(mod);
+    }
+
+    private static int ModOffer(nint mod, string? kind, string? name, int function, byte* error, int errorSize)
+    {
+        if (_loaded is not { } loaded)
+            return LinkedModOffer(mod, kind, name, function, error, errorSize);
+        fixed (byte* kindText = Utf8(kind), nameText = Utf8(name))
+            return loaded.Offer(mod, kindText, nameText, function, error, errorSize);
+    }
+
+    private static int ModLoad(nint mod, string name, byte* source, int length, byte* error, int errorSize)
+    {
+        if (_loaded is not { } loaded)
+            return LinkedModLoad(mod, name, source, length, error, errorSize);
+        fixed (byte* nameText = Utf8(name))
+            return loaded.Load(mod, nameText, source, length, error, errorSize);
+    }
+
+    private static int ModRequire(nint mod, string name, byte* error, int errorSize)
+    {
+        if (_loaded is not { } loaded)
+            return LinkedModRequire(mod, name, error, errorSize);
+        fixed (byte* nameText = Utf8(name))
+            return loaded.Require(mod, nameText, error, errorSize);
+    }
+
+    private static int ModFind(nint mod, int module, string name, byte* error, int errorSize)
+    {
+        if (_loaded is not { } loaded)
+            return LinkedModFind(mod, module, name, error, errorSize);
+        fixed (byte* nameText = Utf8(name))
+            return loaded.Find(mod, module, nameText, error, errorSize);
+    }
+
+    private static int ModMake(nint mod, int module, string kind, int lent, byte* error, int errorSize)
+    {
+        if (_loaded is not { } loaded)
+            return LinkedModMake(mod, module, kind, lent, error, errorSize);
+        fixed (byte* kindText = Utf8(kind))
+            return loaded.Make(mod, module, kindText, lent, error, errorSize);
+    }
+
+    private static int ModForget(nint mod, int thing, byte* error, int errorSize) =>
+        _loaded is { } loaded ? loaded.Forget(mod, thing, error, errorSize) : LinkedModForget(mod, thing, error, errorSize);
+
+    private static int ModCall(nint mod, int function, Crossed* arguments, int count, Crossed* results, byte* error, int errorSize) =>
+        _loaded is { } loaded ? loaded.Call(mod, function, arguments, count, results, error, errorSize) : LinkedModCall(mod, function, arguments, count, results, error, errorSize);
+
+    private static void ModRelease(Crossed* values, int count)
+    {
+        if (_loaded is { } loaded)
+            loaded.Release(values, count);
+        else
+            LinkedModRelease(values, count);
+    }
+
     /// <summary>The library that holds Luau and the bridge (<c>native/ModBridge.cpp</c>), linked into a game compiled ahead of time and a file beside any other.</summary>
     private const string Library = "engine_luau";
 
@@ -495,14 +592,14 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <returns>The code, to give every other function here; 0 for an error.</returns>
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial nint ModOpen(delegate* unmanaged[Cdecl]<nint, int, Crossed*, int, Crossed*, byte*, int, int> call, delegate* unmanaged[Cdecl]<nint, void> goes,
+    private static partial nint LinkedModOpen(delegate* unmanaged[Cdecl]<nint, int, Crossed*, int, Crossed*, byte*, int, int> call, delegate* unmanaged[Cdecl]<nint, void> goes,
         delegate* unmanaged[Cdecl]<nint, byte*, byte**, int*, byte*, int, int> source, nint context, int* stop, byte* error, int errorSize);
 
     /// <summary>Closes a mod's code and frees all of it.</summary>
     /// <param name="mod">The code, given to nothing here again.</param>
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial void ModClose(nint mod);
+    private static partial void LinkedModClose(nint mod);
 
     /// <summary>Has the code know a kind of thing, and offers it one function of things of it.</summary>
     /// <param name="mod">The code offered to.</param>
@@ -514,7 +611,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <returns>0 for an error, and otherwise another number.</returns>
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial int ModOffer(nint mod, string? kind, string? name, int function, byte* error, int errorSize);
+    private static partial int LinkedModOffer(nint mod, string? kind, string? name, int function, byte* error, int errorSize);
 
     /// <summary>Compiles and runs a file of code given by its text, which is then the module of its name.</summary>
     /// <param name="mod">The code it joins.</param>
@@ -526,7 +623,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <returns>The number of the table of functions the file returns; 0 for an error.</returns>
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial int ModLoad(nint mod, string name, byte* source, int length, byte* error, int errorSize);
+    private static partial int LinkedModLoad(nint mod, string name, byte* source, int length, byte* error, int errorSize);
 
     /// <summary>Runs one of the mod's files as <c>require</c> does, once however often it is asked for.</summary>
     /// <param name="mod">The code the file is of.</param>
@@ -536,7 +633,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <returns>The number of the table of functions the file returns; 0 for an error.</returns>
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial int ModRequire(nint mod, string name, byte* error, int errorSize);
+    private static partial int LinkedModRequire(nint mod, string name, byte* error, int errorSize);
 
     /// <summary>Finds a function in a file's table.</summary>
     /// <param name="mod">The code the file is of.</param>
@@ -547,7 +644,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <returns>The function's number; 0 where the table has nothing of that name, and -1 for an error.</returns>
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial int ModFind(nint mod, int module, string name, byte* error, int errorSize);
+    private static partial int LinkedModFind(nint mod, int module, string name, byte* error, int errorSize);
 
     /// <summary>Makes the code's side of one of the game's things.</summary>
     /// <param name="mod">The code that is to know it.</param>
@@ -559,7 +656,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <returns>The thing's handle; 0 for an error.</returns>
     [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial int ModMake(nint mod, int module, string kind, int lent, byte* error, int errorSize);
+    private static partial int LinkedModMake(nint mod, int module, string kind, int lent, byte* error, int errorSize);
 
     /// <summary>Forgets a thing that is gone: code that kept it is told so when it next gives it to the game.</summary>
     /// <param name="mod">The code that knows it.</param>
@@ -569,7 +666,7 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <returns>1 once it is forgotten; 0 for an error.</returns>
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial int ModForget(nint mod, int thing, byte* error, int errorSize);
+    private static partial int LinkedModForget(nint mod, int thing, byte* error, int errorSize);
 
     /// <summary>Calls one of the code's functions.</summary>
     /// <param name="mod">The loaded code the function belongs to.</param>
@@ -582,12 +679,12 @@ public sealed unsafe partial class LuauMod : IDisposable
     /// <returns>How many results it gave; -1 for an error.</returns>
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial int ModCall(nint mod, int function, Crossed* arguments, int count, Crossed* results, byte* error, int errorSize);
+    private static partial int LinkedModCall(nint mod, int function, Crossed* arguments, int count, Crossed* results, byte* error, int errorSize);
 
     /// <summary>Lets go of the tables among a call's results, once the game has read them.</summary>
     /// <param name="values">The results, as the call wrote them.</param>
     /// <param name="count">How many there are.</param>
     [LibraryImport(Library)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial void ModRelease(Crossed* values, int count);
+    private static partial void LinkedModRelease(Crossed* values, int count);
 }

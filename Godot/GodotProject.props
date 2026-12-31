@@ -23,6 +23,9 @@
          files have a page of their own, named as the folder is, and the assemblies that hold the classes of its data files. -->
     <CompilerVisibleProperty Include="ModReferenceOwnPages" />
     <CompilerVisibleProperty Include="ModReferenceGameValues" />
+    <!-- Whether the project lists the Godot classes its code names (Engine.GodotClasses.Generator): an exported game does, for the
+         build profile of its Android engine. -->
+    <CompilerVisibleProperty Include="WritesGodotClasses" />
   </ItemGroup>
   <PropertyGroup Condition=" $(Configuration.StartsWith('Export')) ">
     <!-- Every exported build, on every platform, is compiled ahead of time to native code (NativeAOT), and runs on no JIT
@@ -61,6 +64,10 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Shared/Generators/Mods/Engine.Mods.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <!-- The settings that [Configuration] properties read, their records and the list menus are made from. -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Shared/Generators/Configuration/Engine.Configuration.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- The Godot classes an exported game's code names, which its Android engine is built to hold (WritesGodotClasses). -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../Shared/Generators/GodotClasses/Engine.GodotClasses.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- The list of every [Check], which the test runner runs; a project with no checks is given nothing. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../Shared/Generators/Checks/Engine.Checks.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <!-- Every shader the game's code holds, and its version, written into the class that draws them before play (#4951). -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)../Shared/Generators/Shaders/Engine.Shaders.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>

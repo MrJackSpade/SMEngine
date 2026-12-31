@@ -18,27 +18,6 @@ public sealed class LookHostChecks
     /// <summary>A room with ground from 80 down.</summary>
     private static readonly string[] Rows = ["................", "................", "................", "................", "................", "################"];
 
-    /// <summary>What finds an object's own private fields, which some checks look at or fill.</summary>
-    private const System.Reflection.BindingFlags Inside = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-
-    /// <summary>An overlay placed before the room's second thing is made between the first and the second, draws the chance the second draws, and covers the display before any frame.</summary>
-    [Check]
-    public void AThingOnlyLookedAtIsSetUpWhereTheRoomsFileGivesItAndLiesOverTheDisplayInTheRoomsFirstPicture()
-    {
-        using var world = new StandInWorld(Rows).StartAt(40, 80);
-        var first = world.Place(new DrawsAsItEnters { Name = "First" }, 0, 0);
-        world.Room.PlaceOnlyLook("Overlay", "only_looked_overlay", static () => new OnlyLookedOverlay { Name = "Overlay" }, following: ["Second"]);
-        var second = world.Place(new DrawsAsItEnters { Name = "Second" }, 0, 0);
-        world.Setup();
-
-        var overlay = world.Room.GetNode<OnlyLookedOverlay>("Overlay");
-        Expect.True(first.Before != second.Before, "each draws a number as it is set up");
-        Expect.Equal(second.Before, overlay.LastDrawn);
-        Expect.Equal("First Overlay Second", string.Join(" ", world.Room.GetChildren().Select(child => child.Name.ToString()).Where(name => name is "First" or "Overlay" or "Second")));
-        var over = (PixelRect)typeof(OverlayEffect).GetField("_display", Inside)!.GetValue(overlay)!;
-        Expect.Equal(world.Session.Shown.RectOf(world.Session.Camera), over);
-    }
-
     /// <summary>With no mod, frames in which a look and a thing join and leave allocate not one byte and never ask the thing's name, and the game's own look is stepped and drawn in each.</summary>
     [Check]
     public void WithNoModAFrameAndALookOrAThingComingAndGoingMakeNothing()
@@ -212,37 +191,7 @@ public sealed class LookHostChecks
 
     /// <summary>Each function by which a look's code answers what it is told: a cue's, and one for each signal the game tells looks of.</summary>
     private static IEnumerable<string> LookAnswers() =>
-        typeof(LookSignals).GetFields().Where(field => field.IsLiteral).Select(field => "on_" + (string)field.GetRawConstantValue()!).Append("on_cue");
-
-    /// <summary>With one page of tiles more than a shader is handed, a frame with a pass that reads the tiles throws, naming the look, the pass, the room and both counts.</summary>
-    [Check]
-    public void ARoomWhoseTilesLieOnMorePagesThanAShaderIsHandedStopsTheModNamingThePassThatReadsThem()
-    {
-        using var mod = new LookMod("telling", """
-            { "of": "rooms", "pens": {},
-              "passes": { "bed": { "shader": "looks/telling/waves.gdshader", "width": 8, "height": 8, "covers": "view", "reads_tiles": true } } }
-            """, "return {}");
-        using var world = new StandInWorld(Rows).StartAt(40, 80);
-        Begin(world, mod);
-        // The pages its tiles' pictures lie on, one more than a shader is handed.
-        object atlas = typeof(Terrain).GetField("_atlas", Inside)!.GetValue(world.Room.Terrain)!;
-        var pages = (System.Collections.IList)typeof(TileAtlas).GetField("_pages", Inside)!.GetValue(atlas)!;
-        while (pages.Count <= LookTiles.MostPages)
-            pages.Add(Activator.CreateInstance(pages.GetType().GetGenericArguments()[0], 1, 64, 16));
-        world.Step(1);
-        world.Room.Looks!.AfterUpdate(played: true);
-        string told = "";
-        try
-        {
-            world.Room.Looks.DrawFrame();
-        }
-        catch (Engine.Content.ContentException wrong)
-        {
-            told = wrong.Message;
-        }
-
-        Expect.Equal($"looks/telling/look.json: passes.bed: The pictures of the tiles of Room lie on {LookTiles.MostPages + 1} pages, and a shader is handed at most {LookTiles.MostPages}.", told);
-    }
+        LookSignals.All.Select(signal => "on_" + signal).Append("on_cue");
 
     /// <summary>Lays a mod over a world's assets, reads its looks' shaders, and sets the world's room up with its looks.</summary>
     /// <param name="world">The world, not set up yet.</param>

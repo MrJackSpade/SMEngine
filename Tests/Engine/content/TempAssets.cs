@@ -122,16 +122,32 @@ public sealed class TempAssets : IDisposable
     /// <summary>Writes the list of the pictures' names as it now is.</summary>
     private void WritePictureNames()
     {
-        var pictures = _pictures.ToDictionary(pair => pair.Key, pair =>
+        using var written = new MemoryStream();
+        using (var json = new Utf8JsonWriter(written))
         {
-            // Its size as its name shows it: its file's, as a PNG's header gives it, turned.
-            byte[] header = File.ReadAllBytes(Path.Combine(Folder, pair.Value))[16..24];
-            int width = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header), height = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(4));
-            PictureTurn turn = _turns.GetValueOrDefault(pair.Key);
-            int[] size = turn.HasFlag(PictureTurn.SwapAxes) ? [height, width] : [width, height];
-            return new { id = Path.GetFileNameWithoutExtension(pair.Value), turn = (int)turn, size };
-        });
-        File.WriteAllText(Path.Combine(Folder, PictureNames.File), JsonSerializer.Serialize(new { pictures }));
+            json.WriteStartObject();
+            json.WriteStartObject("pictures");
+            foreach ((string name, string file) in _pictures)
+            {
+                // Its size as its name shows it: its file's, as a PNG's header gives it, turned.
+                byte[] header = File.ReadAllBytes(Path.Combine(Folder, file))[16..24];
+                int width = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header), height = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(4));
+                PictureTurn turn = _turns.GetValueOrDefault(name);
+                json.WriteStartObject(name);
+                json.WriteString("id", Path.GetFileNameWithoutExtension(file));
+                json.WriteNumber("turn", (int)turn);
+                json.WriteStartArray("size");
+                json.WriteNumberValue(turn.HasFlag(PictureTurn.SwapAxes) ? height : width);
+                json.WriteNumberValue(turn.HasFlag(PictureTurn.SwapAxes) ? width : height);
+                json.WriteEndArray();
+                json.WriteEndObject();
+            }
+
+            json.WriteEndObject();
+            json.WriteEndObject();
+        }
+
+        File.WriteAllBytes(Path.Combine(Folder, PictureNames.File), written.ToArray());
         _library = null;
     }
 
