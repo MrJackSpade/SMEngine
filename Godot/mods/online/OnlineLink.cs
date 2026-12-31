@@ -142,6 +142,9 @@ public abstract class OnlineLink
         _typing = null;
     }
 
+    /// <summary>Whether the code's mod waits for the player's answer to what it asks for, while which the code is not run (#5941).</summary>
+    internal bool WaitsForAnswer => _online.Approvals.Waits(_mod);
+
     /// <summary>Whether the player is typing words the code asked for.</summary>
     internal bool IsTyping => _typing is not null;
 

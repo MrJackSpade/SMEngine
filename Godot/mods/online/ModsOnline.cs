@@ -5,7 +5,7 @@ namespace Engine.Mods;
 /// <summary>
 /// The online code of the mods played with (#5927, <see cref="Online"/>), and what they share with their looks: made again
 /// whenever what is laid over the assets changes, their connections let go of then, and stepped once each update, after the
-/// mode has played it, in every mode (#5925). Where play is held to the game's own the mods' code is not laid, and so none
+/// mode has played it, in every mode (#5925), but for a mod whose question the player has not answered yet (#5941). Where play is held to the game's own the mods' code is not laid, and so none
 /// of it runs; nor does any while a recording is played, which the session started from (#5933).
 /// </summary>
 public sealed class ModsOnline
@@ -113,6 +113,9 @@ public sealed class ModsOnline
             Make(content, mods);
         foreach (Online code in _code.ToArray())
         {
+            // A mod the player has not yet answered about is not run: what it asks for would fail before the question is answered.
+            if (code.WaitsForAnswer)
+                continue;
             try
             {
                 foreach (ModConnection.Heard heard in code.PollConnection())

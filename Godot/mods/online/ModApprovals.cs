@@ -56,8 +56,19 @@ public sealed class ModApprovals
     public IReadOnlyList<InstalledMod> ToAsk(InstalledMods mods)
     {
         ArgumentNullException.ThrowIfNull(mods);
-        return [.. mods.All.Where(mod => mods.IsPlayedWith(mod) && Asks(mod) && !Allows(mod)
-            && !(_refused.TryGetValue(mod.Id, out string? refused) && refused == DigestOf(mod)))];
+        return [.. mods.All.Where(mod => mods.IsPlayedWith(mod) && Waits(mod))];
+    }
+
+    /// <summary>
+    /// Whether <paramref name="mod"/> waits for the player's answer (#5941): it asks for something the player has neither allowed as
+    /// its manifest is now nor refused since the game started. Its online code is not run while it waits, so that nothing of it
+    /// fails before the player has answered.
+    /// </summary>
+    /// <param name="mod">An installed mod.</param>
+    public bool Waits(InstalledMod mod)
+    {
+        ArgumentNullException.ThrowIfNull(mod);
+        return Asks(mod) && !Allows(mod) && !(_refused.TryGetValue(mod.Id, out string? refused) && refused == DigestOf(mod));
     }
 
     /// <summary>The player allows <paramref name="mod"/> what its manifest asks for, as its manifest is now: kept on the device at once.</summary>
