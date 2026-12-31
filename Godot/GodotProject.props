@@ -39,7 +39,7 @@
     <!-- The ahead-of-time compiler holds the project's own code to every finding, as errors. The libraries it is linked
          with, Godot's bindings and on Android the asset extractor, each report theirs as one warning
          (SummariseLibraryAotFindings): Godot's are Godot's own (#4778). -->
-    <WarningsNotAsErrors>IL2104;IL3053</WarningsNotAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053</WarningsNotAsErrors>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(GodotTargetPlatform)' == 'android' ">
     <!-- On Android the build is compiled for linux-bionic (#4778): the asset extractor it carries made the assets in
