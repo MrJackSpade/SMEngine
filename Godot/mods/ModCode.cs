@@ -69,19 +69,32 @@ internal delegate int OfferedToMods(ModThings mod, ReadOnlySpan<ModValue> given,
 /// <summary>One mod's code, and the game's things it knows, each by its handle.</summary>
 public sealed class ModThings
 {
+    /// <summary>Found before any mod's code is opened, a look's among them, which every one is through this class.</summary>
+    static ModThings() => FindLuau();
+
 #if TOOLS
-    // The editor loads the game's assembly from memory, so .NET knows no folder to find Luau's library in beside it. An
-    // exported game has it linked in, and asks for none. Found before any mod's code is opened, a look's among them, which
-    // every one is through this class.
-    /// <summary>In the editor's builds alone, loads Luau's library from the folder Godot builds into, and has every call of it go there.</summary>
-    static ModThings()
+    /// <summary>Whether Luau's library has been found.</summary>
+    private static bool _luauFound;
+#endif
+
+    /// <summary>
+    /// In the editor's builds alone, loads Luau's library from the folder Godot builds into, once, and has every call of it go
+    /// there. The editor loads the game's assembly from memory, so .NET knows no folder to find the library in beside it; an
+    /// exported game has it linked in, and asks for none. Its functions are called through the library as loaded, each found
+    /// by its name (<see cref="LuauMod.UseLibrary"/>): no resolver is told of an assembly, which would be reflection. What opens
+    /// Luau's code without this class, as a check of a mod's Luau alone does, asks for it first.
+    /// </summary>
+    internal static void FindLuau()
     {
+#if TOOLS
+        if (_luauFound)
+            return;
         // Found once, as code is let go of after Godot has closed.
         string folder = Godot.ProjectSettings.GlobalizePath("res://.godot/mono/temp/bin/Debug/");
-        nint library = System.Runtime.InteropServices.NativeLibrary.Load(folder + (OperatingSystem.IsWindows() ? "engine_luau.dll" : OperatingSystem.IsMacOS() ? "libengine_luau.dylib" : "libengine_luau.so"));
-        System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(typeof(LuauMod).Assembly, (_, _, _) => library);
-    }
+        LuauMod.UseLibrary(System.Runtime.InteropServices.NativeLibrary.Load(folder + (OperatingSystem.IsWindows() ? "engine_luau.dll" : OperatingSystem.IsMacOS() ? "libengine_luau.dylib" : "libengine_luau.so")));
+        _luauFound = true;
 #endif
+    }
 
     /// <summary>
     /// The version of what the game offers mods' code, which a mod's manifest says its code is written for: one more with

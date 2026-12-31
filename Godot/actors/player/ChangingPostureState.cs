@@ -30,6 +30,9 @@ public partial class ChangingPostureState : PlayerState
     /// <summary>What is left of the change, counted by its pictures from the moment it is entered.</summary>
     private PictureCount _left;
 
+    /// <summary>Whether the change has made a move already: its first is the posture's it began from.</summary>
+    private bool _movedBefore;
+
     /// <summary>A change of posture.</summary>
     /// <param name="form">The form the body takes as the change begins.</param>
     /// <param name="then">The state the change leads to.</param>
@@ -144,7 +147,15 @@ public partial class ChangingPostureState : PlayerState
                 _inAir = false;
             }
         }
-        else if (!owner.PressToGround() && !owner.IsAdrift)
+        else if (owner.PressToGround())
+        {
+            // Pressed onto the ground, from the change's second move, they are left no speed up or down: what a crouch
+            // they landed in kept of their fall is gone, as the cartridge's change of posture ends it ($90:A640). Its
+            // first move is still the posture's it began from, which keeps it.
+            if (_movedBefore)
+                owner.BeGivenSpeed(owner.Velocity.WithY(Pixels.Zero));
+        }
+        else if (!owner.IsAdrift)
         {
             // Pressed down with the ground gone they are in the air neither rising nor falling: adrift, and the state
             // the change leads to takes them as it takes anyone adrift. One adrift already keeps the speed up or down
@@ -152,6 +163,7 @@ public partial class ChangingPostureState : PlayerState
             owner.Drift();
         }
 
+        _movedBefore = true;
         _left = _left.Stepped(owner);
         return null;
     }

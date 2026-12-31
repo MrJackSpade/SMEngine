@@ -49,11 +49,12 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, IMeetsShots, I
 
     /// <summary>
     /// How it moves when it leads with its side and rests against what stops it: tried where the move ends, a move of
-    /// no distance too, and left at the start of its pixel.
+    /// no distance too, and left at the start of its pixel. A slope that holds things up by their middle stops it only
+    /// under its middle, and only a move up or down, as the cartridge's enemy shots meet sloped ground ($86:874E).
     /// </summary>
     private static readonly MoveOptions AgainstTerrain = new()
     {
-        Tries = WayTried.WhereItEnds, Slopes = SlopeTreatment.Wall, StoppedBySolids = false, StoppedByWaysOut = true,
+        Tries = WayTried.WhereItEnds, Slopes = SlopeTreatment.WallUnderMiddle, StoppedBySolids = false, StoppedByWaysOut = true,
         TriedWhenStill = true, RestsAtPixelStart = true,
     };
 
@@ -199,6 +200,13 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, IMeetsShots, I
 
     /// <summary>Whatever launched it.</summary>
     public virtual ICollisionOwner? Launcher => _launcher;
+
+    /// <summary>
+    /// Its id (#5936): 32 bits, the same in every game played with the same mods, so that one game can name it to another. The low
+    /// 16 bits are the thing placed in the world it is, or was made from in play; the high 16 which thing made from that it is, 0
+    /// for the placed thing itself. -1 while it is in no room, or one of no world.
+    /// </summary>
+    public virtual long Id => _room?.IdOf(this) ?? WorldIds.None;
 
     /// <summary>Whether it takes none of the room's count of places, as what launched it says (<see cref="ILaunchesShots.ShotsTakePlaces"/>).</summary>
     public virtual bool TakesNoPlace => _launcher is ILaunchesShots { ShotsTakePlaces: false };

@@ -17,6 +17,10 @@ public sealed partial class SeenEnemy(Enemy enemy) : IViewOf
     /// <inheritdoc/>
     public Godot.GodotObject Seen => enemy;
 
+    /// <summary>Its id (#5936): the same in every game played with the same mods, so that one game can name it to another; -1 for one in no world's room.</summary>
+    [ForMods]
+    private long Id => enemy.Id;
+
     /// <summary>Where the enemy is in the room.</summary>
     [ForMods]
     private PixelPosition Position => enemy.Position;

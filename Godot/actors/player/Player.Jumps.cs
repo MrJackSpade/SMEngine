@@ -230,7 +230,9 @@ public abstract partial class Player
         bool armed = _jumpBufferArmed || _landingArmsJump;
         if (armed)
             UnlockInputToState();
-        _jumpBuffered = armed && ((_jumpHeldFor != 0 && _jumpHeldFor < Values.JumpBufferUpdates) || _jumpPressKept.IsRunning);
+        // With nothing held at all the input asks nothing of the state, and a jump kept is no press: the cartridge looks
+        // its poses up only while something is held ($91:81AF).
+        _jumpBuffered = armed && _input.AnyHeld && ((_jumpHeldFor != 0 && _jumpHeldFor < Values.JumpBufferUpdates) || _jumpPressKept.IsRunning);
         (_jumpBufferArmed, _landingArmsJump) = (false, false);
         if (_jumpBuffered)
             (_jumpHeldFor, _jumpPressKept) = (0, Countdown.Over);

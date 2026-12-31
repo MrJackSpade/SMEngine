@@ -649,6 +649,7 @@ public sealed partial class InstalledMods
                 throw new InvalidDataException($"Its preview \"{preview}\" is not a path in the mod to a .png, its folders parted by '/'.");
         }
 
+        CheckOnline(manifest);
         return manifest;
     }
 
@@ -716,4 +717,29 @@ public sealed partial class InstalledMods
     /// <summary>The letters a preview's path may be made of, ending ".png"; that no part of it leads up or is empty is asked beside this.</summary>
     [GeneratedRegex(@"^[A-Za-z0-9_./-]+\.png$")]
     private static partial Regex PreviewPath();
+
+    /// <summary>
+    /// Checks what a manifest says the mod reaches and keeps (#5921, #5924, #5928): its host an exact hostname, of two parts or
+    /// more and not all figures, with no wildcard, port or address; its caps given exactly where its host is, each 1 or more;
+    /// its storage 1 or more where it is given.
+    /// </summary>
+    /// <param name="manifest">The manifest.</param>
+    /// <exception cref="InvalidDataException">One of them is wrong.</exception>
+    private static void CheckOnline(Engine.Values.ModManifestData manifest)
+    {
+        if (manifest.Host is { } host && (!HostName().IsMatch(host) || host.Split('.').All(static part => part.All(char.IsAsciiDigit))))
+            throw new InvalidDataException($"Its host \"{host}\" is not an exact hostname, as example.com, in lower case, with no wildcard, port or address in figures.");
+        if (manifest.Host is not null && manifest.Caps is null)
+            throw new InvalidDataException($"It gives a host and no caps: what it may send and be sent there.");
+        if (manifest.Host is null && manifest.Caps is not null)
+            throw new InvalidDataException($"It gives caps and no host for them.");
+        if (manifest.Caps is { } caps && (caps.MessageOut < 1 || caps.MessageIn < 1 || caps.PerSecondOut < 1 || caps.PerSecondIn < 1))
+            throw new InvalidDataException("Each of its caps, message_out, message_in, per_second_out and per_second_in, is 1 or more.");
+        if (manifest.Storage is < 1)
+            throw new InvalidDataException($"Its storage {manifest.Storage} is not 1 byte or more.");
+    }
+
+    /// <summary>A hostname of two parts or more, each lower-case letters, figures and '-', not beginning or ending with '-'.</summary>
+    [GeneratedRegex(@"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")]
+    private static partial Regex HostName();
 }

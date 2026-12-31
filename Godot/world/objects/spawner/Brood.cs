@@ -38,12 +38,13 @@ public sealed class Brood
     /// Puts <paramref name="enemy"/> in <paramref name="room"/> at <paramref name="at"/> as one of its own, and begins
     /// the wait before the next.
     /// </summary>
-    public void Produce(Room room, Enemy enemy, PixelPosition at)
+    /// <param name="from">What produces it, whose id its own is counted from (#5936).</param>
+    public void Produce(Room room, Enemy enemy, PixelPosition at, IRoomEntity from)
     {
         ArgumentNullException.ThrowIfNull(room);
         ArgumentNullException.ThrowIfNull(enemy);
         enemy.Position = at;
-        room.Spawn(enemy);
+        room.Spawn(enemy, from);
         _alive.Add(enemy);
         _wait = Countdown.Of(IntervalUpdates);
     }

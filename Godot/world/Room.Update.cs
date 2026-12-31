@@ -12,6 +12,9 @@ namespace Engine.World;
 
 public partial class Room
 {
+    /// <summary>Whether the latest update held the room's surroundings still, which its liquid waits through the update after.</summary>
+    private bool _surroundingsHeld;
+
     /// <summary>
     /// Plays one update of the room, in a fixed order: the opening, in which the liquid moves, the sequences and
     /// projectiles with a part in it play that part, and then the session services that open an update play
@@ -49,8 +52,11 @@ public partial class Room
         EnergySettled = EmptyEnergy.NotGone;
         _playerAtUpdateStart = Player.Position;
         // A projectile's part in the opening is played whatever is held still: what it does there is no shot's flight,
-        // and goes on through held time as a blast already loosed goes on growing.
-        OpenUpdate(movesLiquid: !opensStill && !stopped.HasFlag(Stopped.Surroundings), opensProjectiles: true);
+        // and goes on through held time as a blast already loosed goes on growing. The liquid's move in the opening is the
+        // cartridge's at the end of the frame before, so it waits through the update after one that held the surroundings.
+        bool surroundingsHeldBefore = _surroundingsHeld;
+        _surroundingsHeld = stopped.HasFlag(Stopped.Surroundings);
+        OpenUpdate(movesLiquid: !opensStill && !_surroundingsHeld && !surroundingsHeldBefore, opensProjectiles: true);
 
         SettleWhoTakesTurns();
 

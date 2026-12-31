@@ -178,7 +178,7 @@ public partial class Station : RoomObject, IShowsWork
 
     /// <summary>
     /// Whether that effect holds one of the room's places for what its enemies launch and leave, and so is not left
-    /// when none is free (<see cref="Room.Spawn(Node2D)"/>). It does not, unless the station says.
+    /// when none is free (<see cref="Room.Spawn(Node2D, IRoomEntity)"/>). It does not, unless the station says.
     /// </summary>
     [Export]
     public virtual bool WorkingEffectHoldsPlace { get; set; }
@@ -338,7 +338,11 @@ public partial class Station : RoomObject, IShowsWork
                 owner._toStepOut &= inside || !player.IsOnGround;
                 owner._stoodInLastUpdate = !owner._usedThisVisit && !owner._toStepOut && player.State is StandingState { StandsSettled: true }
                     && player.AimAsUpdateBegan == Aim.Forward && inside;
-                if (!(owner.TakesOnUpdateAfter ? stoodBefore : owner._stoodInLastUpdate) || owner._usedThisVisit)
+                // Taken on the update after, they are taken only if they still stand once that update's input has had its
+                // way: the cartridge's station block sees the pose their movement is made in, which their input has already
+                // changed, as a run begun ($84:B595).
+                bool taken = owner.TakesOnUpdateAfter ? stoodBefore && player.State is StandingState : owner._stoodInLastUpdate;
+                if (!taken || owner._usedThisVisit)
                     return this;
                 owner._stoodInLastUpdate = false;
                 effect = owner.WorkingEffect;

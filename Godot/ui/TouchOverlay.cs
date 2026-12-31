@@ -40,11 +40,11 @@ public partial class TouchOverlay : CanvasLayer, ITakes<InstalledSchemes>
     /// TOUCH CONTROLS (#4814): the controls laid over play on a touch screen. The machine's; until the player sets it,
     /// they are laid over play where the game runs on Android and no controller is connected (<see cref="ShownWith"/>).
     /// </summary>
-    [Configuration("Touch:TouchControls", Key = "ControlSettings:TouchControls")]
+    [Configuration("Touch:TouchControls", Key = "ControlSettings:TouchControls", Order = 10)]
     private partial bool? TouchControls { get; }
 
     /// <summary>How solid every touch control laid over play is, from none to as it is drawn, which it starts at (#5196).</summary>
-    [Configuration("Touch:TouchOpacity", Key = "ControlSettings:TouchOpacity", Default = StandardSettings.FullLevel, Max = StandardSettings.FullLevel, Step = StandardSettings.LevelStep)]
+    [Configuration("Touch:TouchOpacity", Key = "ControlSettings:TouchOpacity", Default = StandardSettings.FullLevel, Max = StandardSettings.FullLevel, Step = StandardSettings.LevelStep, Order = 40)]
     private partial int TouchOpacity { get; }
 
     /// <summary>

@@ -358,12 +358,15 @@ public partial class CrawlingState : PlayerState
             // Taken to be on the ground in the air: across by the ground's rule, and on up or down as it was. A move
             // that is not up and meets nothing finds no floor under the ground's pose: it falls from rest from there,
             // in the air as any low form is, and that outranks what the input asked, a turn among it, as rolling off a
-            // floor does.
+            // floor does. Where a fall keeps its speed off a floor (FallKeepsSpeedOffFloor), the fall from rest takes its
+            // first step of gravity on this move, whether it comes of a rise past its top or of one that rose into something.
             _rolledInAir = !RollAcross(owner);
             (settled, bool wentDown) = RiseOrFall(owner);
             if (wentDown && !settled)
             {
                 owner.FallFromRest();
+                if (owner.Decides(PlayerDecisions.FallKeepsSpeedOffFloor))
+                    owner.Fall();
                 (_asOnGround, settled) = (false, true);
             }
         }

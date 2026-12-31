@@ -15,6 +15,10 @@ public sealed partial class SeenPickup(Pickup pickup) : IViewOf
     /// <inheritdoc/>
     public Godot.GodotObject Seen => pickup;
 
+    /// <summary>Its id (#5936): the same in every game played with the same mods, so that one game can name it to another; -1 for one in no world's room.</summary>
+    [ForMods]
+    private long Id => pickup.Id;
+
     /// <summary>The rectangle of the room the drop takes up, as a look is told it as the drop is taken or runs out (<see cref="ThingFacts.Body"/>).</summary>
     [ForMods]
     private LookRect Body => LookRect.Of(pickup.Area);

@@ -98,7 +98,10 @@ public sealed class Throw
         // set out to move across, whatever a wall then left of their speed, and a pixel more. It goes by whether
         // that move was stopped: one something carries upward is moved up and nothing more, and is stopped only by
         // what is above them.
-        bool stopped = _low ? owner.Press().Stopped : owner.MoveDownUnderGravity(keepsSpeedWhenStopped: true).Blocked;
+        // A press that only something not solid holds up, as quicksand's surface, is not stopped: the cartridge's
+        // knockback keeps its way up or down ($0B36) through it, and the block pulls the player as one on the way.
+        bool stopped = _low ? owner.Press().Stopped && !owner.IsHeldUpWhereTheyStand
+            : owner.MoveDownUnderGravity(keepsSpeedWhenStopped: true).Blocked;
         if (stopped)
         {
             // Stopped up or down, the player is left with no way up or down at all, not falling: adrift, for as long

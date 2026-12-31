@@ -57,7 +57,7 @@ public abstract partial class PlayerState : State<Player>
     public const string ChangingPostureMoves = "changing_posture";
 
     /// <inheritdoc/>
-    public override string Name => this is IModded ? GetType().BaseType!.Name : base.Name;
+    public override string Name => this is IModded modded ? modded.OverriddenName : base.Name;
 
     /// <summary>The player has come into the state.</summary>
     /// <param name="owner">The player.</param>
@@ -184,12 +184,13 @@ public abstract partial class PlayerState : State<Player>
     /// lets them go.
     /// </summary>
     /// <param name="owner">The player set down.</param>
+    /// <param name="fallsPlain">Whether a fall begins in the plain stance, whatever is held (<see cref="FallingState"/>).</param>
     /// <returns>Standing, or falling where no ground was met.</returns>
-    protected virtual PlayerState SetDown(Player owner)
+    protected virtual PlayerState SetDown(Player owner, bool fallsPlain = false)
     {
         ArgumentNullException.ThrowIfNull(owner);
         if (!owner.PressToGround() && !owner.IsHeldUpWhereTheyStand)
-            return FallingState.Of(owner, offFloor: true);
+            return FallingState.Of(owner, offFloor: true, begunPlain: fallsPlain);
         owner.Land(Pixels.Zero);
         return StandingState.Of(owner);
     }

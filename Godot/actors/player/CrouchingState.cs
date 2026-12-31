@@ -49,7 +49,7 @@ public partial class CrouchingState : PlayerState
         if (owner.JumpPressed)
             return owner.CanTakeForm(owner.FormOr(Player.Jumping), aroundMiddle: true) ? JumpingState.Of(owner) : PlainCrouch(owner);
         if (input.IsHeld(owner.ActionAhead))
-            return owner.CanTakeForm(Player.Standing) ? StandingState.Of(owner) : PlainCrouch(owner);
+            return owner.CanTakeForm(Player.Standing) ? StandingState.Of(owner, keepsStill: owner.Decides(PlayerDecisions.LandingHoldsStill)) : PlainCrouch(owner);
         return owner.Aim == Aim.Forward ? null : this;
     }
 

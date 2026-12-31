@@ -50,11 +50,13 @@ public partial class RunningState : PlayerState
         owner.StepDash(owner.DashIsHeld && !owner.IsHinderedByLiquid);
         owner.Steer(owner.Moves(RunningMoves));
         MoveResult across = owner.MoveAcross();
-        if (!owner.PressToGround())
-            return FallingState.Of(owner, offFloor: true);
+        bool grounded = owner.PressToGround();
 
-        // A wall has already brought everything across to rest: the runner stands against it.
-        return across.Blocked ? owner.StoppedByWall() : null;
+        // A wall has already brought everything across to rest: the runner stands against it, with ground found under
+        // them or not, as the cartridge takes its stop at a wall before a fall; what they stand in then finds the fall.
+        if (across.Blocked)
+            return owner.StoppedByWall();
+        return grounded ? null : FallingState.Of(owner, offFloor: true);
     }
 
     /// <summary>

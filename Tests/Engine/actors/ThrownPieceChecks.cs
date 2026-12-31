@@ -33,11 +33,12 @@ public sealed class ThrownPieceChecks
         Effect piece = Effect.Thrown(Looping(), PixelPosition.FromWhole(100, 40), new PixelVelocity(Whole(2), Whole(-3)), new Flight(Whole(1), LastsUpdates: 5));
         Expect.True(world.Room.Spawn(piece));
 
-        world.Step(3);
+        // Left between updates, it is left on the one to come, and first flies on the update after, as an effect does.
+        world.Step(4);
         Expect.Equal(PixelPosition.FromWhole(106, 34), piece.Position);
 
-        // Its sixth update is one more than it lasts: it is gone then, and moves no more.
-        world.Step(6);
+        // Its sixth update of flight is one more than it lasts: it is gone then, and moves no more.
+        world.Step(5);
         Expect.Equal(PixelPosition.FromWhole(112, 37), piece.Position);
     }
 
@@ -51,7 +52,8 @@ public sealed class ThrownPieceChecks
         IReadOnlyList<Effect> pieces = Effect.ThrowAll(world.Room, Looping(), PixelPosition.FromWhole(100, 40), speeds, new Flight(Whole(1)));
 
         Expect.Equal(3, pieces.Count);
-        world.Step(2);
+        // Thrown between updates, they first fly on the second.
+        world.Step(3);
         Expect.Equal(PixelPosition.FromWhole(98, 37), pieces[0].Position);
         Expect.Equal(PixelPosition.FromWhole(102, 37), pieces[1].Position);
         Expect.Equal(PixelPosition.FromWhole(100, 35), pieces[2].Position);

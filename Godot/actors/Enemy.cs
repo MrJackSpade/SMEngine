@@ -96,6 +96,13 @@ public abstract partial class Enemy : Node2D, IRoomEntity, IHittable, IMeetsShot
     /// <summary>Whether it stops behaving while it flashes from being hurt.</summary>
     public virtual bool StunnedWhileHurt { get; private set; } = true;
 
+    /// <summary>
+    /// Whether a hurt that stuns it leaves it the rest of the turn the hit lands on, holding it from the turn after: for a
+    /// kind that tries the player's shots itself, as the first thing it does, and goes on with its turn once one has
+    /// hurt it. The hurt ends when it would have. No enemy does unless its kind says so.
+    /// </summary>
+    protected virtual bool HurtSparesTheTurnItLandsOn => false;
+
     /// <summary>The room it is in; null until it has entered one.</summary>
     private Room? _room;
 
@@ -166,6 +173,13 @@ public abstract partial class Enemy : Node2D, IRoomEntity, IHittable, IMeetsShot
 
     /// <summary>The room it is in.</summary>
     public virtual Room Room => _room ?? throw new InvalidOperationException($"The enemy \"{Name}\" is not in a room.");
+
+    /// <summary>
+    /// Its id (#5936): 32 bits, the same in every game played with the same mods, so that one game can name it to another. The low
+    /// 16 bits are the thing placed in the world it is, or was made from in play; the high 16 which thing made from that it is, 0
+    /// for the placed thing itself. -1 while it is in no room, or one of no world.
+    /// </summary>
+    public virtual long Id => _room?.IdOf(this) ?? WorldIds.None;
 
     /// <summary>Its health.</summary>
     public virtual Health Health => _health ?? throw new InvalidOperationException($"The enemy \"{Name}\" is not in a room.");
@@ -573,6 +587,7 @@ public abstract partial class Enemy : Node2D, IRoomEntity, IHittable, IMeetsShot
         bool hadTurn = _hadTurn;
         _hadTurn = true;
         bool settlesHits = !unhittableAtStart && (hadTurn || !Room.Definition.PlayRules.EnemyTakesNoHitsOnFirstTurn);
+        bool hurtAtStart = _hurt;
         if (settlesHits && !SettlesHitsAfterActing && !SettleHits())
             return;
 
@@ -583,11 +598,12 @@ public abstract partial class Enemy : Node2D, IRoomEntity, IHittable, IMeetsShot
             MoveAcrossBy(_knockedBackBy);
         }
 
-        // A hurt stops its behaviour from the turn the hit lands on, and holds off a status's time meanwhile. A
+        // A hurt stops its behaviour from the turn the hit lands on, or the turn after where its kind says so (see
+        // HurtSparesTheTurnItLandsOn), and holds off a status's time meanwhile. A
         // status holds the turn that finds its time run out, or finds that it no longer lasts, and ends with it;
         // on any other turn its time runs down. Being frozen ends the hurt's flash. A freeze whose time runs out on
         // this turn lets its body go at once: it holds the enemy still until it ends, but blocks no more.
-        bool heldByHurt = StunnedWhileHurt && _hurt;
+        bool heldByHurt = StunnedWhileHurt && _hurt && (hurtAtStart || !HurtSparesTheTurnItLandsOn);
         bool heldByStatus = false;
         if (!heldByHurt && Status.Length > 0)
         {

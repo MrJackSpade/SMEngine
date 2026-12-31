@@ -38,6 +38,15 @@ public sealed class Hold
     /// <summary>The hit it saps the player with as it drains them; none for a hold that does not drain.</summary>
     public Hit? Drain { get; init; }
 
+    /// <summary>
+    /// Whether it only locks the player out of their controls, as the cartridge's Yapping Maw turns her input off
+    /// ($A8:A7B6) and leaves the rest of her to run: their input is locked from their state as it takes them
+    /// (<see cref="Player.LockInputFromState"/>), and given back as it lets go ($A8:A6A3); a hurt while only such holds
+    /// have them knocks them back out of being held (<see cref="Player.IsOnlyLockedOut"/>), their input still locked
+    /// until the knockback's throw runs out, and the holder goes on keeping them where it means to until it lets go.
+    /// </summary>
+    public bool OnlyLocksOut { get; init; }
+
     /// <summary>How many updates pass from one drain to the next.</summary>
     public int DrainEvery { get; init; } = 1;
 
@@ -116,9 +125,13 @@ public sealed class Hold
             return;
         Held = null;
 
-        // One whom another hold still has stays held: the last hold to let go gives them back control.
+        // One whom another hold still has stays held: the last hold to let go gives them back control, only while they
+        // are still held, since whatever has since taken them over, as a knockback out of a hold that only locks them
+        // out, gives it back itself.
         bool stillHeld = player.NoteLetGoBy(this);
-        if (!stillHeld && (_asTheyAre ? player.State is HeldState : !player.IsDying))
+        if (!stillHeld && OnlyLocksOut)
+            player.UnlockInputToState();
+        if (!stillHeld && player.State is HeldState && (_asTheyAre || !player.IsDying))
             player.Release();
         LetGoOf?.Invoke();
     }
@@ -143,5 +156,7 @@ public sealed class Hold
             throw new InvalidOperationException("A hold that holds the player cannot take them again.");
         (Held, _struggles, _held, _asTheyAre) = (player, 0, 0, false);
         player.NoteHeldBy(this);
+        if (OnlyLocksOut)
+            player.LockInputFromState();
     }
 }

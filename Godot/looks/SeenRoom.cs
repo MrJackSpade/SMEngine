@@ -96,6 +96,13 @@ public sealed partial class SeenRoom : IViewOf
     [ForMods]
     private LookColour? ColourAt(double x, double y) => _room.Terrain.ColourShownAt((int)Math.Floor(x), (int)Math.Floor(y)) is { } colour ? LookColour.Of(colour) : null;
 
+    /// <summary>The id of the block at the pixel <paramref name="x"/>, <paramref name="y"/> of the room (#5937), as a block a look is told broke is named to another game; -1 in a room of no world.</summary>
+    /// <param name="x">How far across the room the pixel is.</param>
+    /// <param name="y">How far down the room it is.</param>
+    /// <returns>The id.</returns>
+    [ForMods]
+    private long BlockId(double x, double y) => _room.BlockIdOfPixel((int)Math.Floor(x), (int)Math.Floor(y));
+
     /// <summary>
     /// The picture the room's tile at a pixel is drawn with now, by its path, a tile's size, which a pen draws as it is
     /// (<c>pen:picture_part</c>): a tile whose pictures turn, as falling sand's do, the one it shows now. Empty outside the room or

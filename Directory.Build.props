@@ -1,0 +1,9 @@
+<Project>
+  <!-- What every project of the engine, and of a game built on it (its own Directory.Build.props imports this), builds with. -->
+  <ItemGroup Condition=" !$(MSBuildProjectDirectory.Replace('\', '/').Contains('/Generators/')) and !$(MSBuildProjectDirectory.Replace('\', '/').Contains('/Analyzers/')) ">
+    <!-- No reflection, anywhere: the owner's order, 2026-12-30, "I wanted ALL reflection banned", and "The only thing that would
+         be allowed to use reflection is other code analyzers". The compiler extensions, under Generators and Analyzers, are not
+         given it; the analyzer passes over any project that builds against the compiler. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Shared/Analyzers/Reflection/Engine.Reflection.Analyzer.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

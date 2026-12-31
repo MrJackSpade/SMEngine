@@ -35,6 +35,9 @@ public partial class TurningState : PlayerState
     /// <summary>The state the turn leads to, where that is not standing or the crouch it was made in.</summary>
     private readonly PlayerState? _then;
 
+    /// <summary>The way the player aimed as the update the turn began on began, which the cartridge's turn takes its pose by.</summary>
+    public virtual Aim BegunAiming { get; private set; }
+
     /// <summary>Whether the player turns crouched.</summary>
     public virtual bool Crouched { get; }
 
@@ -53,6 +56,7 @@ public partial class TurningState : PlayerState
     /// <inheritdoc/>
     public override void Enter(Player owner)
     {
+        BegunAiming = owner.AimAsUpdateBegan;
         TakesJump = Crouched || _then is not null || !owner.Values.JumplessTurnAims.Contains(owner.Aim);
         owner.TurnAround();
         _left = PictureCount.Begin(owner, owner.TurnPicturesFor(this));
@@ -69,7 +73,7 @@ public partial class TurningState : PlayerState
             return owner.Input.AnyHeld ? this : null;
         if (owner.JumpPressed && TakesJump)
             return JumpingState.Of(owner);
-        return owner.Intent != 0 && (owner.Intent > 0) == (owner.Facing == Facing.Right) ? this : null;
+        return owner.TurnIsKeptByTheWayHeld && owner.Intent != 0 && (owner.Intent > 0) == (owner.Facing == Facing.Right) ? this : null;
     }
 
     /// <inheritdoc/>

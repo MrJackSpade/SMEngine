@@ -30,8 +30,22 @@ public partial class StandingState : PlayerState
     /// (<see cref="FormAsked.Unfitted"/>), as something of the game's that stands them outright asks.
     /// </param>
     /// <param name="holdsStill">Whether the player holds still on the first update they settle.</param>
-    public StandingState(PictureCount settling = default, bool takenWhereTheyAre = false, bool holdsStill = false) =>
-        (_settling, _takenWhereTheyAre, _holdsStill, _landedHoldingStill, MovedSettling) = (settling, takenWhereTheyAre, holdsStill, holdsStill, settling.IsRunning);
+    /// <param name="keepsStill">
+    /// Whether the player makes no standing movement for as long as they stand aiming as they rose, as from a crouch where
+    /// a landing holds still (<see cref="PlayerDecisions.LandingHoldsStill"/>).
+    /// </param>
+    public StandingState(PictureCount settling = default, bool takenWhereTheyAre = false, bool holdsStill = false, bool keepsStill = false) =>
+        (_settling, _takenWhereTheyAre, _holdsStill, _landedHoldingStill, MovedSettling, _keepsStill) = (settling, takenWhereTheyAre, holdsStill, holdsStill, settling.IsRunning, keepsStill);
+
+    /// <summary>
+    /// Whether the player makes no standing movement for as long as they stand aiming as they rose: neither moved nor pressed
+    /// to the ground, nor moved by anything from outside. Redux's standing movement is left out while the pose two changes
+    /// back is a crouch's ($90:FA00), as it is for a landing's: so for as long as the pose a crouch stood them up into lasts.
+    /// </summary>
+    private readonly bool _keepsStill;
+
+    /// <summary>The aim they rose with, by which <see cref="_keepsStill"/> lasts; taken as their first update is asked.</summary>
+    private Aim? _aimRisen;
 
     /// <summary>
     /// Whether the player holds still on the first update they settle: they neither move nor are pressed to the ground, and
@@ -41,6 +55,18 @@ public partial class StandingState : PlayerState
 
     /// <summary>Whether the player is still settling from a landing.</summary>
     public virtual bool IsSettling => _settling.IsRunning;
+
+    /// <summary>Whether this update is the one they hold still on, landing (<see cref="PlayerDecisions.LandingHoldsStill"/>).</summary>
+    private bool _heldThisUpdate;
+
+    /// <summary>
+    /// Held still on the first update of settling, they are moved by nothing from outside either: the cartridge's landing that
+    /// holds still leaves out the standing movement, which is where what carries the player is added (Redux's $90:FA00).
+    /// </summary>
+    public override bool MovedFromOutside => !_heldThisUpdate;
+
+    /// <summary>Whether they stand as they rose, kept still, through this update (<see cref="_keepsStill"/>).</summary>
+    protected virtual bool KeptStill => _keepsStill && _aimRisen == _aimAsTheyStood;
 
     /// <summary>Whether they landed holding still (<see cref="PlayerDecisions.LandingHoldsStill"/>), which is not spent as the first update is.</summary>
     private readonly bool _landedHoldingStill;
@@ -90,6 +116,7 @@ public partial class StandingState : PlayerState
             return null;
 
         _aimAsTheyStood = owner.Aim;
+        _aimRisen ??= owner.Aim;
         owner.AimFromInput();
 
         // An aim taken up while settling ends the landing: the player stands aiming, and the landing's own end, with
@@ -135,7 +162,10 @@ public partial class StandingState : PlayerState
     {
         // Holding still on the first update of settling, nothing of standing's movement is made, and nothing of it ends: the
         // landing's own count goes on.
-        if (_holdsStill && _settling.IsRunning && !_aimEndsSettling)
+        _heldThisUpdate = (_holdsStill && _settling.IsRunning && !_aimEndsSettling) || KeptStill;
+        if (_heldThisUpdate && KeptStill)
+            return null;
+        if (_heldThisUpdate)
         {
             _holdsStill = false;
             MovedSettling = true;

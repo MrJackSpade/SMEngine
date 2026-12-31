@@ -541,6 +541,8 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
         {
             if (_stage?.Page is { } page)
                 DrawPage(page with { View = new LookRect(view.Position.X, view.Position.Y, view.Size.X, view.Size.Y) });
+            else if (_stage?.Map is { } map)
+                DrawMap(map);
             else
                 DrawFrame();
         }
@@ -681,6 +683,51 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
     [ForMods]
     private bool BaseDraws() => (_call ?? throw new InvalidOperationException("base_draws is called only within a draw_ function, which takes the place of the next one down.")).BaseDraws();
 
+    /// <summary>The pictures drawn again from their keys so far, by the keys' text, each read once.</summary>
+    private readonly Dictionary<string, SeenPicture.PictureKey> _keys = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The picture a seen picture's key names (#5929), drawn again from this game's assets with its top left pixel at
+    /// <paramref name="x"/>, <paramref name="y"/> in the room, as a picture another player's game showed is: a pen draws it as it
+    /// draws any seen picture (<c>pen:picture_seen</c>).
+    /// </summary>
+    /// <param name="key">The seen picture's key.</param>
+    /// <param name="x">How far across the room its left edge is drawn.</param>
+    /// <param name="y">How far down the room its top edge is drawn.</param>
+    /// <returns>The picture.</returns>
+    [ForMods]
+    private SeenPicture PictureOf(string key, int x, int y)
+    {
+        if (!_keys.TryGetValue(key, out SeenPicture.PictureKey? read))
+            _keys[key] = read = SeenPicture.PictureKey.Read(key);
+        return SeenPicture.FromKey(((World.Room)Room.Seen).Content, read, x, y);
+    }
+
+    /// <summary>What the mod's online code or one of its looks shares under <paramref name="key"/> (#5927); none for nothing.</summary>
+    /// <param name="key">The key.</param>
+    /// <returns>What is shared.</returns>
+    [ForMods]
+    private string? Shared(string key) => SharedHere.GetValueOrDefault(key);
+
+    /// <summary>
+    /// Shares <paramref name="value"/> under <paramref name="key"/> with the mod's online code and its other looks (#5927), as what
+    /// the look sees is shared for the online code to send.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="value">What is shared; none to share nothing under it.</param>
+    [ForMods]
+    private void Share(string key, string? value)
+    {
+        if (value is null)
+            SharedHere.Remove(key);
+        else
+            SharedHere[key] = value;
+    }
+
+    /// <summary>What the look's mod shares between its online code and its looks, found by the folder its files are laid from.</summary>
+    private Dictionary<string, string> SharedHere => _session.Online.SharedBy(_session.Mods,
+        _session.Content.LaidFolderOf(_folder + LookFile.Name) ?? throw new InvalidOperationException("The look is laid from no mod's folder."));
+
     /// <summary>The look's pass of the name its data gives it.</summary>
     /// <param name="name">The pass's name in the look's data.</param>
     /// <returns>The pass.</returns>
@@ -768,6 +815,11 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
     /// <param name="page">The page, as it is now.</param>
     [AsksMods("draw_page")]
     private partial void DrawPage(HudPage page);
+
+    /// <summary>For a look of the pause screen's map page, a frame of the page is about to be shown, and it draws over the map, as marks of places on it (#5932).</summary>
+    /// <param name="map">The map, as it lies now.</param>
+    [AsksMods("draw_map")]
+    private partial void DrawMap(SeenPauseMap map);
 
     /// <summary>
     /// Has a sound heard from its start, in place of any the look played before it that still sounds, at the volume the player set for

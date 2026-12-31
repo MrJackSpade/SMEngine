@@ -18,6 +18,9 @@ public sealed class TimelinePlayer
     /// <summary>The timeline that begins, from its first step, where the step it is on ends; null for this one's own next step.</summary>
     private FrameTimeline? _followedBy;
 
+    /// <summary>The step the timeline set to follow goes on from (<see cref="FollowAfterHolding(FrameTimeline, int, int)"/>).</summary>
+    private int _followFrom;
+
     /// <summary>Whether another timeline begins where the step it is on ends (<see cref="FollowWith"/>).</summary>
     public bool IsFollowed => _followedBy is not null;
 
@@ -99,7 +102,7 @@ public sealed class TimelinePlayer
         ArgumentNullException.ThrowIfNull(timeline);
         if (!IsOver && !IsAtStepStart)
         {
-            _followedBy = timeline;
+            (_followedBy, _followFrom) = (timeline, 0);
             return;
         }
 
@@ -133,11 +136,23 @@ public sealed class TimelinePlayer
     /// </summary>
     /// <param name="timeline">What begins once the hold is over.</param>
     /// <param name="updates">How many updates the picture showing is held, at least 1.</param>
-    public void FollowAfterHolding(FrameTimeline timeline, int updates)
+    public void FollowAfterHolding(FrameTimeline timeline, int updates) => FollowAfterHolding(timeline, updates, 0);
+
+    /// <summary>
+    /// Has <paramref name="timeline"/> go on from its step <paramref name="fromStep"/> once what is showing has been held
+    /// <paramref name="updates"/> more updates, whatever time its step had left, as <see cref="FollowAfterHolding(FrameTimeline, int)"/>
+    /// does from its first: from past its last step, it is over once the hold is.
+    /// </summary>
+    /// <param name="timeline">What goes on once the hold is over.</param>
+    /// <param name="updates">How many updates the picture showing is held, at least 1.</param>
+    /// <param name="fromStep">The step it goes on from, counted from 0; the number of its steps for none.</param>
+    public void FollowAfterHolding(FrameTimeline timeline, int updates, int fromStep)
     {
         ArgumentNullException.ThrowIfNull(timeline);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(updates);
-        (_followedBy, _updatesLeft, _pendingCues) = (timeline, updates, []);
+        ArgumentOutOfRangeException.ThrowIfNegative(fromStep);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(fromStep, timeline.Steps.Count);
+        (_followedBy, _followFrom, _updatesLeft, _pendingCues) = (timeline, fromStep, updates, []);
         (IsOver, IsAtStepStart) = (false, false);
     }
 
@@ -181,8 +196,11 @@ public sealed class TimelinePlayer
     {
         if (_followedBy is { } next)
         {
-            (Timeline, _followedBy) = (next, null);
-            Begin(0);
+            (Timeline, _followedBy, int from, _followFrom) = (next, null, _followFrom, 0);
+            if (from < Timeline.Steps.Count)
+                Begin(from);
+            else
+                IsOver = true;
         }
         else if (StepIndex + 1 < Timeline.Steps.Count)
             Begin(StepIndex + 1);

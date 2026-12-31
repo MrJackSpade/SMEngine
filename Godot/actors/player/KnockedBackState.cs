@@ -136,9 +136,10 @@ public partial class KnockedBackState : PlayerState
     /// once more as one on the ground is, by as far as the throw last set out to carry them across, whatever a wall
     /// then left of their speed, and a pixel more; and stand if that met ground, or fall. The press is already a
     /// fall's, from rest, and like any fall it has landed where it leaves their feet in something that holds them up
-    /// without being solid, as the surface of quicksand does.
+    /// without being solid, as the surface of quicksand does. A fall begins in the plain stance, whatever is held, as the
+    /// cartridge's knockback ends in the plain falling pose ($90:DE48).
     /// </summary>
     /// <param name="owner">The player the throw has let go.</param>
-    public override PlayerState? Move(Player owner) => SetDown(owner);
+    public override PlayerState? Move(Player owner) => SetDown(owner, fallsPlain: true);
 
 }

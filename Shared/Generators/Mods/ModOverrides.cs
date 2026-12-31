@@ -512,6 +512,9 @@ public sealed partial class ModApiGenerator
         code.AppendLine($"    string global::Engine.Mods.IModded.ModKind => \"{kind.Name}\";");
         code.AppendLine();
         code.AppendLine("    /// <inheritdoc/>");
+        code.AppendLine($"    string global::Engine.Mods.IModded.OverriddenName => \"{type.Name}\";");
+        code.AppendLine();
+        code.AppendLine("    /// <inheritdoc/>");
         code.AppendLine("    global::Engine.Mods.ModPart? global::Engine.Mods.IModded.Code => _modSide.Part;");
         code.AppendLine();
         code.AppendLine("    /// <inheritdoc/>");

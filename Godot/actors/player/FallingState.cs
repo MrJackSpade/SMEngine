@@ -40,12 +40,20 @@ public partial class FallingState : PlayerState
     /// <summary>Whether the player walked off a floor into this fall, and so begins it from rest.</summary>
     private readonly bool _offFloor;
 
+    /// <summary>Whether the fall begins in the plain stance, aiming level with the arm at rest, whatever is held.</summary>
+    private readonly bool _begunPlain;
+
     /// <summary>A fall.</summary>
     /// <param name="offFloor">
     /// Whether the player has walked off a floor, and so falls from rest unless they are rising or keep their speed
     /// off a floor (<see cref="PlayerDecisions.FallKeepsSpeedOffFloor"/>).
     /// </param>
-    public FallingState(bool offFloor = false) => _offFloor = offFloor;
+    /// <param name="begunPlain">
+    /// Whether the fall begins in the plain stance, aiming level with the arm at rest, whatever is held, as a knockback's
+    /// end puts the player ($90:DE48): the stance the input asks for is then the first change of stance, on the fall's
+    /// next update, and sets the steering afresh by the dash as it is then.
+    /// </param>
+    public FallingState(bool offFloor = false, bool begunPlain = false) => (_offFloor, _begunPlain) = (offFloor, begunPlain);
 
     /// <inheritdoc/>
     public override FormAsked? EntersIn(Player owner) => new FormAsked(AirStance.FormFor(owner, Player.Falling), AroundMiddle: true);
@@ -65,7 +73,7 @@ public partial class FallingState : PlayerState
                 owner.FallFromRest();
         }
         owner.SteerAfresh();
-        _stanceEntered = AirStance.Of(owner, forwardCounts: false);
+        _stanceEntered = _begunPlain ? new AirStance(Aim.Forward, AirArm.AtRest) : AirStance.Of(owner, forwardCounts: false);
     }
 
     /// <inheritdoc/>
@@ -74,7 +82,8 @@ public partial class FallingState : PlayerState
         // The stance held as the update begins decides how its input is read.
         bool armOutOrAimingDown = owner.Aim == Aim.Down || (owner.Aim == Aim.Forward && Arm == AirArm.Out);
         _aimsBeforeTurning = armOutOrAimingDown && owner.Decides(PlayerDecisions.FallAimsBeforeTurning)
-            && (owner.Input.IsHeld(GameAction.Down) ? !owner.TurnsFallingWithDownHeld : owner.Input.IsHeld(GameAction.Up));
+            && (owner.Input.IsHeld(GameAction.Down) ? !owner.TurnsFallingWithDownHeld
+                : owner.Input.IsHeld(GameAction.Up) || owner.HoldsAimReadBeforeBehindFalling);
 
         // Aiming straight down, the command to roll up (a scheme's for the down direction pressed afresh, #5254) takes
         // the low form in the air, where the player may take it, before anything else the input asks.

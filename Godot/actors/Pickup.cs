@@ -24,6 +24,13 @@ public partial class Pickup : Node2D, IRoomEntity, IHoldsPlace, Core.ISoundSourc
     /// <summary>The room it lies in; null until it has entered one.</summary>
     private Room? _room;
 
+    /// <summary>
+    /// Its id (#5936): 32 bits, the same in every game played with the same mods, so that one game can name it to another. The low
+    /// 16 bits are the thing placed in the world it is, or was made from in play; the high 16 which thing made from that it is, 0
+    /// for the placed thing itself. -1 while it is in no room, or one of no world.
+    /// </summary>
+    public virtual long Id => _room?.IdOf(this) ?? WorldIds.None;
+
     /// <summary>The updates left before its time runs out.</summary>
     private Countdown _left;
 

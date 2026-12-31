@@ -104,6 +104,30 @@ public partial class Terrain
     }
 
     /// <summary>
+    /// Breaks every intact block in the tile at <paramref name="column"/>, <paramref name="row"/>, whatever breaks it, as one
+    /// broken in another game played online with this one is broken here (#5937): each as a hit that breaks it would, its fact
+    /// recorded and its sound heard, and standing in the way until the terrain's own step. A block that reacts by a room object
+    /// it raises is not broken where the room has no place free for one, as a hit would not break it. Returns the blocks broken.
+    /// </summary>
+    /// <param name="column">The tile's column.</param>
+    /// <param name="row">The tile's row.</param>
+    public IReadOnlyList<Block> BreakTile(int column, int row)
+    {
+        var broken = new List<Block>();
+        foreach (Block block in BlocksIn(new PixelRect(column * TileSize, row * TileSize, TileSize, TileSize)))
+        {
+            if (!Places.TakeFor(block))
+                continue;
+            block.Break(standsYet: true);
+            NoteBroken(block, null);
+            broken.Add(block);
+            _changedSinceShown.UnionWith(TilesOf(block.Rect));
+        }
+
+        return broken;
+    }
+
+    /// <summary>
     /// Lands a hit on the second block of the tile at <paramref name="column"/>, <paramref name="row"/>: the block
     /// the layout gives the tile beside its own (<see cref="TerrainLayout.SecondBlocks"/>), if any, and if the hit
     /// breaks it. No plain hit lands there: only what asks for it by this. Each such hit sets off a reaction of its

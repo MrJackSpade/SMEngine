@@ -80,6 +80,66 @@ public sealed partial class SeenPicture
             (int)Math.Floor(corner.X), (int)Math.Floor(corner.Y), (int)size.X, (int)size.Y, SolidityOf(visual, room));
     }
 
+    /// <summary>
+    /// The picture <paramref name="key"/> names (<see cref="Key"/>, #5929), read through <paramref name="content"/>, with its top
+    /// left pixel at <paramref name="x"/>, <paramref name="y"/> in the room and wholly solid: another game's picture drawn again
+    /// from this one's assets.
+    /// </summary>
+    /// <param name="content">The library its file is read through.</param>
+    /// <param name="key">What the picture is and how it was shown.</param>
+    /// <param name="x">How far across the room its left edge is drawn, as the seen picture's <c>x</c> gives it.</param>
+    /// <param name="y">How far down the room its top edge is drawn, as the seen picture's <c>y</c> gives it.</param>
+    internal static SeenPicture FromKey(ContentLibrary content, PictureKey key, int x, int y)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(key);
+        ContentLibrary.ShownPicture shown = content.Shown(key.Picture, key.Swaps, key.Mirrored, key.Tilt, key.Bend);
+        return new SeenPicture(content, key.Picture, key.Swaps, key.Mirrored, tilt: 0, key.Bend, x, y, shown.Width, shown.Height, 1) { _keyTilt = key.Tilt };
+    }
+
+    /// <summary>The tilt of a picture drawn again from its key, which its place already allows for; 0 for one seen.</summary>
+    private int _keyTilt;
+
+    /// <summary>What a picture's key (<see cref="Key"/>) says, read once and kept by its text, so that a limb's shape is the one array each time it is drawn again.</summary>
+    /// <param name="Picture">The picture, by its path.</param>
+    /// <param name="Swaps">How its colours were changed.</param>
+    /// <param name="Mirrored">Whether it was mirrored.</param>
+    /// <param name="Tilt">How far it was turned.</param>
+    /// <param name="Bend">The limb of it bent, and where its top left lay; none where it was drawn whole.</param>
+    internal sealed record PictureKey(string Picture, IReadOnlyList<ColourSwap> Swaps, bool Mirrored, int Tilt, (PictureBend Limb, Vector2I Offset)? Bend)
+    {
+        /// <summary>The key <paramref name="text"/> is.</summary>
+        /// <param name="text">A seen picture's key.</param>
+        /// <exception cref="ArgumentException">It is no picture's key.</exception>
+        public static PictureKey Read(string text)
+        {
+            var data = new Engine.Values.PictureKeyData();
+            try
+            {
+                data.Deserialize(text);
+            }
+            catch (Engine.Json.JsonReadException wrong)
+            {
+                throw new ArgumentException($"\"{text}\" is no picture's key: {wrong.Message}", wrong);
+            }
+
+            (PictureBend, Vector2I)? bend = data.Bend is not { } bent ? null
+                : (new PictureBend(Point(bent.Joint), Corners(bent.Limb), (float)bent.Angle,
+                    bent.From is { } from ? new PictureLimb(from.Picture, Point(from.Joint), Corners(from.Limb), from.Mirrored) : null, bent.Behind, bent.Leans),
+                    bent.Offset is [int across, int down] ? new Vector2I(across, down) : throw new ArgumentException("A picture's key gives a bend's offset as two whole numbers."));
+            return new PictureKey(data.Picture, [.. data.Swaps.Select(static swap => new ColourSwap(Color.FromHtml(swap.From), Color.FromHtml(swap.To), swap.Region))], data.Mirrored, data.Tilt, bend);
+        }
+
+        /// <summary>A place a key gives as two numbers.</summary>
+        private static Vector2 Point(List<double> place) =>
+            place is [double across, double down] ? new Vector2((float)across, (float)down) : throw new ArgumentException("A picture's key gives a place as two numbers.");
+
+        /// <summary>The corners a key gives, across and down by turns.</summary>
+        private static Vector2[] Corners(List<double> corners) => corners.Count % 2 == 0
+            ? [.. Enumerable.Range(0, corners.Count / 2).Select(at => new Vector2((float)corners[2 * at], (float)corners[2 * at + 1]))]
+            : throw new ArgumentException("A picture's key gives a shape's corners across and down by turns.");
+    }
+
     /// <summary>How solid <paramref name="visual"/> is shown in <paramref name="room"/>: its own share, and that of each thing it is held in up to the room, a group drawn as one picture having one of its own.</summary>
     private static double SolidityOf(ActorVisual visual, World.Room room)
     {
@@ -94,7 +154,7 @@ public sealed partial class SeenPicture
     }
 
     /// <summary>It as the game showed it: its colours changed, a limb of it turned, and turned and mirrored as it was.</summary>
-    internal ContentLibrary.ShownPicture Shown => _content.Shown(_picture, _swaps, _mirrored, _tilt, _bend);
+    internal ContentLibrary.ShownPicture Shown => _content.Shown(_picture, _swaps, _mirrored, _tilt + _keyTilt, _bend);
 
     /// <summary>Where its top left pixel was drawn in the room, and its size: what a pen draws it over.</summary>
     internal Rect2 Place => new(_x, _y, _width, _height);
@@ -126,6 +186,38 @@ public sealed partial class SeenPicture
     /// <summary>Whether it was drawn mirrored left to right.</summary>
     [ForMods]
     private bool Mirrored => _mirrored;
+
+    /// <summary>
+    /// What the picture is and how it was shown, as text, and not its pixels (#5929): its file, how its colours were changed, its
+    /// mirroring and turn and the limb of it bent. A look draws it again from this, where <c>x</c> and <c>y</c> say
+    /// (<c>look:picture_of</c>), from the assets of whatever game it is drawn in, as a picture of another player's game is.
+    /// </summary>
+    [ForMods]
+    private string Key
+    {
+        get
+        {
+            var data = new Engine.Values.PictureKeyData
+            {
+                Picture = _picture, Mirrored = _mirrored, Tilt = _tilt + _keyTilt,
+                Swaps = [.. _swaps.Select(static swap => new Engine.Values.ColourSwapKeyData { From = swap.From.ToHtml(false), To = swap.To.ToHtml(true), Region = swap.Region })],
+            };
+            if (_bend is ({ } limb, Vector2I offset))
+            {
+                data.Bend = new Engine.Values.PictureBendKeyData
+                {
+                    Joint = [limb.Joint.X, limb.Joint.Y], Limb = [.. limb.Limb.SelectMany(static corner => (double[])[corner.X, corner.Y])], Angle = limb.Angle,
+                    Behind = limb.Behind, Leans = limb.Leans, Offset = [offset.X, offset.Y],
+                    From = limb.From is { } from ? new Engine.Values.PictureLimbKeyData
+                    {
+                        Picture = from.Picture, Joint = [from.Joint.X, from.Joint.Y], Limb = [.. from.Limb.SelectMany(static corner => (double[])[corner.X, corner.Y])], Mirrored = from.Mirrored,
+                    } : null,
+                };
+            }
+
+            return data.Serialize();
+        }
+    }
 
     /// <summary>
     /// Each of its pixels drawn, where it was drawn in the room and its colour as shown, in one list: row by row from its top,

@@ -158,7 +158,7 @@ public sealed partial class TouchLayout
     /// Where the player put each touch control of each scheme, by its scheme's name and the control's
     /// (<c>SCHEME:control</c>): its place and its width, written <c>x y width</c>.
     /// </summary>
-    [Configuration("Touch:Places", Key = "ControlSettings:TouchPlaces")]
+    [Configuration("Touch:Places", Key = "ControlSettings:TouchPlaces", Order = 30)]
     private partial IReadOnlyDictionary<string, string> TouchPlaces { get; set; }
 
     /// <summary>What a control's place is kept under among the places, so that each scheme's are its own.</summary>

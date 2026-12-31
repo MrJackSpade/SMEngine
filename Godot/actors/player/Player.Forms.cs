@@ -221,6 +221,11 @@ public abstract partial class Player
 
         if (taken is null)
             return States.Current;
+
+        // A landing answered with another form, as the crouch where there is no room to stand, leaves the speed it came
+        // down at: the cartridge's change of pose for want of room clears nothing of it, as its landing does.
+        if (!_landedThisUpdate.IsZero)
+            BeGivenSpeed(Velocity.WithY(_landedThisUpdate));
         PlayerState instead = StateFor(taken);
         if (States.Current.GetType() != instead.GetType())
             return instead;

@@ -38,9 +38,15 @@ public sealed class LookPassChecks
         Expect.Equal(2, PicturesOf(trail).Count());
         Expect.True(Drawn(trail).All(shader => shader.GetShaderParameter("pass_round").VariantType == Variant.Type.Nil), "a pass without rounds is told no round");
 
+        // A pass not at rest still begins its first draw from a clear picture, never an undrawn viewport texture.
+        Expect.True(Drawn(settle)[0].GetShaderParameter("last").Obj is ImageTexture settleFirst && settleFirst.GetImage().IsInvisible(), "first draw with rounds reads a clear picture");
+        Expect.True(Drawn(trail)[0].GetShaderParameter("last").Obj is ImageTexture trailFirst && trailFirst.GetImage().IsInvisible(), "first draw without rounds reads a clear picture");
+
         // A frame of two updates draws twice as many rounds, making the pictures it lacks.
         Frame(world, updates: 2);
         Rounds(settle, 6, steps: 2);
+        Expect.True(Drawn(settle)[0].GetShaderParameter("last").Obj is ViewportTexture, "later draw with rounds reads what it drew");
+        Expect.True(Drawn(trail)[0].GetShaderParameter("last").Obj is ViewportTexture, "later draw without rounds reads what it drew");
         Expect.Equal(6, PicturesOf(settle).Count());
         Expect.Equal(1, Drawn(trail).Count);
         Expect.Equal(2, PicturesOf(trail).Count());

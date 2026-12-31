@@ -177,7 +177,7 @@ public partial class Effect : Node2D, IRoomEntity, IHoldsPlace, Ui.IRecoloured, 
     /// Something that shows nothing at <paramref name="at"/> and holds one of the room's places for what its enemies
     /// launch and leave until whoever made it takes it out of the room: the place a part of an enemy or a fitting of
     /// the room holds where a game counts those among them. With no place free it is not made
-    /// (<see cref="World.Room.Spawn(Node2D)"/> says so), and what it stands for goes without.
+    /// (<see cref="World.Room.Spawn(Node2D, IRoomEntity)"/> says so), and what it stands for goes without.
     /// </summary>
     /// <param name="at">Where in the room it is.</param>
     public static Effect HoldingPlace(PixelPosition at) =>

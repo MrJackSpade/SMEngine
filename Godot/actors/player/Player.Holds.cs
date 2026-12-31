@@ -242,6 +242,12 @@ public abstract partial class Player
     /// <summary>How many holds have the player now.</summary>
     public virtual int HoldsOnThem => _heldBy.Count;
 
+    /// <summary>
+    /// Whether the player is held only by holds that lock them out of their controls (<see cref="Hold.OnlyLocksOut"/>):
+    /// a hurt knocks them back as though nothing held them.
+    /// </summary>
+    public virtual bool IsOnlyLockedOut => State is HeldState && _heldBy.Count > 0 && _heldBy.TrueForAll(hold => hold.OnlyLocksOut);
+
     /// <summary>Notes that <paramref name="hold"/> has taken the player.</summary>
     /// <param name="hold">The hold, which has just begun.</param>
     internal virtual void NoteHeldBy(Hold hold) => _heldBy.Add(hold);

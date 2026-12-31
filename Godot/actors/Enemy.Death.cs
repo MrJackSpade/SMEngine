@@ -72,13 +72,13 @@ public abstract partial class Enemy
             LeftRemains = remains;
             if (replacement is not null)
                 remains.ReplaceWith(replacement, Room.Definition.PlayRules.SpentDropUpdates);
-            Room.Spawn(remains);
+            Room.Spawn(remains, from: this);
         }
         else
         {
             Pickup? pickup = Drop(_drops, Position);
             if (replacement is not null)
-                Room.SpawnLater(replacement, pickup is null ? [] : [pickup], Room.Definition.PlayRules.SpentDropUpdates);
+                Room.SpawnLater(replacement, pickup is null ? [] : [pickup], Room.Definition.PlayRules.SpentDropUpdates, from: this);
         }
 
         LetGoOfAll();
@@ -155,7 +155,7 @@ public abstract partial class Enemy
     protected virtual Effect LeaveEffect(string file, PixelPosition at, Standing? standing = null)
     {
         Effect effect = Effect.Of(FrameTimeline.Read(Room.Content, file), at, standing: standing);
-        Room.Spawn(effect);
+        Room.Spawn(effect, from: this);
         return effect;
     }
 

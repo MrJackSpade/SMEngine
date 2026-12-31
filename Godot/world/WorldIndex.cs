@@ -41,9 +41,9 @@ public sealed class WorldIndex
     private WorldIndex(
         Dictionary<ExitRef, AuthoredExit> exits, Dictionary<string, string> itemTypes, Dictionary<string, RoomPlace> places,
         Dictionary<string, (IReadOnlyList<Vector2I> Cells, Vector2I CellSize)> shapes, Dictionary<string, string> entryRooms,
-        Dictionary<string, string> itemRooms)
+        Dictionary<string, string> itemRooms, Dictionary<string, IReadOnlyList<string>> thingNames)
     {
-        (_exits, _itemTypes, _places, _shapes, _entryRooms, _itemRooms) = (exits, itemTypes, places, shapes, entryRooms, itemRooms);
+        (_exits, _itemTypes, _places, _shapes, _entryRooms, _itemRooms, _thingNames) = (exits, itemTypes, places, shapes, entryRooms, itemRooms, thingNames);
         Authored = new WorldLayout(
             exits.Values.ToDictionary(exit => exit.Ref, exit => exit.LeadsTo),
             new Dictionary<string, string>(itemTypes, StringComparer.Ordinal),
@@ -74,6 +74,15 @@ public sealed class WorldIndex
 
     /// <summary>Every room of the world, by its scene.</summary>
     public IReadOnlyCollection<string> Rooms => _places.Keys;
+
+    /// <summary>The names of every thing each room's file places, by the room's scene (<see cref="RoomOutline.ThingNames"/>).</summary>
+    private readonly Dictionary<string, IReadOnlyList<string>> _thingNames;
+
+    /// <summary>The names of every thing the file of the room <paramref name="room"/> places, in its order, each thing's parts after it (#5936).</summary>
+    /// <param name="room">The room's scene.</param>
+    /// <exception cref="InvalidOperationException">The world has no such room.</exception>
+    public IReadOnlyList<string> ThingNamesOf(string room) =>
+        _thingNames.TryGetValue(room, out IReadOnlyList<string>? names) ? names : throw new InvalidOperationException($"The world has no room {room}.");
 
     /// <summary>The place on the maps of the room of the scene <paramref name="room"/>, as its scene gives it.</summary>
     /// <param name="room">The name the world knows the room by, its file's path.</param>
@@ -274,10 +283,12 @@ public sealed class WorldIndex
         var itemsAt = new Dictionary<string, (string Room, string At)>(StringComparer.Ordinal);
         var mistakes = new List<Mistake>();
         var takenAway = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var thingNames = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (RoomOutline room in rooms)
         {
             places.Add(room.Scene, room.Place);
             takenAway.Add(room.Scene, room.TakenAway);
+            thingNames.Add(room.Scene, room.ThingNames);
             shapes.Add(room.Scene, (room.MapCells, room.MapCellSize));
             foreach (AuthoredExit exit in room.Exits)
                 exits.Add(exit.Ref, exit);
@@ -322,7 +333,7 @@ public sealed class WorldIndex
         if (mistakes.Count > 0)
             throw Unfit(mistakes, content);
         return new WorldIndex(exits, itemTypes, places, shapes, entryRooms,
-            itemsAt.ToDictionary(item => item.Key, item => item.Value.Room, StringComparer.Ordinal));
+            itemsAt.ToDictionary(item => item.Key, item => item.Value.Room, StringComparer.Ordinal), thingNames);
     }
 
     /// <summary>Where a room's file writes the thing named <paramref name="name"/>.</summary>

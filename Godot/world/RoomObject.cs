@@ -117,6 +117,13 @@ public abstract partial class RoomObject : Node2D, IRoomEntity, IPlaced, IReadsD
     /// <summary>Where it is, exactly.</summary>
     public new virtual PixelPosition Position { get; set; }
 
+    /// <summary>
+    /// Its id (#5936): 32 bits, the same in every game played with the same mods, so that one game can name it to another. The low
+    /// 16 bits are the thing placed in the world it is, or was made from in play; the high 16 which thing made from that it is, 0
+    /// for the placed thing itself. -1 while it is in no room, or one of no world.
+    /// </summary>
+    public virtual long Id => _room?.IdOf(this) ?? WorldIds.None;
+
     /// <summary>The room it is in.</summary>
     public virtual Room Room => _room ?? throw new InvalidOperationException($"The room object \"{Name}\" is not in a room.");
 

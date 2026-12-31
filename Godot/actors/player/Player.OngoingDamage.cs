@@ -42,8 +42,9 @@ public abstract partial class Player
         PixelRect body = BodyRect;
         // The bottom row of the body they have, as far down as the press would carry it in whole pixels.
         int row = body.Bottom - 1 + ((Position.Y + pressed).Whole - Position.Y.Whole);
-        // Only one standing still is held to the limit: one falling from rest goes down by the whole press.
-        foreach (Block under in IsFalling ? [] : Room.Terrain.BlocksIn(new PixelRect(body.Left, row, body.Width, 1)))
+        // Only one standing still is held to the limit: one falling from rest, or on the way up or down as a knockback
+        // keeps one, goes down by the whole press.
+        foreach (Block under in IsFalling || IsRising ? [] : Room.Terrain.BlocksIn(new PixelRect(body.Left, row, body.Width, 1)))
         {
             Pixels limit = under.Type.StandingLimit;
             if (under.Type.Contact == BlockContact.PullsDown && limit > Pixels.Zero && pressed > limit && ActsNow(under))

@@ -23,9 +23,12 @@ public sealed class ModClass
     /// <param name="make">Makes one, in no tree.</param>
     private ModClass(Func<GodotObject> make) => _make = make;
 
-    /// <summary>The class <typeparamref name="T"/>, whose constructors are kept in a game compiled ahead of time, as Godot finds them by name.</summary>
+    /// <summary>
+    /// The class <typeparamref name="T"/>. Godot finds its constructors by name; a game compiled ahead of time keeps them, as it
+    /// keeps the whole of the project's own assembly, which the generated classes are in (GodotProject.props).
+    /// </summary>
     /// <typeparam name="T">The generated class.</typeparam>
-    public static ModClass Of<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)] T>()
+    public static ModClass Of<T>()
         where T : GodotObject, new() => new(static () => new T());
 
     /// <summary>Makes a thing of the class, in no tree.</summary>

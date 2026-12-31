@@ -12,7 +12,8 @@ namespace Engine.Ui;
 /// the row the cursor stands on as it is opened, the first where it gives none; and where a list of its rows stands their
 /// names across, where they need more room than the look's own place leaves them; and
 /// whether it only tells the player something: it has no row to leave it by, and no press does anything on it but its own
-/// rows'; and the row going back from it comes to, where none opens it.
+/// rows'; and the row going back from it comes to, where none opens it; and whether its rows stand as a group on the page it
+/// is opened from, where that page is shown with its groups.
 /// </summary>
 /// <param name="Name">The name of its heading's words, the same in every language.</param>
 /// <param name="Heading">Those words in the player's language.</param>
@@ -28,7 +29,18 @@ namespace Engine.Ui;
 /// <param name="Names">How far across a list stands its rows' names, in the standard screen's pixels; null for the look's own place.</param>
 /// <param name="OnlyTells">Whether it has no row to leave it by, and only its own rows do anything.</param>
 /// <param name="BackTo">The row of the page it goes back to that the cursor is then on, from 0, for a page that no row opens, as one a button does; null where a row opens it.</param>
+/// <param name="Grouped">Whether its rows stand as a group under its heading on the page it is opened from, where that page is shown with its groups, in place of the row that opens it.</param>
 public sealed record OptionsPage(
     string Name, string Heading, OptionsRow[] Rows, string? Within = null, int? Values = null, bool Previews = false, string? Subheading = null,
     string? Notice = null, string? LeftBy = null, bool ValuesFollowNames = false, Func<int>? OpensAt = null,
-    int? Names = null, bool OnlyTells = false, int? BackTo = null);
+    int? Names = null, bool OnlyTells = false, int? BackTo = null, bool Grouped = false)
+{
+    /// <summary>The category of settings it is the page of (<see cref="Configuration.ConfigurationCategoryAttribute"/>); null for a page that is none.</summary>
+    public string? Category { get; init; }
+
+    /// <summary>Whether it is shown alone, the only page of the menu opened for it, and never among the menu's others.</summary>
+    public bool ShownAlone { get; init; }
+
+    /// <summary>The name of the column in the menu's data its settings stand at, which the menu gives as <see cref="Values"/>; null for none.</summary>
+    public string? ValueColumn { get; init; }
+}

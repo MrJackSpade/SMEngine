@@ -25,13 +25,13 @@ public sealed partial class ConfiguredSettingsChecks
     {
         private IConfiguration Configuration { get; } = configuration;
 
-        [Configuration("Checked:LampLit", Default = true)]
+        [Configuration("Checked:LampLit", Default = true, Unlisted = true)]
         public partial bool LampLit { get; }
 
-        [Configuration("Checked:Brightness", Key = "Kept:Elsewhere:Light", Default = 30, Min = 10, Max = 50, Step = 5)]
+        [Configuration("Checked:Brightness", Key = "Kept:Elsewhere:Light", Default = 30, Min = 10, Max = 50, Step = 5, Unlisted = true)]
         public partial int Brightness { get; }
 
-        [Configuration("Checked:Shade", Default = Shade.Dark)]
+        [Configuration("Checked:Shade", Default = Shade.Dark, Unlisted = true)]
         public partial Shade Shade { get; }
     }
 
@@ -71,20 +71,20 @@ public sealed partial class ConfiguredSettingsChecks
         Expect.Equal(50, reader.Brightness);
     }
 
-    /// <summary>A menu's page has a row for each setting whose path puts it there, whose steps set what the properties read, no further than a number's ends.</summary>
+    /// <summary>Each setting's row is made by what it is, and its steps set what the properties read, no further than a number's ends.</summary>
     [Check]
-    public void AMenusPageIsMadeOfThePagesSettings()
+    public void ASettingsRowIsMadeByWhatItIs()
     {
         using var game = new StandInGame();
         game.Assets.With("languages/english.json", """
-            { "hello": "HELLO", "ask": "REALLY?", "menu_checked": "CHECKED", "menu_on": "ON", "menu_off": "OFF", "menu_lamp_lit": "LAMP",
+            { "hello": "HELLO", "ask": "REALLY?", "menu_on": "ON", "menu_off": "OFF", "menu_lamp_lit": "LAMP",
               "menu_brightness": "BRIGHTNESS", "menu_about_brightness": "HOW BRIGHT.", "menu_shade": "SHADE", "menu_shade_light": "PALE", "menu_shade_dark": "DEEP" }
             """);
         var reader = new Reader(game.Session.Configuration);
-        OptionsPage page = new OptionRows(game.Session).SettingsPage("menu_checked", ["Checked"]);
-        Expect.Equal("CHECKED", page.Heading);
-        Expect.Equal("BRIGHTNESS 30, LAMP ON, SHADE DEEP", string.Join(", ", page.Rows.Select(row => $"{row.Name} {row.Shows()}")));
-        OptionsRow brightness = page.Rows[0], lamp = page.Rows[1], shade = page.Rows[2];
+        var make = new OptionRows(game.Session);
+        OptionsRow[] rows = [make.Of(ConfiguredSettings.At("Checked:Brightness")), make.Of(ConfiguredSettings.At("Checked:LampLit")), make.Of(ConfiguredSettings.At("Checked:Shade"))];
+        Expect.Equal("BRIGHTNESS 30, LAMP ON, SHADE DEEP", string.Join(", ", rows.Select(row => $"{row.Name} {row.Shows()}")));
+        OptionsRow brightness = rows[0], lamp = rows[1], shade = rows[2];
         Expect.Equal("HOW BRIGHT.", brightness.About);
         Expect.Equal(0.5f, brightness.Level!());
 
@@ -97,6 +97,6 @@ public sealed partial class ConfiguredSettingsChecks
         for (int step = 0; step < 9; step++)
             brightness.Changes(1);
         Expect.Equal(50, reader.Brightness);
-        Expect.Equal("BRIGHTNESS 50, LAMP OFF, SHADE PALE", string.Join(", ", page.Rows.Select(row => $"{row.Name} {row.Shows()}")));
+        Expect.Equal("BRIGHTNESS 50, LAMP OFF, SHADE PALE", string.Join(", ", rows.Select(row => $"{row.Name} {row.Shows()}")));
     }
 }

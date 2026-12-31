@@ -158,6 +158,7 @@ public sealed class StandInWorld : IDisposable
     /// <param name="input">What the player holds and has newly pressed in that update.</param>
     private void Play(GameInput input)
     {
+        BeginRoomUpdate();
         Session.Schemes.BeginUpdate();
         Room.Step(input);
         if (Room.UpdateIsSuspended)
@@ -173,9 +174,22 @@ public sealed class StandInWorld : IDisposable
     /// <param name="stopped">Which of the room's things do not move in it.</param>
     public void StepRoom(GameInput input, Engine.World.Stopped stopped = Engine.World.Stopped.Nothing)
     {
+        BeginRoomUpdate();
         Session.Schemes.BeginUpdate();
         Room.Step(input, stopped);
         Session.Schemes.EndUpdate();
+    }
+
+    /// <summary>
+    /// Begins an update of the room on the session's next update number where the room was already played on the one it
+    /// stands at: play's session moves on as each of its updates closes, and a room played alone is told from its update
+    /// before as play's is, so that what was left during one takes its next turn on the next. A check that closes an update
+    /// through the session itself has it moved on already.
+    /// </summary>
+    private void BeginRoomUpdate()
+    {
+        if (Room.WasPlayedOn(Session.UpdateNumber))
+            Session.MoveToNextUpdate();
     }
 
     /// <summary>Plays one update of the room in which the given actions are newly pressed, and held.</summary>

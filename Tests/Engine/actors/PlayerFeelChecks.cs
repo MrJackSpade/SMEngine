@@ -54,21 +54,24 @@ public sealed class PlayerFeelChecks
         Expect.True(late.Player.State is FallingState, $"after the grace the state is {late.Player.State.GetType().Name}");
     }
 
-    /// <summary>Plainly a jump pressed and let go in the air is forgotten by the landing; kept, it jumps on the update after the landing.</summary>
+    /// <summary>
+    /// Plainly a jump pressed and let go in the air is forgotten by the landing; kept, it jumps on the update after the landing,
+    /// something being held then, as a kept press counts only while something is.
+    /// </summary>
     [Check]
     public void AJumpPressedBeforeLandingJumpsWhereThePressIsKept()
     {
         using var plain = new StandInWorld(TallRoom).StartAt(100, 120).Setup();
         plain.Press(GameAction.Jump);
         plain.StepUntilLanded();
-        plain.Step(1);
+        plain.Step(1, GameAction.Right);
         Expect.False(plain.Player.State is JumpingState, $"plainly the state is {plain.Player.State.GetType().Name}");
 
         using var kept = new StandInWorld(TallRoom).StartAt(100, 120).Setup();
         kept.Player.Values.JumpPressBufferUpdates = 120;
         kept.Press(GameAction.Jump);
         kept.StepUntilLanded();
-        kept.Step(1);
+        kept.Step(1, GameAction.Right);
         Expect.True(kept.Player.State is JumpingState, $"with the press kept the state is {kept.Player.State.GetType().Name}");
     }
 

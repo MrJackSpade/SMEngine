@@ -41,6 +41,11 @@ public abstract partial class Enemy
     /// <returns>True once its timeline has ended, and for a part that plays none.</returns>
     protected virtual bool PartIsOver(string part) => !_parts.TryGetValue(part, out TimelinePlayer? player) || player.IsOver;
 
+    /// <summary>Whether the part <paramref name="part"/> has just begun a step, no update having fallen in it yet (<see cref="TimelinePlayer.IsAtStepStart"/>).</summary>
+    /// <param name="part">The part's name.</param>
+    /// <returns>True where it has; false for a part not played.</returns>
+    protected virtual bool PartBeganStep(string part) => _parts.TryGetValue(part, out TimelinePlayer? player) && player.IsAtStepStart;
+
     /// <summary>The step the part <paramref name="part"/> shows now; null for a part that plays nothing.</summary>
     /// <param name="part">The part's name.</param>
     /// <returns>The step it shows; none for a part that plays nothing.</returns>
@@ -63,6 +68,36 @@ public abstract partial class Enemy
         _parts[part] = new TimelinePlayer(wanted);
         _partPlaying[part] = timeline;
         OnPartPlayed(part, timeline);
+    }
+
+    /// <summary>
+    /// Has the part <paramref name="part"/> go on from step <paramref name="fromStep"/> of the timeline named
+    /// <paramref name="timeline"/> once what it shows has been held <paramref name="updates"/> more updates
+    /// (<see cref="TimelinePlayer.FollowAfterHolding(FrameTimeline, int, int)"/>).
+    /// </summary>
+    /// <param name="part">The part's name, which must be playing.</param>
+    /// <param name="timeline">The timeline, by its name in the enemy's data.</param>
+    /// <param name="updates">How many updates what it shows is held, at least 1.</param>
+    /// <param name="fromStep">The step it goes on from; the number of the timeline's steps for none.</param>
+    /// <exception cref="InvalidOperationException">The part plays nothing.</exception>
+    protected virtual void FollowPartAfterHolding(string part, string timeline, int updates, int fromStep)
+    {
+        TimelinePlayer player = _parts.TryGetValue(part, out TimelinePlayer? playing) ? playing
+            : throw new InvalidOperationException($"The enemy \"{Name}\" has no part \"{part}\" playing to hold.");
+        player.FollowAfterHolding(Timelines.Get(timeline), updates, fromStep);
+        _partPlaying[part] = timeline;
+    }
+
+    /// <summary>The picture of the step after the one the part <paramref name="part"/> is on, or its loop's first; null where none follows or it plays nothing.</summary>
+    /// <param name="part">The part's name.</param>
+    /// <returns>The picture's path.</returns>
+    protected virtual string? PartNextPicture(string part)
+    {
+        if (!_parts.TryGetValue(part, out TimelinePlayer? player) || player.IsOver)
+            return null;
+        IReadOnlyList<TimelineStep> steps = player.Timeline.Steps;
+        int next = player.StepIndex + 1;
+        return next < steps.Count ? steps[next].Picture : player.Timeline.LoopsTo is int loop ? steps[loop].Picture : null;
     }
 
     /// <summary>Called as a part is begun on a timeline (<see cref="PlayPart"/>), for what an enemy settles with it.</summary>

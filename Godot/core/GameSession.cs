@@ -116,6 +116,15 @@ public sealed partial class GameSession
     /// <summary>What the mods were last laid for: their changes till then, and whether play was held. Null before they were.</summary>
     private (int Changes, bool Held)? _laidFor;
 
+    /// <summary>The ids of the world's things (#5936), the same in every game played with the same mods: what is made from each counted from the session's start.</summary>
+    public Engine.World.WorldIds Ids { get; } = new();
+
+    /// <summary>
+    /// The online code of the mods played with (#5927), stepped once each update after the mode has played it, in every mode, and
+    /// what the player has allowed mods to reach and keep (#5922). None of it runs while a recording is played.
+    /// </summary>
+    public Engine.Mods.ModsOnline Online { get; } = new(Engine.Input.InputPlayback.AskedFile([.. OS.GetCmdlineArgs(), .. OS.GetCmdlineUserArgs()]) is not null);
+
     /// <summary>The save slots.</summary>
     public SaveFile Saves { get; }
 
@@ -515,6 +524,12 @@ public sealed partial class GameSession
     public long UpdateNumber { get; private set; }
 
     /// <summary>
+    /// Moves on to the next update's number without playing an update, for a room played outside <see cref="Step"/> as a
+    /// check's stand-in world plays one: so that an update of it is told from the one before, as play's are.
+    /// </summary>
+    internal void MoveToNextUpdate() => UpdateNumber++;
+
+    /// <summary>
     /// The look clock (#5311): the updates of play so far, counted from the session's start, by which every look moves. It
     /// counts every update but those that hold play: an update on which the room in play is kept on screen and not played
     /// (beneath a pause, a message or a passage through a door), or is played with its surroundings held still
@@ -590,10 +605,12 @@ public sealed partial class GameSession
         Darkness.OpenUpdate();
         _host.Filter = Definition.FiltersPicture(this);
         _host.Over = Definition.ShownOverPicture(this);
+        // While the player types words a mod's online code asked for, the keys are theirs, and play and the menus are given nothing (#5931).
+        GameInput given = Online.IsTyping ? GameInput.None.With(input.Devices) : input;
         GameMode next;
         try
         {
-            next = Mode.Step(input)
+            next = Mode.Step(given)
                 ?? throw new InvalidOperationException($"{Mode.GetType().Name} named no mode to be in control next.");
         }
         catch (Exception exception) when (ModFailure.Of(exception, Mods, Content) is { } failure)
@@ -616,6 +633,16 @@ public sealed partial class GameSession
             {
                 GiveControl(Stop(failure, exception));
             }
+        }
+
+        // The mods' online code goes on in whatever mode is in control, on the game's own clock (#5925).
+        try
+        {
+            Online.Step(this, input, _host);
+        }
+        catch (Exception exception) when (ModFailure.Of(exception, Mods, Content) is { } failure)
+        {
+            GiveControl(Stop(failure, exception));
         }
 
         Sounds.CloseUpdate(closing);

@@ -17,7 +17,7 @@ public partial class Room
 
     /// <summary>
     /// Whether <paramref name="entity"/> has just taken over the place of something that left it, since the turns were
-    /// last taken: in its place (<see cref="SpawnInPlaceOf"/>), or given the place whose turn was being taken (<see cref="Spawn(Node2D)"/>).
+    /// last taken: in its place (<see cref="SpawnInPlaceOf"/>), or given the place whose turn was being taken (<see cref="Spawn(Node2D, IRoomEntity)"/>).
     /// </summary>
     /// <param name="entity">What has just come into the room.</param>
     public bool TakesOverPlace(IRoomEntity entity) => _takenOver.Contains(entity);
@@ -52,14 +52,16 @@ public partial class Room
     /// <param name="node">What is to join, already set as it is to begin.</param>
     /// <param name="after">What must have left the room before the count begins; empty for nothing.</param>
     /// <param name="updates">How many updates it waits after that; zero for none.</param>
+    /// <param name="from">What made it, whose id its own is counted from (#5936); none to count it from what launched it, or the room's.</param>
     /// <exception cref="ArgumentException"><paramref name="node"/> is nothing that lives in a room.</exception>
-    public void SpawnLater(Node2D node, IEnumerable<Node> after, int updates)
+    public void SpawnLater(Node2D node, IEnumerable<Node> after, int updates, IRoomEntity? from = null)
     {
         ArgumentNullException.ThrowIfNull(node);
         ArgumentOutOfRangeException.ThrowIfNegative(updates);
         if (node is not IRoomEntity)
             throw new ArgumentException($"A {node.GetType().Name} is not something that lives in a room.", nameof(node));
         _arriving.Add((node, [.. after], updates));
+        _laterFrom[node] = from;
     }
 
     /// <summary>
@@ -92,7 +94,8 @@ public partial class Room
             if (LeftToWaitFor(after) > 0 || updates > 0)
                 continue;
             _arriving.RemoveAt(index);
-            Spawn(node);
+            _laterFrom.Remove(node, out IRoomEntity? from);
+            Spawn(node, from);
         }
     }
 
@@ -111,9 +114,10 @@ public partial class Room
     /// (<see cref="LaunchedThings.HasTurnUnderWay"/>) takes that turn over (<see cref="TakesOverPlace"/>).
     /// </summary>
     /// <param name="node">What is to join, already set as it is to begin; it is freed when there is no place for it.</param>
+    /// <param name="from">What made it, whose id its own is counted from (#5936); none to count it from what launched it, or the room's.</param>
     /// <returns>Whether it joined the room.</returns>
     /// <exception cref="ArgumentException"><paramref name="node"/> is nothing that lives in a room.</exception>
-    public bool Spawn(Node2D node)
+    public bool Spawn(Node2D node, IRoomEntity? from = null)
     {
         if (node is not IRoomEntity entity)
             throw new ArgumentException($"A {node.GetType().Name} is not something that lives in a room.", nameof(node));
@@ -130,6 +134,7 @@ public partial class Room
         }
 
         AddChild(node);
+        _joining = (true, from);
         Join(entity);
         return true;
     }
@@ -149,6 +154,9 @@ public partial class Room
         _takenOver.Add(entity);
         Remove(leaving);
         AddChild(node);
+
+        // What takes another's place is made from it.
+        _joining = (true, leaving);
         Join(entity);
     }
 

@@ -176,7 +176,7 @@ public partial class Item : RoomObject, IFinishesAfterMessages, IStruckWithBlock
             ItemType type = owner.Type;
             Inventory inventory = room.Player.Inventory;
             if (type.GrantsEquipment.Length > 0)
-                inventory.Collect(type.GrantsEquipment);
+                room.Player.CollectEquipment(type.GrantsEquipment);
             foreach (string equipment in type.SwitchesOff)
             {
                 if (inventory.Owns(equipment))

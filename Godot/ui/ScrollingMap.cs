@@ -249,14 +249,14 @@ public partial class ScrollingMap : Node2D
         ArgumentNullException.ThrowIfNull(progress);
         int cell = data.Cell;
         // What has been explored counts wherever it is, a place whose cell shows nothing too: every explored place is
-        // counted.
+        // counted, once: where an area lies on the map in several parts, in the part that has its cell.
         var counted = new List<Vector2I>();
         foreach (AreaPart part in area.Parts)
         {
             bool had = part.RevealedBy.Length > 0 && progress.Has(part.RevealedBy);
             counted.AddRange(had
                 ? area.Cells.Where(found => !found.Secret && area.PartAt(found.Place) == part).Select(found => found.Place)
-                : progress.Explored.Where(found => found.Area == part.Area).Select(found => new Vector2I(found.Column, found.Row) + part.Offset));
+                : progress.Explored.Where(found => found.Area == part.Area && PartOf(new Vector2I(found.Column, found.Row), part.Area) == part).Select(found => new Vector2I(found.Column, found.Row) + part.Offset));
         }
         EdgesData none = data.Unrevealed;
         int left = counted.Count > 0 ? counted.Min(found => found.X) : none.Left;
@@ -264,6 +264,12 @@ public partial class ScrollingMap : Node2D
         int top = counted.Count > 0 ? counted.Min(found => found.Y) : none.Top;
         int bottom = counted.Count > 0 ? counted.Max(found => found.Y) : none.Bottom;
         return new Rect2I(left * cell, top * cell, (right - left) * cell, (bottom - top) * cell);
+
+        AreaPart PartOf(Vector2I own, string name)
+        {
+            AreaPart[] parts = [.. area.Parts.Where(part => part.Area == name)];
+            return parts.FirstOrDefault(part => own + part.Offset is var place && area.CellAt(place.X, place.Y) is not null && area.PartAt(place) == part) ?? parts[0];
+        }
     }
 
     /// <summary>Whether the map's cells show; without them only the frame's opening is left.</summary>

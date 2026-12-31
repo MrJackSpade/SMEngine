@@ -35,6 +35,12 @@ public sealed record RoomOutline(
     /// </summary>
     public IReadOnlyList<string> TakenAway { get; init; } = [];
 
+    /// <summary>
+    /// The names of every thing the room's file places, in the order it writes them, each thing's parts after it, in their own
+    /// order: what numbers the world's things the same in every game played with the same mods (<see cref="WorldIds"/>, #5936).
+    /// </summary>
+    public IReadOnlyList<string> ThingNames { get; init; } = [];
+
     /// <summary>The name a room's file gives the kind of an entry point by.</summary>
     private static readonly string EntryPointKind = PlacedKind.SnakeCase(nameof(EntryPoint));
 
@@ -61,8 +67,10 @@ public sealed record RoomOutline(
             var barriers = new List<PlacedBarrier>();
             var items = new List<OutlinedItem>();
             var entryPoints = new List<string>();
+            var names = new List<string>();
             foreach ((string name, JsonObject thing, string at) in Things(file[RoomBuilder.Things], RoomBuilder.Things))
             {
+                Name(name, thing, at);
                 var values = new PlacedValues(thing, at);
                 string kind = values.Text(RoomBuilder.Kind), defined = DefinitionOf(values);
                 if (kind == EntryPointKind)
@@ -80,7 +88,16 @@ public sealed record RoomOutline(
             {
                 TakenAway = file[RoomBuilder.Things] is JsonObject given
                     ? [.. given.Members.Where(each => each.Value is JsonNull).Select(each => $"{RoomBuilder.Things}.{each.Key}")] : [],
+                ThingNames = names,
             };
+
+            // A thing's name, and then its parts', each with its own parts after it.
+            void Name(string name, JsonObject thing, string at)
+            {
+                names.Add(name);
+                foreach ((string part, JsonObject of, string place) in Things(thing[RoomBuilder.Parts], $"{at}.{RoomBuilder.Parts}"))
+                    Name(part, of, place);
+            }
 
             // An item may stand on another thing of the room, as a part of it.
             void AddItems(string name, JsonObject thing, string at)

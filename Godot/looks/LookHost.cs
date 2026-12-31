@@ -179,8 +179,8 @@ public sealed partial class LookHost : Node2D
     {
         LookOf.Rooms => (data.Rooms is null || data.Rooms.Contains(room.Scene, StringComparer.Ordinal))
             && (data.Areas is null || data.Areas.Contains(room.Area, StringComparer.Ordinal)),
-        // A look of the HUD joins the looks of whichever room is in play, as its style is chosen (HudStage).
-        LookOf.Hud => false,
+        // A look of the HUD joins the looks of whichever room is in play, as its style is chosen (HudStage), and so does one of the screen, always.
+        LookOf.Hud or LookOf.Screen or LookOf.PauseMap => false,
         _ => throw new InvalidOperationException($"A look of {data.Of} is not shown in a room."),
     };
 

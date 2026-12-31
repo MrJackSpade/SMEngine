@@ -24,7 +24,8 @@ public abstract partial class Player
     /// Whether an active body power saves the player from the touch of <paramref name="toucher"/>: the power's hit is
     /// delivered to it there and then. An enemy's touch is then the player's attack on the enemy and never the
     /// enemy's on the player, whatever the enemy makes of the hit: one the power cannot harm does not harm them
-    /// either. Anything else that touches them does nothing only when the hit hurt or destroyed it.
+    /// either. Anything else that touches them does nothing only when the hit hurt or destroyed it. A hit that hurts or
+    /// destroys what it lands on ends the safety a hurt left the player.
     /// </summary>
     /// <param name="toucher">What touches the player, struck on its first enabled hurtbox if it has one.</param>
     /// <returns>Whether it does.</returns>
@@ -44,6 +45,9 @@ public abstract partial class Player
                 OnBodyPowerLanded(power, toucher, result);
                 if (result is HitResult.Hurt or HitResult.Destroyed)
                 {
+                    // An attack that lands ends whatever safety a hurt left the player, as the cartridge's body hurting an
+                    // enemy does ($A0:A546), where the safety otherwise outlasts the attack too.
+                    BeInvincibleFor(0);
                     harmed = true;
                     break;
                 }

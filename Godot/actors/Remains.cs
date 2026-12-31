@@ -216,7 +216,7 @@ public partial class Remains : Node2D, IRoomEntity, IHoldsPlace, Core.ISoundSour
         if (_replacement is { } replacement)
         {
             _replacement = null;
-            room.SpawnLater(replacement, pickup is null ? [] : [pickup], _replacementUpdates);
+            room.SpawnLater(replacement, pickup is null ? [] : [pickup], _replacementUpdates, from: this);
         }
     }
 

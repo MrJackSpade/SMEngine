@@ -127,19 +127,26 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         *) continue ;;
     esac
     tag=${remote_ref#refs/tags/}
-    case "$tag" in
-        *-unstable.*) continue ;;
-    esac
     commit=$(git rev-parse "$local_sha^{commit}")
-    for main in $mains; do
-        # A commit of main is one made on main: on its first-parent line. A release branch's commits merged back into
-        # main, as its work is, stay its own and may be tagged on it.
-        on_main=$(git rev-list --first-parent "$main")
-        if printf '%s\n' "$on_main" | grep -qx "$commit"; then
-            echo "Push blocked: the release tag $tag is on $commit, a commit of main. A release is tagged on its release branch (release/vX.Y.Z), never on main; only unstable builds' tags (vX.Y.Z-unstable.N) are tagged on main." >&2
-            exit 1
-        fi
-    done
+    # A full version is never tagged on main; an unstable build's tag may be, as every one of the engine's has been.
+    case "$tag" in
+        *-unstable.*) ;;
+        *)
+            for main in $mains; do
+                # A commit of main is one made on main: on its first-parent line. A release branch's commits merged back
+                # into main, as its work is, stay its own and may be tagged on it.
+                on_main=$(git rev-list --first-parent "$main")
+                if printf '%s\n' "$on_main" | grep -qx "$commit"; then
+                    echo "Push blocked: the release tag $tag is on $commit, a commit of main. A release is tagged on its release branch (release/vX.Y.Z), never on main; only unstable builds' tags (vX.Y.Z-unstable.N) are tagged on main." >&2
+                    exit 1
+                fi
+            done
+            ;;
+    esac
+    # Every tag of the engine's is an unstable build's, those a game's release branch is built on among them (v0.1.0-unstable.56
+    # on release/v2.2.0), so the merge back into main is asked of every tag, an unstable build's too: the owner, 2026-12-30, of
+    # v0.1.0-unstable.56 tagged on the engine's release/v2.2.0 before that branch was merged into main, "you better have
+    # replicated the fucking script that forces you to merge branch shit into main".
     merged=""
     for main in $published; do
         if git merge-base --is-ancestor "$commit" "$main"; then

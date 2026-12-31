@@ -74,7 +74,7 @@ public abstract partial class Player
             return HitResult.Ignored;
         // A hit that takes the last of the player's energy is a hit like any other: what follows from having none is
         // settled once, as the update ends (SettleEmptyEnergy).
-        Inventory.Lose(Inventory.Energy, DamageFrom(hit));
+        LoseToHit(hit, DamageFrom(hit));
         _invincible = Countdown.Of(Values.InvincibleUpdates);
         HurtAt = Room.Clock.Updates;
         TakeConditionsOf(hit);
@@ -142,8 +142,13 @@ public abstract partial class Player
     {
         if (IsDying)
             return;
-        Inventory.Lose(Inventory.Energy, DamageFrom(hit));
+        LoseToHit(hit, DamageFrom(hit));
     }
+
+    /// <summary>Takes the energy a hit or a sap costs the player: at most what they have.</summary>
+    /// <param name="hit">The hit.</param>
+    /// <param name="energy">What it costs.</param>
+    protected virtual void LoseToHit(Hit hit, int energy) => Inventory.Lose(Inventory.Energy, energy);
 
     /// <summary>
     /// Settles what follows from the player having no energy left. The room asks once in each update, when its
@@ -259,10 +264,10 @@ public abstract partial class Player
     /// </summary>
     /// <param name="hit">The hit.</param>
     /// <param name="from">The side the hit came from.</param>
-    /// <remarks>Plainly a hurt knocks the player back while they are in control.</remarks>
+    /// <remarks>Plainly a hurt knocks the player back while they are in control, or held only by what locks them out of it (<see cref="IsOnlyLockedOut"/>).</remarks>
     protected virtual void OnHurt(Hit hit, Facing from)
     {
-        if (State.InControl)
+        if (State.InControl || IsOnlyLockedOut)
             KnockBack(from);
     }
 

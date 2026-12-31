@@ -169,10 +169,19 @@ public abstract partial class Enemy
     /// </summary>
     /// <param name="damage">The energy it takes before the player's suits lessen it, a whole number from 0 up.</param>
     /// <returns>Whether it hurt the player: false where they were safe from hits, or struck the enemy instead.</returns>
-    protected virtual bool StrikePlayer(int damage)
+    protected virtual bool StrikePlayer(int damage) => StrikePlayerFrom(damage, Position);
+
+    /// <summary>
+    /// Strikes the player as <see cref="StrikePlayer"/> does, from <paramref name="from"/>: they are knocked away from that place,
+    /// as from a part of the enemy that stands apart from it, as the cartridge's enemies of many parts are each an enemy.
+    /// </summary>
+    /// <param name="damage">The energy it takes before the player's suits lessen it, a whole number from 0 up.</param>
+    /// <param name="from">Where in the room the strike comes from.</param>
+    /// <returns>Whether it hurt the player: false where they were safe from hits, or struck the enemy instead.</returns>
+    protected virtual bool StrikePlayerFrom(int damage, PixelPosition from)
     {
         // The player is knocked away from the enemy by where the two stand in whole pixels, to the right when level.
-        var direction = new PixelOffset(Pixels.FromWhole(Room.Player.Position.X.Whole >= Position.X.Whole ? 1 : -1), Pixels.Zero);
+        var direction = new PixelOffset(Pixels.FromWhole(Room.Player.Position.X.Whole >= from.X.Whole ? 1 : -1), Pixels.Zero);
         Collider hurtbox = Room.Player.Hurtbox;
         HitResult result = Room.Player.TakeHit(
             new Hit(damage, HitSide.Enemies, HitKind.Contact) { Direction = direction, Source = this }, hurtbox);

@@ -125,6 +125,20 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
     public virtual bool TurnsFallingWithDownHeld => false;
 
     /// <summary>
+    /// Whether the player holds an aim that a fall with the arm held out level, or aiming straight down, reads before the way
+    /// behind, as it reads up (<see cref="FallingState.PassesOverBehind"/>).
+    /// </summary>
+    /// <remarks>Plainly none but up and down.</remarks>
+    public virtual bool HoldsAimReadBeforeBehindFalling => false;
+
+    /// <summary>
+    /// Whether the new way held keeps a standing turn going, the player reversing (<see cref="TurningState.Asked"/>); where it
+    /// does not, they are steered from the turn's second update.
+    /// </summary>
+    /// <remarks>Plainly it does.</remarks>
+    public virtual bool TurnIsKeptByTheWayHeld => true;
+
+    /// <summary>
     /// How many updates each picture of <paramref name="turn"/> is held: the player's turn pictures
     /// (<see cref="Engine.Values.PlayerValues.TurnPictures"/>), unless the game's rules of movement in force say otherwise.
     /// </summary>
@@ -169,14 +183,18 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
     /// (<see cref="SpeedHalvings"/>). A change asks as each of its pictures begins (<see cref="PictureCount"/>), and
     /// says whether the picture begins the change: a game whose rule differs between the two says so here. A change
     /// of posture asks for its first picture by the medium at the lowest row of the form it takes, once that form has
-    /// been fitted (<see cref="MediumBelow"/>), as the game sizes the change by the pose it takes.
+    /// been fitted (<see cref="MediumBelow"/>), as the game sizes the change by the pose it takes. The medium is the one
+    /// their feet are in as the picture is asked for, after whatever they have moved this update, and not the one
+    /// their move of the update went by (<see cref="Medium"/>): the cartridge times its pictures after the move
+    /// ($90:E73B, after $90:E94B), so a picture begun on the update the feet cross a liquid's surface is held by the
+    /// side they have come to.
     /// </summary>
     /// <param name="asChangeBegins">Whether the picture asked for is the first of a change the player now begins.</param>
     /// <param name="inForm">The form the change begun takes, for the first picture of a change of posture; null otherwise.</param>
     /// <returns>How many updates longer; 0 for no longer.</returns>
     public virtual int PictureHold(bool asChangeBegins, string? inForm = null)
     {
-        PlayerMedium medium = inForm is null ? Medium : MediumBelow(inForm);
+        PlayerMedium medium = inForm is null ? MediumAt(Feet) : MediumBelow(inForm);
         return medium.PictureHold > 0 ? medium.PictureHold : SpeedHalvings;
     }
 
@@ -359,6 +377,12 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
 
     /// <summary>The course the player was on as they came down this update, at <see cref="LandingSpeed"/>; at rest when they did not.</summary>
     private Course _courseLanded;
+
+    /// <summary>
+    /// The speed this update's landing came down at, kept past its settling for the change of state that answers it; none
+    /// when they did not land on this update.
+    /// </summary>
+    private Pixels _landedThisUpdate;
 
     /// <summary>
     /// Whether the player's speed up or down reads as at least <paramref name="whole"/> whole pixels an update, as
@@ -1165,6 +1189,13 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
     public virtual bool AnnouncesItemLater(World.Objects.Item item, World.Objects.ItemAnnouncement announced) => false;
 
     /// <summary>
+    /// Takes the equipment an item grants as it is taken. Plainly it is the player's at once; a game whose equipment becomes
+    /// its player's later holds it back here.
+    /// </summary>
+    /// <param name="equipment">The equipment's name.</param>
+    public virtual void CollectEquipment(string equipment) => Inventory.Collect(equipment);
+
+    /// <summary>
     /// Called as an item becomes the player's: what it grants is theirs, and its message, if it has one, has yet to
     /// be shown. <paramref name="item"/> is the item taken, still showing; none where nothing in the room was taken.
     /// </summary>
@@ -1272,6 +1303,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
         CountMovesAfresh();
         ThrowRanOut = false;
         _restedByLanding = null;
+        _landedThisUpdate = Pixels.Zero;
         _invincible = _invincible.Stepped();
         if (_invincibleHeld)
         {
@@ -1469,6 +1501,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
             if (Room.TellsLooks)
                 Room.Signal(Engine.Looks.LookSignals.PlayerLanded, Feet, new Engine.Looks.LandingFacts(LandingSpeed.ToNumber()));
         }
+        _landedThisUpdate = _cameDown ? LandingSpeed : Pixels.Zero;
         (LandingSpeed, _courseLanded) = (Pixels.Zero, Course.AtRest);
         (_cameDown, _groundStoppedMove, _stoppedOnTile) = (false, false, null);
         _wasOnGround = onGround;
@@ -2322,7 +2355,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
     /// too, so ground it breaks does not stop them. A block that pulls takes the place of the press: the
     /// player goes down by what it gave them this update as one standing still does (<see cref="StandingSink"/>),
     /// and is on the ground if that was stopped or the block holds them up. A player standing in something that holds
-    /// them up without being solid otherwise stays as they are.
+    /// them up without being solid and gives them no pull is pressed as any player is, and held by it where the press
+    /// reaches it, as the cartridge's press meets quicksand's surface ($84:B4C4).
     /// </summary>
     /// <returns>Whether ground stopped them.</returns>
     public virtual bool PressToGround() => Press().OnGround;
@@ -2359,9 +2393,6 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
             bool held = MoveDownBy(StandingSink(given)).Blocked | StandsInBlockThatHoldsUp();
             return (held, held);
         }
-        if (StandsInBlockThatHoldsUp())
-            return (true, true);
-
         // One whom sloped ground has just taken hold of is pressed down one pixel only. The press meets the ground as
         // any move of the body does: a body power that clears its way breaks what it can of the ground it is pressed
         // onto, and a player pressed onto nothing else has walked off it. A press that reaches what holds up what
@@ -2381,7 +2412,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
     /// How far a press down by <paramref name="distance"/> goes when it carries the bottom row of the player's body
     /// into a block that pulls down and yet holds up what stands in it, as quicksand's surface does, though it is not
     /// solid: the press lands there, held to the block's limit for one standing still (<see cref="BlockType.StandingLimit"/>)
-    /// and by the whole of it for one falling.
+    /// and by the whole of it for one on the way up or down, as one a knockback throws is.
     /// Null for a press that reaches no such block.
     /// </summary>
     /// <param name="distance">How far the press would go down; nothing or less reaches no block.</param>
@@ -2400,7 +2431,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
             if (under.Type.Contact != BlockContact.PullsDown || !under.Type.HoldsUp || !ActsNow(under))
                 continue;
             Pixels limit = under.Type.StandingLimit;
-            Pixels landing = !IsFalling && limit > Pixels.Zero && distance > limit ? limit : distance;
+            Pixels landing = !IsFalling && !IsRising && limit > Pixels.Zero && distance > limit ? limit : distance;
             held = held is { } other && other < landing ? other : landing;
         }
 

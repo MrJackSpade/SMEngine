@@ -10,12 +10,17 @@ namespace Engine.Actors;
 [Engine.Mods.ModNames("Decisions")]
 public static class PlayerDecisions
 {
-    /// <summary>A landing holds the player still on the first update they settle: they neither move nor slow, keeping their dash for whatever they do next. Their own speed across is brought to rest as any landing brings it.</summary>
+    /// <summary>
+    /// A landing holds the player still on the first update they settle: they neither move nor slow, keeping their dash for
+    /// whatever they do next. Their own speed across is brought to rest as any landing brings it. A stand straight out of a
+    /// crouch makes no standing movement for as long as they stand aiming as they rose.
+    /// </summary>
     public static Decision LandingHoldsStill { get; } = new("landing_holds_still");
 
     /// <summary>
     /// One who walks or rolls off a floor keeps the size of the speed up or down they had, on the way down, in place of falling from
-    /// rest; and a low form thrown off the ground falls under gravity on its first move after the throw.
+    /// rest; a low form thrown off the ground falls under gravity on its first move after the throw; and one taken to be on the
+    /// ground in the air that finds no floor under it falls from rest with gravity's first step taken on that move.
     /// </summary>
     public static Decision FallKeepsSpeedOffFloor { get; } = new("fall_keeps_speed_off_floor");
 

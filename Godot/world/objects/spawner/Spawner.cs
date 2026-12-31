@@ -112,7 +112,7 @@ public partial class Spawner : RoomObject
             Position = PixelPosition.FromWhole(place.X, place.Y);
         }
 
-        _brood.Produce(Room, CreateEnemy(), Position);
+        _brood.Produce(Room, CreateEnemy(), Position, this);
     }
 
     /// <summary>Makes one of its enemies.</summary>

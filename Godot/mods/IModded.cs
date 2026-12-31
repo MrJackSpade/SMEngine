@@ -13,6 +13,9 @@ internal interface IModded
     /// <summary>The kind of thing it is to code.</summary>
     string ModKind { get; }
 
+    /// <summary>The name of the class it is made from, the one marked <see cref="ModOverridableAttribute"/>, as that class's own name is.</summary>
+    string OverriddenName { get; }
+
     /// <summary>Its code; null until it is first asked for anything once the thing knows its data.</summary>
     ModPart? Code { get; }
 

@@ -43,6 +43,9 @@ public sealed record OptionsRow(
     /// <summary>Whether what the setting does shows in the picture of the game, which a menu laid over it can then be lifted off to show.</summary>
     public bool ShowsInRoom { get; init; }
 
+    /// <summary>What the picture of the game is tried in while the cursor is on the row, as a filter's preset; null for nothing.</summary>
+    public string? Tries { get; init; }
+
     /// <summary>The mark after the name of a row that opens a page of its own, so that it reads as one: a glyph the game's fonts have for it.</summary>
     public const string OpensMark = ">";
 

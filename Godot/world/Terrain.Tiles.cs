@@ -110,7 +110,7 @@ public partial class Terrain
                     return new EdgeStop(true, down > 0 ? y - top + 1 : top + size - y, false) { Tile = tile };
                 if (slope is null || slopes == SlopeTreatment.Ignore || (slope.HoldsMiddle && slopes == SlopeTreatment.IgnoreMiddleHeld))
                     continue;
-                if (slope.HoldsMiddle && slopes == SlopeTreatment.ClimbUnderMiddle)
+                if (slope.HoldsMiddle && slopes is SlopeTreatment.ClimbUnderMiddle or SlopeTreatment.WallUnderMiddle)
                 {
                     // Only the body's middle column meets such a slope; a floor stops only a move down and a ceiling
                     // only a move up, and each stops a move that would end resting exactly against it as well.
@@ -155,7 +155,7 @@ public partial class Terrain
 
             // Sloped ground that holds things up by their middle stops no move across it.
             if (slope is null || slopes == SlopeTreatment.Ignore ||
-                (slope.HoldsMiddle && slopes is SlopeTreatment.IgnoreMiddleHeld or SlopeTreatment.ClimbUnderMiddle))
+                (slope.HoldsMiddle && slopes is SlopeTreatment.IgnoreMiddleHeld or SlopeTreatment.ClimbUnderMiddle or SlopeTreatment.WallUnderMiddle))
                 continue;
             int top = row * size;
             int first = Math.Max(edge.Top, top) - top, end = Math.Min(edge.Bottom, top + size) - top;
@@ -449,14 +449,16 @@ public partial class Terrain
                 return false;
             case SlopeTreatment.IgnoreMiddleHeld when holdsMiddle:
                 return false;
-            case SlopeTreatment.ClimbUnderMiddle when holdsMiddle:
+            case SlopeTreatment.ClimbUnderMiddle or SlopeTreatment.WallUnderMiddle when holdsMiddle:
                 // Only the body's middle column meets the slope.
                 return SlopeIsSolidIn(tile, column, row, new PixelRect(rect.Left + rect.Width / 2, rect.Top, 1, rect.Height));
             case SlopeTreatment.WholeUnlessMiddleHeld when !holdsMiddle:
+            case SlopeTreatment.Whole:
                 return true;
             case SlopeTreatment.Climb:
             case SlopeTreatment.Wall:
             case SlopeTreatment.ClimbUnderMiddle:
+            case SlopeTreatment.WallUnderMiddle:
             case SlopeTreatment.IgnoreMiddleHeld:
             case SlopeTreatment.WallMiddleHeld:
             case SlopeTreatment.WholeUnlessMiddleHeld:

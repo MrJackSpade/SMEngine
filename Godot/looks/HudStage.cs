@@ -117,6 +117,27 @@ public sealed partial class HudStage : Node2D
     }
 
     /// <summary>
+    /// The stage of a look of the pause screen's map page (<see cref="LookOf.PauseMap"/>, #5932): in no room, drawn each frame the
+    /// map is said to be shown (<see cref="ShowMap"/>), its code asked to <c>draw_map</c>.
+    /// </summary>
+    /// <param name="session">The game the pause screen is of.</param>
+    /// <param name="file">The look's data file, by its path within the assets tree.</param>
+    /// <exception cref="ContentException">Its data, a pen's shader or its code cannot be read.</exception>
+    /// <exception cref="Engine.Scripting.ModCodeException">Its code cannot be run.</exception>
+    public static HudStage ForPauseMap(GameSession session, string file)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        return new HudStage(session, null, null, "pause_map", file);
+    }
+
+    /// <summary>The pause screen's map as it is shown now, for a look of it to draw over; none while it is not shown.</summary>
+    internal SeenPauseMap? Map { get; private set; }
+
+    /// <summary>The pause screen's map is shown as <paramref name="map"/> says from the next frame, or not at all.</summary>
+    /// <param name="map">The map as it lies now; null while it is not shown.</param>
+    public void ShowMap(SeenPauseMap? map) => Map = map;
+
+    /// <summary>
     /// Whether the look whose data file is at <paramref name="file"/> draws the pages of words the game shows in the style of the
     /// HUD, which <see cref="ForPage"/> then gives a stage for: a pen of its reads the picture the words are laid in, and its
     /// code gives <c>draw_page</c>. Answered from its data and its file of code, with no stage or look made.
@@ -145,7 +166,7 @@ public sealed partial class HudStage : Node2D
     /// <summary>A frame is about to be shown: the look draws the page, once it has been said what it shows, where it is seen.</summary>
     internal void DrawPage()
     {
-        if (_page is null || !IsVisibleInTree())
+        if ((_page is null && Map is null) || !IsVisibleInTree())
             return;
         _look.DrawLook(new LookFrame(new LookHost.Given(new LookPen.Inputs(default, default, default, default, -1, 1, Colors.White), default, default)));
         _look.SettleLook(shown: true);

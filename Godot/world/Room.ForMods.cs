@@ -93,6 +93,40 @@ public partial class Room
     [ForMods("pickups")]
     private IReadOnlyList<Pickup> PickupsNow => [.. _pickups.Where(pickup => !IsLeaving(pickup))];
 
+    /// <summary>The enemy of the room whose id is <paramref name="id"/> (#5936), while it is in play; nil where none is.</summary>
+    /// <param name="id">The enemy's id, as <c>enemy:id</c> gives it in this game or another played with the same mods.</param>
+    /// <returns>The enemy.</returns>
+    [ForMods]
+    private Enemy? EnemyWithId(long id) => WithId(id) as Enemy;
+
+    /// <summary>The thing of the room that is no enemy whose id is <paramref name="id"/> (#5936), as a door; nil where none is.</summary>
+    /// <param name="id">The thing's id.</param>
+    /// <returns>The thing.</returns>
+    [ForMods]
+    private RoomObject? ObjectWithId(long id) => WithId(id) as RoomObject;
+
+    /// <summary>The drop lying in the room whose id is <paramref name="id"/> (#5936); nil where none is.</summary>
+    /// <param name="id">The drop's id.</param>
+    /// <returns>The drop.</returns>
+    [ForMods]
+    private Pickup? PickupWithId(long id) => WithId(id) as Pickup;
+
+    /// <summary>The id of the block at the pixel <paramref name="x"/>, <paramref name="y"/> of the room (#5937): its terrain's and its tile's; -1 in a room of no world.</summary>
+    /// <param name="x">How far across the room the pixel is.</param>
+    /// <param name="y">How far down the room it is.</param>
+    /// <returns>The id.</returns>
+    [ForMods]
+    private long BlockId(int x, int y) => BlockIdOfPixel(x, y);
+
+    /// <summary>
+    /// Breaks every intact block of the tile whose id is <paramref name="id"/> (#5937), whatever breaks it, as one broken in another
+    /// game played online with this one; nothing where the id is of another room's tile. Gives how many were broken.
+    /// </summary>
+    /// <param name="id">The block's id, as <c>block_id</c> gives it.</param>
+    /// <returns>How many blocks broke.</returns>
+    [ForMods]
+    private int BreakBlock(long id) => BreakBlockWithId(id);
+
     /// <summary>The thing named <paramref name="name"/> in the room that is no enemy; nil where none is.</summary>
     /// <param name="name">Its name in the room's file.</param>
     /// <returns>The thing, or nil.</returns>

@@ -52,6 +52,12 @@ public sealed record Hit
     public PixelPosition? At { get; init; }
 
     /// <summary>
+    /// What delivers the hit covers as it lands, in the room's pixels, as a shot's body does: for a target whose parts take a
+    /// hit by where it reaches them. Null for a hit not delivered over an area.
+    /// </summary>
+    public PixelRect? Area { get; init; }
+
+    /// <summary>
     /// Whoever caused the hit, when its target needs to know: the launcher of a shot, not the shot. A shot outlives
     /// its launcher, as a diver's debris goes on after the diver has gone, so the launcher may have left the game by
     /// the time the hit lands; its name is taken as it is given (<see cref="SourceName"/>).

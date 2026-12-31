@@ -61,6 +61,22 @@ public sealed partial class ModManifestData
     /// </summary>
     public Dictionary<string, string>? Settings { get; set; }
 
+    /// <summary>
+    /// The one host its code may reach (#5921): an exact hostname, as <c>example.com</c>, with no wildcard, no port and no
+    /// address in figures, reached over <c>wss</c> and <c>https</c> on port 443 alone. None for a mod that reaches nothing.
+    /// It gives its caps beside it, and the player approves both before its code may reach it (#5922).
+    /// </summary>
+    public string? Host { get; set; }
+
+    /// <summary>What it may send and be sent over its connection to its host (#5924); given exactly where it gives a host.</summary>
+    public ModCapsData? Caps { get; set; }
+
+    /// <summary>
+    /// How many bytes its store of its own may hold, keys and values as UTF-8 (#5928), which the player approves (#5922) and
+    /// the game holds it to; none for a mod with no store.
+    /// </summary>
+    public int? Storage { get; set; }
+
     /// <summary>The words it is found by, as the MODS page shows them and as its search and its TAG go by; none for a mod that gives none.</summary>
     public List<string>? Tags { get; set; }
 

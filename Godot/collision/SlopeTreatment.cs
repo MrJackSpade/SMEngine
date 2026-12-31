@@ -35,4 +35,14 @@ public enum SlopeTreatment
     /// a move tried where it ends takes it as <see cref="Wall"/>.
     /// </summary>
     WholeUnlessMiddleHeld,
+
+    /// <summary>Every slope is solid all through its tile, whatever its shape.</summary>
+    Whole,
+
+    /// <summary>
+    /// A slope that holds things up by their middle is met as <see cref="ClimbUnderMiddle"/> meets it, only by the middle
+    /// column of the mover's body and by no move across, but is not climbed: the mover is left where it stops. Any other
+    /// slope is as for <see cref="Wall"/>.
+    /// </summary>
+    WallUnderMiddle,
 }

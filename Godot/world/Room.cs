@@ -944,6 +944,7 @@ public partial class Room : Node2D, ITriggerTarget
     {
         var results = new List<(IHittable, Collider, HitResult)>();
         var seen = new HashSet<ICollisionOwner>();
+        Hit delivered = hit.Area is null ? hit with { Area = area } : hit;
         foreach (Collider hurtbox in Collision.Overlapping(area, ColliderRole.Hurtbox, except: from))
         {
             ICollisionOwner owner = hurtbox.CollisionOwner;
@@ -953,7 +954,7 @@ public partial class Room : Node2D, ITriggerTarget
                 continue;
             if (landsOn is not null && !landsOn(target))
                 continue;
-            HitResult result = target.TakeHit(hit, hurtbox);
+            HitResult result = target.TakeHit(delivered, hurtbox);
             if (result != HitResult.Ignored)
                 seen.Add(owner);
             results.Add((target, hurtbox, result));
@@ -1141,6 +1142,7 @@ public partial class Room : Node2D, ITriggerTarget
         foreach ((Node2D node, _, _) in _arriving)
             node.Free();
         _arriving.Clear();
+        _laterFrom.Clear();
     }
 
     /// <summary>
@@ -1184,6 +1186,8 @@ public partial class Room : Node2D, ITriggerTarget
                     JoinEnemyPass(roomObject);
                 break;
         }
+
+        GiveId(entity);
 
         // The thing enters first, since entering is when it sizes or makes its colliders; then they are registered.
         Session.Hand(entity);

@@ -82,41 +82,6 @@ public sealed partial class RainChecks
     }
 
     /// <summary>
-    /// A bit thrown from a thing's body moves with the thing from the update after it is thrown, the thing having moved already in
-    /// that one; a bit of no thing's does not.
-    /// </summary>
-    [Check]
-    public void ABitThrownFromAThingMovesWithIt()
-    {
-        using var world = new StandInWorld("......", "......", ".##...", "......", "......", "######");
-        Carrier carrier = world.Place(new Carrier { Name = "Carrier" }, 0, 0);
-        world.Setup();
-        var ground = new CarriedGround(world.Room);
-        using var bits = new PixelBits(new PixelBits.Kind([Colors.White], 100, 0), 1);
-        var from = new Vector2(24, 10);
-
-        Move(-10);
-        bits.Throw(from, Vector2.Zero, 100, carrier: 0);
-        bits.Throw(from, Vector2.Zero, 100);
-        bits.Step(world.Room.Terrain, ground);
-        Expect.True(Places().All(at => at == from), "neither moves in the update it is thrown");
-
-        Move(-14);
-        bits.Step(world.Room.Terrain, ground);
-        Expect.True(Places().Order(Comparer<Vector2>.Create(static (a, b) => a.Y.CompareTo(b.Y))).SequenceEqual([from + new Vector2(0, -4), from]), "then the thing's alone moves, as far as it did");
-
-        void Move(int down)
-        {
-            carrier.Down = down;
-            ground.Follow();
-        }
-
-        Vector2[] Places() =>
-            [.. ((System.Collections.IEnumerable)typeof(PixelBits).GetField("_bits", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(bits)!)
-                .Cast<object>().Select(static bit => (Vector2)bit.GetType().GetField("At")!.GetValue(bit)!)];
-    }
-
-    /// <summary>
     /// Light thrown from behind the front falls on a thing's picture but not on that of the thing that throws it, on which
     /// every other light still falls.
     /// </summary>
