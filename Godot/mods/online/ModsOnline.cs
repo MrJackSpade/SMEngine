@@ -42,6 +42,22 @@ public sealed class ModsOnline
     internal Core.GameSession Session => _session ?? throw new InvalidOperationException("The online code has not been stepped.");
     private Core.GameSession? _session;
 
+    /// <summary>Where a mod's online code has moved the player, to be done as the update ends (#5939); none while it has not.</summary>
+    private (string Room, World.RoomEntry Entry)? _move;
+
+    /// <summary>Has the player moved to <paramref name="room"/> as <paramref name="entry"/> says, as the update ends, in place of any move asked before in it.</summary>
+    /// <param name="room">The room's file.</param>
+    /// <param name="entry">Where in it she arrives, at rest.</param>
+    internal void Move(string room, World.RoomEntry entry) => _move = (room, entry);
+
+    /// <summary>The move a mod's online code asked for in this update, taken so that it is done once; none where none was.</summary>
+    public (string Room, World.RoomEntry Entry)? TakeMove()
+    {
+        (string Room, World.RoomEntry Entry)? move = _move;
+        _move = null;
+        return move;
+    }
+
     /// <summary>Whether the player is typing words a mod's online code asked for, while which play and the menus are given no input.</summary>
     public bool IsTyping => _code.Exists(static code => code.IsTyping);
 

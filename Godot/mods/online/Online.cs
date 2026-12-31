@@ -167,6 +167,44 @@ public partial class Online : OnlineLink
     public virtual int BreakBlock(long id) => Session.RoomInPlay?.BreakBlockWithId(id) ?? 0;
 
     /// <summary>
+    /// Moves the player to <paramref name="room"/> at once, with no passage between (#5939), for an event shared by players: given
+    /// one value more, to the entry point of that name, any thing the room's file places; given two, to that place in the room's
+    /// pixels, the middle of her body. Done as the update ends, whatever is shown then: when is the mod's to say. She arrives at
+    /// rest, in the pose at rest, facing as she faced, and the cell she comes to is explored. It fails only where it cannot be
+    /// done: no such room, no such thing in it, or a place outside it.
+    /// </summary>
+    /// <param name="room">The room's file, by its path, as a room's own <c>scene</c> names it.</param>
+    /// <param name="at">The entry point's name, given alone; or how far across the room, given with how far down.</param>
+    /// <param name="down">How far down the room, given with how far across; none for an entry point.</param>
+    public virtual void MovePlayer(string room, Scripting.ModValue at, int? down = null)
+    {
+        World.WorldIndex world = Session.WorldIndex;
+        if (!world.Rooms.Contains(room))
+            throw new ArgumentException($"There is no room \"{room}\" in the world.");
+        var entry = new World.RoomEntry("", Engine.Shared.PixelVelocity.Zero, Session.Player.Facing);
+        if (down is null)
+        {
+            if (at.Kind != Scripting.ModValueKind.Text)
+                throw new ArgumentException("A move given one value after the room is to the entry point of that name: text is wanted.");
+            if (!world.ThingNamesOf(room).Contains(at.Text))
+                throw new ArgumentException($"The room \"{room}\" places nothing named \"{at.Text}\" to arrive at.");
+            entry = entry with { EntryPoint = at.Text };
+        }
+        else
+        {
+            if (at.Kind != Scripting.ModValueKind.Number)
+                throw new ArgumentException("A move given two values after the room is to a place across and down: a number is wanted.");
+            int x = ModValues.WholeNumber(at), y = down.Value;
+            Godot.Vector2I size = world.SizeOf(room);
+            if (x < 0 || y < 0 || x >= size.X || y >= size.Y)
+                throw new ArgumentException($"The place {x}, {y} is outside the room \"{room}\", which is {size.X} by {size.Y}.");
+            entry = entry with { At = Engine.Shared.PixelPosition.FromWhole(x, y) };
+        }
+
+        MoveTo(room, entry);
+    }
+
+    /// <summary>
     /// Opens a socket to the mod's host at <paramref name="path"/>, over <c>wss</c>, in place of any open: <c>on_opened</c> is
     /// called as it opens, and <c>on_closed</c> if it cannot be.
     /// </summary>

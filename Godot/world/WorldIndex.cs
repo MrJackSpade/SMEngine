@@ -78,6 +78,18 @@ public sealed class WorldIndex
     /// <summary>The names of every thing each room's file places, by the room's scene (<see cref="RoomOutline.ThingNames"/>).</summary>
     private readonly Dictionary<string, IReadOnlyList<string>> _thingNames;
 
+    /// <summary>How wide and high the room <paramref name="room"/> is, in its pixels: its own cells of the map, each as large as its file says.</summary>
+    /// <param name="room">The room's scene.</param>
+    /// <exception cref="InvalidOperationException">The world has no such room.</exception>
+    public Vector2I SizeOf(string room)
+    {
+        if (!_shapes.TryGetValue(room, out (IReadOnlyList<Vector2I> Cells, Vector2I CellSize) shape))
+            throw new InvalidOperationException($"The world has no room {room}.");
+        int across = shape.Cells.Count == 0 ? 1 : shape.Cells.Max(static cell => cell.X) + 1;
+        int down = shape.Cells.Count == 0 ? 1 : shape.Cells.Max(static cell => cell.Y) + 1;
+        return new Vector2I(across * shape.CellSize.X, down * shape.CellSize.Y);
+    }
+
     /// <summary>The names of every thing the file of the room <paramref name="room"/> places, in its order, each thing's parts after it (#5936).</summary>
     /// <param name="room">The room's scene.</param>
     /// <exception cref="InvalidOperationException">The world has no such room.</exception>

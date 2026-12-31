@@ -639,6 +639,13 @@ public sealed partial class GameSession
         try
         {
             Online.Step(this, input, _host);
+
+            // A move a mod's online code asked for is made now, at once (#5939): she comes to it at rest, in the pose at rest.
+            if (Online.TakeMove() is ({ } room, { } entry))
+            {
+                Player.ChangeState(Player.StateAtRest());
+                GiveControl(new PlayingMode(room, entry));
+            }
         }
         catch (Exception exception) when (ModFailure.Of(exception, Mods, Content) is { } failure)
         {

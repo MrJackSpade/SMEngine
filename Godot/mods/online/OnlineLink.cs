@@ -130,6 +130,11 @@ public abstract class OnlineLink
         _typing = _online.Typing(typed);
     }
 
+    /// <summary>Has the player moved to <paramref name="room"/> as <paramref name="entry"/> says, as the update ends (#5939).</summary>
+    /// <param name="room">The room's file.</param>
+    /// <param name="entry">Where in it she arrives.</param>
+    private protected void MoveTo(string room, World.RoomEntry entry) => _online.Move(room, entry);
+
     /// <summary>Puts away the words being typed, where there are any, untold.</summary>
     private protected void EndTyping()
     {
