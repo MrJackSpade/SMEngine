@@ -32,12 +32,12 @@ public static class Figures
     }
 
     /// <summary>Each figure of <paramref name="session"/>'s game as it stands, by its name, the time being <paramref name="time"/>.</summary>
-    /// <param name="session">The session, whose places for items and what has been found are counted.</param>
+    /// <param name="session">The session, whose places for the items that are counted and what has been found are counted.</param>
     /// <param name="time">The time its hours, minutes and seconds are written from.</param>
     public static IReadOnlyDictionary<string, string> Of(GameSession session, TimeSpan time)
     {
         ArgumentNullException.ThrowIfNull(session);
-        IReadOnlyCollection<string> places = [.. session.Layout.Items.Keys];
+        IReadOnlyCollection<string> places = [.. session.Layout.Items.Where(place => World.Objects.ItemType.Read(session.Content, place.Value).IsCounted).Select(place => place.Key)];
         var figures = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [ItemsFoundPercent] = Share(places.Count(session.Progress.Has), places.Count),

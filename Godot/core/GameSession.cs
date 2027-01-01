@@ -158,9 +158,9 @@ public sealed partial class GameSession
             string language = Definition.Language(Configuration);
             if (_text is null || _textLanguage != language)
             {
-                GameText words = GameText.Read(Content, $"{Definition.LanguagesFolder}/{language}.json");
+                GameText words = GameText.OfLanguage(Content, Definition.LanguagesFolder, language);
                 string layout = Definition.LayoutLanguage(words) ?? language;
-                _text = layout == language ? words : words.LaidOutAs(GameText.Read(Content, $"{Definition.LanguagesFolder}/{layout}.json"));
+                _text = layout == language ? words : words.LaidOutAs(GameText.OfLanguage(Content, Definition.LanguagesFolder, layout));
                 _textLanguage = language;
             }
 

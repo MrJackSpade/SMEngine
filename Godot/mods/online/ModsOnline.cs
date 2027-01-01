@@ -182,7 +182,7 @@ public sealed class ModsOnline
             // Its own file alone, from its own folder: one of another mod's at that path is not its code.
             if (!content.Has(file) || !string.Equals(content.LaidFolderOf(file), Path.GetFullPath(mod.Folder), StringComparison.OrdinalIgnoreCase))
                 continue;
-            _code.Add(Online.Of(new Owner(content, file), mod, this, SharedOf(mod.Id)));
+            _code.Add(Online.Of(new NamedCode("online", content, file), mod, this, SharedOf(mod.Id)));
         }
     }
 
@@ -192,14 +192,5 @@ public sealed class ModsOnline
     {
         code.LetGoOfConnection();
         (code as IModded)?.LetGoOfCode();
-    }
-
-    /// <summary>What names the online code of one mod, for its <see cref="Online"/> to be made with it.</summary>
-    /// <param name="content">The library the code is read from.</param>
-    /// <param name="file">The file of the code.</param>
-    private sealed class Owner(ContentLibrary content, string file) : INamesModCode
-    {
-        /// <inheritdoc/>
-        public (ContentLibrary Content, string File)? CodeFor(string kind) => kind == "online" ? (content, file) : null;
     }
 }

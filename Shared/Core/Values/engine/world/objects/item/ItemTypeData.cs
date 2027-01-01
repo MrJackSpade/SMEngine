@@ -52,6 +52,9 @@ public sealed partial class ItemTypeData
     /// <summary>Its sound.</summary>
     public string? Sound { get; set; }
 
+    /// <summary>Whether it is left out of the share of the world's items found, for one a game can be finished whole without; counted where not given.</summary>
+    public bool? Uncounted { get; set; }
+
     /// <summary>The sound it is announced by where it is announced briefly, with no fanfare.</summary>
     public string? BriefSound { get; set; }
 

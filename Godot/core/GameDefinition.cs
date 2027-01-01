@@ -189,7 +189,9 @@ public abstract partial class GameDefinition : Resource
 
     /// <summary>
     /// The folder, within the assets tree, of the game's words: one file per language, named for it, and nothing else.
-    /// The languages the game offers are the files there (#4834): a language is added by adding its file.
+    /// The languages the game offers are the files there (#4834): a language is added by adding its file. A mod need not
+    /// give its words in every language: where a language lacks one of them, its English is given; a language only a mod
+    /// gives is given the English of every word it lacks (#5946).
     /// </summary>
     [Export]
     [ModFile(null, "/*.json")]

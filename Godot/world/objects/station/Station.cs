@@ -255,6 +255,22 @@ public partial class Station : RoomObject, IShowsWork
     /// <summary>The region of the room the station covers.</summary>
     public virtual PixelRect Area => new(Position.X.Whole, Position.Y.Whole, Size.X, Size.Y);
 
+    /// <summary>
+    /// Has it take no one until its room is entered again, as one used, or resumed at, takes no one: for a room set up
+    /// to stand as it stood elsewhere, where the player had already used it or resumed a game at it.
+    /// </summary>
+    public virtual void HoldForTheVisit() => _usedThisVisit = true;
+
+    /// <summary>
+    /// Whether the player's feet are on its floor, for a station that is a floor their movement touches
+    /// (<see cref="TakesOnUpdateAfter"/>); any other has none to stand on and asks only that they stand in it. The floor
+    /// is the block half its width back of where it stands: the cartridge's station is the block whose column holds the
+    /// player's middle less half a block ($84:B5B7), and it is touched only by a body that reaches over it ($84:B5C8).
+    /// </summary>
+    /// <param name="player">Who stands in it.</param>
+    /// <returns>Whether their body reaches over its floor.</returns>
+    protected virtual bool HasFeetOnFloor(Player player) => !TakesOnUpdateAfter || player.BodyRect.Left < Position.X.Whole + Size.X / 2;
+
     /// <inheritdoc/>
     protected override void OnEnterRoom()
     {
@@ -337,11 +353,11 @@ public partial class Station : RoomObject, IShowsWork
                 // One who jumped out of a save is out only once they stand outside it, not while the jump carries them over it.
                 owner._toStepOut &= inside || !player.IsOnGround;
                 owner._stoodInLastUpdate = !owner._usedThisVisit && !owner._toStepOut && player.State is StandingState { StandsSettled: true }
-                    && player.AimAsUpdateBegan == Aim.Forward && inside;
-                // Taken on the update after, they are taken only if they still stand once that update's input has had its
-                // way: the cartridge's station block sees the pose their movement is made in, which their input has already
-                // changed, as a run begun ($84:B595).
-                bool taken = owner.TakesOnUpdateAfter ? stoodBefore && player.State is StandingState : owner._stoodInLastUpdate;
+                    && player.AimAsUpdateBegan == Aim.Forward && inside && owner.HasFeetOnFloor(player);
+                // Taken on the update after, they are taken whatever that update's input has them do: the cartridge's
+                // station block is touched by the standing movement made in the pose they stood in, before the pose their
+                // input asks for is taken up ($90:A3CA, $91:EB88).
+                bool taken = owner.TakesOnUpdateAfter ? stoodBefore : owner._stoodInLastUpdate;
                 if (!taken || owner._usedThisVisit)
                     return this;
                 owner._stoodInLastUpdate = false;

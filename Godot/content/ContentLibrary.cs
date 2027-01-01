@@ -506,6 +506,27 @@ public sealed partial class ContentLibrary
     }
 
     /// <summary>
+    /// The names the data file at <paramref name="path"/> gives in the tree alone, with no mod laid over it; null where the
+    /// tree has no such file, as for a language only a mod gives (<see cref="Shared.GameText.OfLanguage"/>).
+    /// </summary>
+    /// <param name="path">The data file's path in the tree.</param>
+    /// <exception cref="ContentException">The tree's file is not an object.</exception>
+    internal IReadOnlySet<string>? OwnNamesOf(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        foreach ((string text, string? folder) in _textures.Assets.LayersOf(path))
+        {
+            // The tree's own comes first, where it has one.
+            if (folder is not null)
+                return null;
+            Engine.Json.JsonObject given = Engine.Json.JsonValue.Parse(text) as Engine.Json.JsonObject ?? throw new ContentException(path, "is not an object.");
+            return given.Members.Select(member => member.Key).ToHashSet(StringComparer.Ordinal);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Makes what <paramref name="make"/> makes from the values of the data file at <paramref name="path"/>, naming the
     /// file in a failure of the values to make it.
     /// </summary>

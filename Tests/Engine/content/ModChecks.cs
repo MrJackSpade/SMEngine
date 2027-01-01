@@ -185,6 +185,44 @@ public sealed class ModChecks
         Expect.Equal("english klingon", string.Join(" ", assets.Library.DataNamesIn("languages")));
     }
 
+    /// <summary>A mod that gives its words in English alone gives them in English to a player of another language (#5946).</summary>
+    [Check]
+    public void AModsWordsALanguageLacksAreItsEnglish()
+    {
+        using var assets = new TempAssets().With("languages/english.json", """{ "hello": "HELLO" }""").With("languages/french.json", """{ "hello": "BONJOUR" }""");
+        using var mod = new ModFolder().With("languages/english.json", """{ "visor": "VISOR" }""");
+        assets.Library.LayOver([mod.Folder]);
+        Engine.Shared.GameText words = Engine.Shared.GameText.OfLanguage(assets.Library, "languages", "french");
+        Expect.Equal("VISOR", words.Get("visor"));
+        Expect.Equal("BONJOUR", words.Get("hello"));
+        Expect.True(words.Has("visor"), "a word given in English is had");
+        Expect.Equal("VISOR", words.Find("visor"));
+    }
+
+    /// <summary>A language only a mod gives is given the English of the game's own words it lacks, as of the mod's (#5946).</summary>
+    [Check]
+    public void ALanguageAModAddsHasTheEnglishOfWhatItLacks()
+    {
+        using var assets = new TempAssets().With("languages/english.json", """{ "hello": "HELLO", "bye": "BYE" }""");
+        using var mod = new ModFolder().With("languages/klingon.json", """{ "hello": "NUQNEH" }""");
+        assets.Library.LayOver([mod.Folder]);
+        Engine.Shared.GameText words = Engine.Shared.GameText.OfLanguage(assets.Library, "languages", "klingon");
+        Expect.Equal("NUQNEH", words.Get("hello"));
+        Expect.Equal("BYE", words.Get("bye"));
+    }
+
+    /// <summary>A game's own language that lacks one of the game's own words still has none, as a fault of its translation (#5946).</summary>
+    [Check]
+    public void AGamesOwnLanguageLackingAGameWordHasNone()
+    {
+        using var assets = new TempAssets().With("languages/english.json", """{ "hello": "HELLO", "bye": "BYE" }""").With("languages/french.json", """{ "hello": "BONJOUR" }""");
+        using var mod = new ModFolder().With("languages/english.json", """{ "visor": "VISOR" }""");
+        assets.Library.LayOver([mod.Folder]);
+        Engine.Shared.GameText words = Engine.Shared.GameText.OfLanguage(assets.Library, "languages", "french");
+        Expect.False(words.Has("bye"), "the game's own English is not lent to its own French");
+        Expect.Throws<ContentException>(() => words.Get("bye"));
+    }
+
     /// <summary>A music pack zipped as a mod, installed and laid, plays its track in place of the game's (#4860's acceptance).</summary>
     [Check]
     public void AMusicPackInstalledPlaysItsTrackInPlaceOfTheGames()

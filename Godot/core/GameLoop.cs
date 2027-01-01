@@ -277,7 +277,7 @@ public partial class GameLoop : Node
     /// <param name="options">The player's options.</param>
     /// <param name="content">The library the words are read from, with no mods laid over it yet.</param>
     private static GameText WordsBeforePlay(GameDefinition definition, Options options, ContentLibrary content) =>
-        GameText.Read(content, $"{definition.LanguagesFolder}/{definition.Language(definition.ConfigurationOf(options))}.json");
+        GameText.OfLanguage(content, definition.LanguagesFolder, definition.Language(definition.ConfigurationOf(options)));
 
     /// <summary>
     /// Begins play of <paramref name="definition"/>'s game: its session, played from <paramref name="source"/>, its world

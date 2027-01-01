@@ -10,7 +10,8 @@ namespace Engine.World.Objects;
 /// <summary>
 /// A permanent upgrade lying in a room. It grants its item type once, when the player touches it
 /// (<see cref="Player.Reaches"/>: by their body, or by a move of it tried into the item that something beside the item
-/// stopped short), records that in progress, and asks for its message. An item is just an item: one held in a shell has a barrier around it, and one
+/// stopped short), in a state that touches what lies in blocks (<see cref="PlayerState.TouchesWhatLiesInBlocks"/>),
+/// records that in progress, and asks for its message. An item is just an item: one held in a shell has a barrier around it, and one
 /// hidden in the wall is behind a block, and in both cases it cannot be seen or touched until what covers it is gone.
 /// While it lies there the block it lies in is a wall to what a way out of the room is a wall to
 /// (<see cref="CollisionWorld.HoldBlock"/>): an item's block is solid to every enemy, and only the
@@ -132,7 +133,8 @@ public partial class Item : RoomObject, IFinishesAfterMessages, IStruckWithBlock
     /// </summary>
     protected override void OnMeetPlayer()
     {
-        if (_stage?.Current is Lying lying && !IsCovered && Room.Player.Reaches(Area) && Room.ObjectPlaces.TakeForOneTurn())
+        if (_stage?.Current is Lying lying && !IsCovered && Room.Player.State.TouchesWhatLiesInBlocks && Room.Player.Reaches(Area)
+            && Room.ObjectPlaces.TakeForOneTurn())
             lying.BeTouched();
     }
 

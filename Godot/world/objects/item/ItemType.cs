@@ -62,6 +62,9 @@ public sealed class ItemType
     /// <summary>How many updates its message stays up before it can be dismissed.</summary>
     public int MessageHoldUpdates { get; private init; }
 
+    /// <summary>Whether it is counted among the world's items in the share of them found.</summary>
+    public bool IsCounted { get; private init; } = true;
+
     /// <summary>The sound of it being collected, by name; empty for none.</summary>
     public string Sound { get; private set; } = "";
 
@@ -118,6 +121,7 @@ public sealed class ItemType
             Timeline = data.Timeline ?? "",
             Fanfare = data.Fanfare ?? "",
             MessageHoldUpdates = data.MessageHoldUpdates ?? 0,
+            IsCounted = data.Uncounted is not true,
             Sound = data.Sound ?? "",
             BriefSound = data.BriefSound ?? "",
             BriefSoundChannel = data.BriefSoundChannel ?? ItemAnnouncement.ItemsChannel,

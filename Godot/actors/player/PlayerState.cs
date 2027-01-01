@@ -251,6 +251,12 @@ public abstract partial class PlayerState : State<Player>
     public virtual bool MeetsExits => true;
 
     /// <summary>
+    /// Whether the player touches what lies in a block, as an item does, by moving into it in this state. One that is
+    /// placed where it puts them, moving through no block, touches nothing that lies in one, however their body lies over it.
+    /// </summary>
+    public virtual bool TouchesWhatLiesInBlocks => true;
+
+    /// <summary>
     /// What of the room waits while the player is in this state: nothing, unless the state says otherwise, as one in
     /// which time stands still for everything but the player does. Play asks as each update begins.
     /// </summary>

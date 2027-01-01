@@ -59,6 +59,42 @@ public sealed class GameText
         });
     }
 
+    /// <summary>The language whose words a mod's fall back on where another language lacks them (#5946).</summary>
+    public const string FallbackLanguage = "english";
+
+    /// <summary>
+    /// The words of <paramref name="language"/>, read from its file in <paramref name="folder"/> as the mods laid over the
+    /// tree have it, with the English of each name it lacks that a mod gives (#5946): a mod need not translate its words
+    /// into every language. A language the game's own assets have is not given the English of the game's own words, as
+    /// its lacking one is a fault of the game's translation; a language only a mod gives is given the English of every
+    /// name it lacks.
+    /// </summary>
+    /// <param name="content">The library the files are read from, with whatever mods are laid over it.</param>
+    /// <param name="folder">The folder of the game's words within the assets tree (<see cref="Core.GameDefinition.LanguagesFolder"/>).</param>
+    /// <param name="language">The language, by the name of its file there.</param>
+    /// <exception cref="ContentException">The language's file, or the English one, is in neither the tree nor a mod laid over it.</exception>
+    public static GameText OfLanguage(ContentLibrary content, string folder, string language)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(language);
+        string path = $"{folder}/{language}.json";
+        GameText words = Read(content, path);
+        if (language == FallbackLanguage)
+            return words;
+        string englishPath = $"{folder}/{FallbackLanguage}.json";
+        GameText english = Read(content, englishPath);
+        IReadOnlySet<string> gamesOwn = content.OwnNamesOf(path) is null ? new HashSet<string>() : content.OwnNamesOf(englishPath) ?? new HashSet<string>();
+        var texts = new Dictionary<string, string>(words._texts, StringComparer.Ordinal);
+        foreach ((string name, string text) in english._texts)
+        {
+            if (!gamesOwn.Contains(name))
+                texts.TryAdd(name, text);
+        }
+
+        return new(path, texts, null);
+    }
+
     /// <summary>
     /// The words <paramref name="words"/> gives by name: words from somewhere other than the assets, which
     /// <paramref name="source"/> names when a name is not there.

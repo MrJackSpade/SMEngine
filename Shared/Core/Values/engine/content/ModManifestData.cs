@@ -1,9 +1,10 @@
 namespace Engine.Values;
 
 /// <summary>
-/// A mod's manifest, <c>mod.json</c> at the top of its archive or folder (#4860): what the mod is, who made it, where it is
-/// updated from, the options the player switches in it (#4859), and the tags and preview pictures it is shown with. A mod
-/// has no version. A name it does not know is passed over, as the manifests of mods installed by games before 2.1.0 give
+/// A mod's manifest, <c>mod.json</c> at the top of its archive or folder (#4860): what the mod is, who made it, the options
+/// the player switches in it (#4859), and the tags and preview pictures it is shown with. It is the mod's one manifest
+/// (#5945), which its creator gives and the game only reads, a mod installed from a repository's as much as any: the game
+/// writes nothing in it, and keeps what it knows of a mod beside it (<see cref="InstalledModData"/>). A mod has no version. A name it does not know is passed over, as the manifests of mods installed by games before 2.1.0 give
 /// their version and the game versions they were made for.
 /// </summary>
 [Engine.Json.JsonSerializable]
@@ -37,19 +38,6 @@ public sealed partial class ModManifestData
     public List<string>? Conflicts { get; set; }
 
     /// <summary>
-    /// The GitHub repository whose <c>Mods</c> folder holds it, <c>owner/repository</c>, which it is updated from; none for
-    /// a mod with no source to update from. The game writes it for a mod it installs from a repository.
-    /// </summary>
-    public string? Source { get; set; }
-
-    /// <summary>
-    /// Its revision in <see cref="Source"/> as it was installed, which the repository's list of its mods gives: the repository
-    /// holds an update of it where its revision there is later. None for a mod not installed from a repository. The game
-    /// writes it with <see cref="Source"/>.
-    /// </summary>
-    public int? Revision { get; set; }
-
-    /// <summary>
     /// The parts of it the player switches on and off on their own (<see cref="ModOptionData"/>), in the order the mod's
     /// page lists them: an option higher in the list is laid over those below it. None for a mod that has none.
     /// </summary>
@@ -76,6 +64,13 @@ public sealed partial class ModManifestData
     /// the game holds it to; none for a mod with no store.
     /// </summary>
     public int? Storage { get; set; }
+
+    /// <summary>
+    /// The GitHub repository whose <c>Mods</c> folder publishes it, <c>owner/repository</c>, which a copy installed from
+    /// elsewhere, as from a file, is updated from; none for a mod its creator publishes nowhere. The creator gives it; the game
+    /// writes nothing here, and keeps the repository a mod was installed from in its own list (<see cref="InstalledModData.Source"/>).
+    /// </summary>
+    public string? Source { get; set; }
 
     /// <summary>The words it is found by, as the MODS page shows them and as its search and its TAG go by; none for a mod that gives none.</summary>
     public List<string>? Tags { get; set; }

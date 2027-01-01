@@ -99,5 +99,5 @@ public abstract partial class Player
 
     /// <summary>Puts the player in the state that is the code <paramref name="file"/>, a path in the mod, until it finishes.</summary>
     /// <param name="file">The file of code, by its path in the mod, as "code/lifted.luau".</param>
-    protected virtual void EnterState(string file) => ChangeState(new ScriptedState(file));
+    protected virtual void EnterState(string file) => ChangeState(ScriptedState.Of(new NamedCode("state", Room.Content, file), this));
 }

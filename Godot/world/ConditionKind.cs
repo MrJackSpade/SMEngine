@@ -58,4 +58,7 @@ public enum ConditionKind
 
     /// <summary>Is the named layer of this room on (<see cref="RoomLayer"/>)? One asked to be switched during an update is as it was until the update ends.</summary>
     LayerOn,
+
+    /// <summary>Is play held to the game's own (<see cref="Core.GameDefinition.HoldsPlayToItsOwn"/>)? It is about nothing named: for what a room has beyond the game it is made after.</summary>
+    PlayIsHeld,
 }
