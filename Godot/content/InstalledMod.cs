@@ -31,6 +31,19 @@ public sealed record InstalledMod(string Id, Engine.Values.ModManifestData Manif
     /// <summary>Its revision in the repository it was installed from, as it was installed; none for one not installed from a repository.</summary>
     public int? Revision { get; init; }
 
+    /// <summary>The version of the game that installed it; null where the list of mods does not say.</summary>
+    internal string? InstalledBy { get; init; }
+
+    /// <summary>
+    /// Whether a later version of the game than the one running installed it from a repository, as where the player has gone
+    /// back to an earlier one (#5977): it is off, and cannot be switched on until it is installed again. Nothing is
+    /// downloaded for it unasked, and nothing of it deleted.
+    /// </summary>
+    public bool NeedsReinstall { get; init; }
+
+    /// <summary>For one that must be installed again, whether the player had it on: as it is then again, here or in the later version.</summary>
+    internal bool WasOn { get; init; }
+
     /// <summary>
     /// Why its manifest could not be read; null where it was. One unread is never played with: its manifest is only its id, and
     /// its options are only the player's choices of them.

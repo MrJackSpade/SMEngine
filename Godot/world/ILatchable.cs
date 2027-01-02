@@ -21,4 +21,13 @@ public interface ILatchable
 
     /// <summary>Tells it the line has let go.</summary>
     void Unlatched();
+
+    /// <summary>
+    /// Tells it the line holds it on this update: on the update it takes hold and on each after that it still does, as the
+    /// line's own update is played. What being held does is its own, as a live wire drains whoever holds it; nothing,
+    /// unless it says otherwise.
+    /// </summary>
+    void Held()
+    {
+    }
 }

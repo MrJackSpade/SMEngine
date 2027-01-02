@@ -57,7 +57,9 @@ public abstract partial class Enemy
             {
                 _frozenSolid = new Collider { Name = "FrozenSolid", Role = ColliderRole.Solid };
                 AddChild(_frozenSolid);
-                Room.Collision.Register(_frozenSolid);
+                // It is met where the enemy is among the room's, not after every enemy frozen before it: the cartridge
+                // asks its enemies in their order whether one stops a move of Samus's ($A0:A9CA).
+                Room.Collision.RegisterWithOwner(_frozenSolid);
             }
 
             _frozenSolid.Rect = own.Rect;

@@ -82,6 +82,13 @@ public abstract partial class GameDefinition
     public virtual bool HoldsPlayToItsOwn(GameSession session) => false;
 
     /// <summary>
+    /// Whether the rooms leave out what they have beyond the cartridge the game is made after (<see cref="World.ConditionKind.PlayIsHeld"/>):
+    /// wherever play is held to the game's own, unless the game says otherwise, as a recording made on a cartridge a mod changed
+    /// does, whose rooms are that cartridge's though its play is the mod's.
+    /// </summary>
+    public virtual bool HoldsRoomsToTheCartridge(GameSession session) => HoldsPlayToItsOwn(session);
+
+    /// <summary>
     /// Switches between filling the screen and a window, as the player asks by F11 or Alt+Enter on a computer (#4920):
     /// <see cref="DisplayWindow"/> then answers the other, kept for the next start. Plainly the player's FULL SCREEN is
     /// switched and kept.

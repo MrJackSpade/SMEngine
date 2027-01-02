@@ -83,6 +83,21 @@ public sealed class CollisionWorld
             _colliders.Add(collider);
     }
 
+    /// <summary>
+    /// Adds a collider in its owner's place: straight after the last of the owner's colliders already registered, so that
+    /// overlaps find it where they find its owner, as though it had been registered with them; after every other where the
+    /// owner has none. Registering one already registered changes nothing.
+    /// </summary>
+    /// <param name="collider">The collider, a child of its owner already, enabled or not.</param>
+    public void RegisterWithOwner(Collider collider)
+    {
+        ArgumentNullException.ThrowIfNull(collider);
+        if (_colliders.Contains(collider))
+            return;
+        int last = _colliders.FindLastIndex(registered => ReferenceEquals(registered.CollisionOwner, collider.CollisionOwner));
+        _colliders.Insert(last + 1 > 0 ? last + 1 : _colliders.Count, collider);
+    }
+
     /// <summary>Removes a collider.</summary>
     /// <param name="collider">The collider; one not registered changes nothing.</param>
     public void Unregister(Collider collider) => _colliders.Remove(collider);

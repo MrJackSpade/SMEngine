@@ -185,14 +185,18 @@ public abstract partial class PlayerState : State<Player>
     /// </summary>
     /// <param name="owner">The player set down.</param>
     /// <param name="fallsPlain">Whether a fall begins in the plain stance, whatever is held (<see cref="FallingState"/>).</param>
+    /// <param name="settles">
+    /// Whether one who stands settles as after a landing out of this state, for as long as that takes
+    /// (<see cref="Player.SettlingPicturesAfter"/>); otherwise they stand settled.
+    /// </param>
     /// <returns>Standing, or falling where no ground was met.</returns>
-    protected virtual PlayerState SetDown(Player owner, bool fallsPlain = false)
+    protected virtual PlayerState SetDown(Player owner, bool fallsPlain = false, bool settles = false)
     {
         ArgumentNullException.ThrowIfNull(owner);
         if (!owner.PressToGround() && !owner.IsHeldUpWhereTheyStand)
             return FallingState.Of(owner, offFloor: true, begunPlain: fallsPlain);
         owner.Land(Pixels.Zero);
-        return StandingState.Of(owner);
+        return settles ? StandingState.Of(owner, PictureCount.Begin(owner, owner.SettlingPicturesAfter(this))) : StandingState.Of(owner);
     }
 
     /// <summary>

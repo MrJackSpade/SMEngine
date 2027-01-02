@@ -145,12 +145,9 @@ public sealed partial class ContentLibrary
         if (IsLooksCode(path) != forLooks)
             throw new ContentException(path, forLooks ? "is no look's code, which a look's code cannot require." : "is a look's code, which only a look's code requires.");
 
-        // The code that answers moments is each folder's own, whichever folder the tree reads that path from (#5386).
-        if (path == EventsFile && Path.Combine(folder, EventsFile) is { } events && File.Exists(events))
-            return File.ReadAllText(events);
-        if (Replacement(path) is not { } file || !string.Equals(LaidFolderOf(path), folder, StringComparison.OrdinalIgnoreCase))
-            throw new ContentException(path, $"is a file of code that the mod laid from {folder} does not hold.");
-        return File.ReadAllText(file);
+        // Each mod's code is its own, whichever mod the tree reads that path from: two may each hold one of a name (#5386, #5978).
+        return File.ReadAllText(_textures.Assets.FileIn(folder, path)
+            ?? throw new ContentException(path, $"is a file of code that the mod laid from {folder} does not hold."));
     }
 
     /// <summary>The failure of the value at <paramref name="at"/> of the data file <paramref name="path"/>, which says where a mod gives it (<see cref="AssetTree.Wrong"/>).</summary>

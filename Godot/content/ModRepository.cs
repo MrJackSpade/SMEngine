@@ -399,8 +399,8 @@ public static class ModRepository
 
     /// <summary>
     /// The update of <paramref name="mod"/> the repository its manifest names offers, read as a game of version
-    /// <paramref name="running"/> reads it: the mod as the repository has it, where its revision there is later than the one
-    /// installed; null where it is not.
+    /// <paramref name="running"/> reads it: the mod as the repository has it, where its revision there is another than the one
+    /// installed (<see cref="RepositoryMod.Updates"/>); null where it is not.
     /// </summary>
     /// <param name="mod">The mod as it is installed now, whose manifest must name a repository.</param>
     /// <param name="running">The game's own version; null for a developer's build, which has none.</param>

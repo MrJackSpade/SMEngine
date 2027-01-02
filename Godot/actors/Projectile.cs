@@ -104,7 +104,13 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, IMeetsShots, I
     /// <param name="velocity">Its launch speed, which its direction is told by.</param>
     /// <param name="settings">How it behaves.</param>
     /// <param name="launcher">Whatever launched it, which it never hits; null for nothing.</param>
-    public virtual void Launch(Hit hit, PixelPosition at, PixelVelocity velocity, ProjectileSettings settings, ICollisionOwner? launcher)
+    /// <param name="fired">
+    /// The way it was fired, across and down, each -1, 0 or 1, which a motion that gains speed gains along (<see cref="Faster"/>);
+    /// null for the way its launch speed goes. A shot that took on some of its launcher's movement may set off another way
+    /// than it was fired, and still gains speed the way it was fired, as the cartridge's missile does by the direction it was
+    /// fired in ($90:B329).
+    /// </param>
+    public virtual void Launch(Hit hit, PixelPosition at, PixelVelocity velocity, ProjectileSettings settings, ICollisionOwner? launcher, (int Across, int Down)? fired = null)
     {
         ArgumentNullException.ThrowIfNull(hit);
         ArgumentNullException.ThrowIfNull(settings);
@@ -114,6 +120,7 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, IMeetsShots, I
         _settings = settings;
         _launcher = launcher;
         SetWay(velocity);
+        _fired = fired ?? (_launchedAcross, _launchedDown);
         (_width, _height) = (settings.Width, settings.Height);
         (_launchedAt, _launchedWith, _flown) = (at, velocity, 0);
         _heading = null;
@@ -154,6 +161,9 @@ public partial class Projectile : Node2D, IRoomEntity, IHittable, IMeetsShots, I
 
     /// <summary>What <see cref="Lean"/> says.</summary>
     private int _lean;
+
+    /// <summary>The way it was fired, across and down, which a motion that gains speed gains along (<see cref="Launch"/>).</summary>
+    private (int Across, int Down) _fired;
 
     /// <summary>
     /// Sends the projectile off anew at <paramref name="velocity"/> from where it is: its hit travels that way, and

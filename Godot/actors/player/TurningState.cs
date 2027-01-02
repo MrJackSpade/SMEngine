@@ -84,7 +84,10 @@ public partial class TurningState : PlayerState
         owner.StepDash(building: false);
         owner.Steer(owner.Moves(TurningMoves));
         owner.MoveAcross();
-        if (Crouched && owner.Aim != Aim.Forward)
+        // A crouched turn made aiming moves under gravity as a turn in the air does only while the player moves up or down,
+        // their course or a speed left from a landing saying so; still, it presses them to the ground as any other turn
+        // does ($90:A790, $90:92B8).
+        if (Crouched && owner.Aim != Aim.Forward && (owner.Course != Course.AtRest || !owner.Velocity.Y.IsZero))
             MoveDownTurning(owner);
         else
             owner.PressToGround();

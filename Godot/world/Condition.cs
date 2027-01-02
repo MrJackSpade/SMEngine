@@ -48,7 +48,7 @@ public partial class Condition : Resource
         ConditionKind.BlockBroken => !room.Terrain.IsSolidIn(Place(), Collision.SlopeTreatment.Wall),
         ConditionKind.LayerOn => room.LayerIsOn(RequireAbout()),
         ConditionKind.ConversationHad => room.Session.HasHad(RequireAbout()),
-        ConditionKind.PlayIsHeld => room.Session.Definition.HoldsPlayToItsOwn(room.Session),
+        ConditionKind.PlayIsHeld => room.Session.Definition.HoldsRoomsToTheCartridge(room.Session),
         _ => throw new InvalidOperationException($"Undefined condition kind {Kind}."),
     };
 

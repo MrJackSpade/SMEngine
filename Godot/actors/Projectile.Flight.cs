@@ -133,7 +133,7 @@ public partial class Projectile
                 Velocity = sent.Along.Velocity(_heading.Value.Speed);
                 break;
             case ProjectileMoves.Accelerating:
-                Velocity = new PixelVelocity(Faster(Velocity.X), Faster(Velocity.Y));
+                Velocity = new PixelVelocity(Faster(Velocity.X, _fired.Across), Faster(Velocity.Y, _fired.Down));
                 break;
             case ProjectileMoves.Falling:
                 bool wasRising = Velocity.Y.IsNegative;
@@ -396,13 +396,14 @@ public partial class Projectile
         return true;
     }
 
-    /// <summary>A speed along one axis, gained on in the direction it already has.</summary>
-    /// <param name="speed">The speed, in pixels an update; one of nothing stays nothing.</param>
+    /// <summary>A speed along one axis, gained on the way it was fired along that axis, whichever way it now goes.</summary>
+    /// <param name="speed">The speed, in pixels an update.</param>
+    /// <param name="fired">The way it was fired along the axis: -1, 1, or 0 for an axis it was not fired along, whose speed stays.</param>
     /// <returns>The speed gained.</returns>
-    protected virtual Pixels Faster(Pixels speed)
+    protected virtual Pixels Faster(Pixels speed, int fired)
     {
-        Pixels gain = Direction.Contains('_', StringComparison.Ordinal) ? _settings.DiagonalAcceleration ?? _settings.Acceleration : _settings.Acceleration;
-        return speed.IsZero ? speed : Limit(speed.IsNegative ? speed - gain : speed + gain);
+        Pixels gain = _fired.Across != 0 && _fired.Down != 0 ? _settings.DiagonalAcceleration ?? _settings.Acceleration : _settings.Acceleration;
+        return fired == 0 ? speed : Limit(fired < 0 ? speed - gain : speed + gain);
     }
 
     /// <summary>A speed along one axis, steered toward where its target lies along that axis.</summary>

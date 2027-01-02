@@ -321,7 +321,7 @@ public sealed class Weapons
                 ? PixelOffset.FromWhole(0, shot.Side)
                 : down != 0 && across == 0 ? PixelOffset.FromWhole(shot.Side, 0) : PixelOffset.FromWhole(shot.Side * -across * down, shot.Side);
             Projectile projectile = Make(weapon, shot, player.Room.Content);
-            projectile.Launch(hit, player.MuzzlePoint + side, velocity, shot.Projectile, player);
+            projectile.Launch(hit, player.MuzzlePoint + side, velocity, shot.Projectile, player, free is null ? (across, down) : null);
             if (free is { } heading)
                 projectile.Head(heading, freeSpeed);
             player.Room.Spawn(projectile);

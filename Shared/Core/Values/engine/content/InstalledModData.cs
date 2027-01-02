@@ -23,4 +23,7 @@ public sealed partial class InstalledModData
 
     /// <summary>Its revision in <see cref="Source"/> as it was installed, which the repository's list gives; none for a mod not installed from one.</summary>
     public int? Revision { get; set; }
+
+    /// <summary>The version of the game that installed it, by which an earlier one knows it is not made for it (#5977); none where a build with no version did, or one from before this was kept.</summary>
+    public string? InstalledBy { get; set; }
 }

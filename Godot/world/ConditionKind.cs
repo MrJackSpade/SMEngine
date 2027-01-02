@@ -65,6 +65,9 @@ public enum ConditionKind
     /// </summary>
     ConversationHad,
 
-    /// <summary>Is play held to the game's own (<see cref="Core.GameDefinition.HoldsPlayToItsOwn"/>)? It is about nothing named: for what a room has beyond the game it is made after.</summary>
+    /// <summary>
+    /// Are the rooms held to the cartridge the game is made after (<see cref="Core.GameDefinition.HoldsRoomsToTheCartridge"/>), as
+    /// wherever play is held to the game's own? It is about nothing named: for what a room has beyond the game it is made after.
+    /// </summary>
     PlayIsHeld,
 }
