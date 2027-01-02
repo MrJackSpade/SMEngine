@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Engine.Content;
 using Engine.Core;
 using Engine.Values;
@@ -89,8 +87,11 @@ public sealed class ModApprovals
         _refused[mod.Id] = DigestOf(mod);
     }
 
-    /// <summary>A digest of <paramref name="mod"/>'s manifest's text as it is in its folder now, which changes with any change of it.</summary>
+    /// <summary>
+    /// A digest of <paramref name="mod"/>'s manifest's text as it is in its folder now, which changes with any change of it: its
+    /// SHA-256, worked out by Godot (<see cref="TextHash"/>), since .NET's aborts the game on Android.
+    /// </summary>
     /// <param name="mod">An installed mod.</param>
     private static string DigestOf(InstalledMod mod) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.IO.File.ReadAllText(Path.Combine(mod.Folder, InstalledMods.ManifestFile)))));
+        Convert.ToHexString(TextHash.Of(System.IO.File.ReadAllText(Path.Combine(mod.Folder, InstalledMods.ManifestFile))));
 }

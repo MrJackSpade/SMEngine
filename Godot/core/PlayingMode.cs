@@ -402,7 +402,7 @@ public partial class PlayingMode : GameMode, IRoomPlay, IStepsBeneath
             return box;
 
         // A conversation asked for on this update is had from the next, with the update played out.
-        if (Session.TakeConversation() is { } conversation)
+        if (_terms.MayConverse && Session.TakeConversation() is { } conversation)
             return new ConversationMode(this, conversation);
 
         // An exit entered is gone through, and the pause is not given on the update that entered it.

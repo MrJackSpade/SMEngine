@@ -477,21 +477,38 @@ public sealed partial class ContentLibrary
         Replacement(path) is null && IsPicture(path) ? Pictures.PartsOf(ForSet(path)) ?? LaidBeside(path) : null;
 
     /// <summary>
-    /// The parts of the picture named <paramref name="path"/> where it lies beside a picture the game lays from pieces
-    /// (its part in front, a map of it): the picture each piece has beside it by that name, laid as the piece is, from
-    /// the pieces that have one, in the tree or in a folder laid over it. Null for any other name, and where no piece
-    /// has one.
+    /// The parts of the picture named <paramref name="path"/> where it lies beside a picture the game lays from pieces,
+    /// or one the list of names draws from parts (its part in front, a map of it): the picture each piece has beside it by
+    /// that name, laid as the piece is, from the pieces that have one, in the tree or in a folder laid over it. So a
+    /// picture drawn from another is coloured as that one is, whatever a mod lays over that one. Null for any other name,
+    /// where no piece has one, and where a folder laid over the tree holds the picture itself, which is then drawn from none.
     /// </summary>
     /// <param name="path">A picture's path in the tree.</param>
     /// <exception cref="ContentException">Some pieces have a map of regions and some none.</exception>
     private IReadOnlyList<PicturePart>? LaidBeside(string path)
     {
-        if (Pictures.LaidFrom(ForSet(path)) is not { Between: { Length: > 0 } between } laid)
+        if ((Pictures.LaidFrom(ForSet(path)) ?? DrawnBeside(path)) is not { Between: { Length: > 0 } between } laid)
             return null;
         PicturePart[] having = [.. laid.Pieces.Select(piece => piece with { Picture = $"{piece.Picture[..^".png".Length]}.{between}.png" }).Where(piece => Has(piece.Picture))];
         if (having.Length > 0 && having.Length != laid.Pieces.Count && (between + ".png").EndsWith(RegionMapEnding, StringComparison.Ordinal))
             throw new ContentException(laid.Pieces[0].Picture, "is laid with pieces of which some have a map of regions and some none.");
         return having.Length > 0 ? having : null;
+    }
+
+    /// <summary>
+    /// The pieces of the picture <paramref name="path"/> lies beside, where the list of names draws that one from parts, and what
+    /// comes between its name and ".png" in this one, as <see cref="PictureNames.LaidFrom"/> says of a laid one. Null for
+    /// a name beside no such picture.
+    /// </summary>
+    /// <param name="path">A picture's path in the tree.</param>
+    private (IReadOnlyList<PicturePart> Pieces, string Between)? DrawnBeside(string path)
+    {
+        string named = ForSet(path);
+        int dot = named.IndexOf('.', named.LastIndexOf('/') + 1);
+        if (dot < 0 || dot >= named.Length - ".png".Length)
+            return null;
+        string picture = named[..dot] + ".png";
+        return Replacement(picture) is null && Pictures.PartsOf(picture) is { } parts ? (parts, named[(dot + 1)..^".png".Length]) : null;
     }
 
     /// <summary>
@@ -572,8 +589,15 @@ public sealed partial class ContentLibrary
     /// name where it is drawn from parts.
     /// </summary>
     /// <param name="path">The picture's path in the tree.</param>
-    private string Stored(string path) =>
-        PartsOf(path) is null ? $"{RequireFile(path)}#{TurnOf(path)}" : $"parts:{ForSet(path)}";
+    private string Stored(string path) => PartsOf(path) switch
+    {
+        null => $"{RequireFile(path)}#{TurnOf(path)}",
+
+        // Drawn from one whole picture as it is, it is that picture, and is kept once with it.
+        [{ From: null, Turn: PictureTurn.None } whole] when whole.At == Vector2I.Zero && Pictures.SizeOf(ForSet(path)) is { } size
+            && Pictures.SizeOf(ForSet(whole.Picture)) == size => Stored(whole.Picture),
+        _ => $"parts:{ForSet(path)}",
+    };
 
     /// <summary>How steep a picture's surface is made from the change in its height from pixel to pixel.</summary>
     private const float SurfaceSteepness = 3f;

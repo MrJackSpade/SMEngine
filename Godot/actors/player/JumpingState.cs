@@ -73,10 +73,15 @@ public partial class JumpingState : PlayerState
 
     /// <summary>A jump that carries on with the upward speed the player already has, in <paramref name="stance"/>.</summary>
     /// <param name="stance">The stance it begins in, whose aim becomes the player's.</param>
-    public JumpingState(AirStance stance)
+    /// <param name="keepsSteering">
+    /// Whether the player goes on steered or unsteered as they were, as a jump that takes over the moving of a player already
+    /// shown in that stance does; otherwise the steering is set afresh as the stance is taken up.
+    /// </param>
+    public JumpingState(AirStance stance, bool keepsSteering = false)
     {
         _keepsSpeed = true;
         _stance = stance;
+        _keepsSteering = keepsSteering;
     }
 
     /// <summary>Whether the jump launches the player as it begins, from where they are in the air.</summary>

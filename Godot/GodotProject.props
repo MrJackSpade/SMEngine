@@ -6,7 +6,7 @@
   <PropertyGroup>
     <!-- The build of Godot the projects are for: the one place it is set. The SDK is taken at this version, here and in
          GodotProject.targets, and Tools/godot-editor.ps1 finds the editor of it that every script runs. -->
-    <GodotSdkVersion>4.7.2-engine.10</GodotSdkVersion>
+    <GodotSdkVersion>4.7.2-engine.11</GodotSdkVersion>
   </PropertyGroup>
   <Import Project="Sdk.props" Sdk="Godot.NET.Sdk" Version="$(GodotSdkVersion)" />
   <PropertyGroup>

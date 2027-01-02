@@ -152,6 +152,13 @@ public partial class Barrier : RoomObject, IHittable, ITakesLastHit, ICover, ITr
     [Export]
     public virtual int OpensWhenNear { get; set; }
 
+    /// <summary>
+    /// Whether it is drawn nowhere, what lies about it showing in its place: it stands, answers hits and sounds as any does,
+    /// as a door's cap the rock a room shows over its doorway covers.
+    /// </summary>
+    [Export]
+    public virtual bool DrawnNowhere { get; set; }
+
     /// <summary>What it is doing, which is what it shows; none before it is in a room.</summary>
     private Engine.Actors.Components.StateMachine<Barrier>? _stage;
 
@@ -244,6 +251,7 @@ public partial class Barrier : RoomObject, IHittable, ITakesLastHit, ICover, ITr
         (_showing, _appearing, _toldWhileHeld, _lastHit, _settling) = (null, false, null, null, false);
         _solidWhole = EntityNode.ColliderOf(this, ColliderRole.Solid)?.Rect;
         SetSolid(true);
+        Visible = !DrawnNowhere;
         if (IsRemembered)
         {
             if (Remembered == RememberedAsWhat.Open)

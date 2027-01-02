@@ -48,4 +48,10 @@ public sealed partial class ConversationStyleData
 
     /// <summary>How many letters each sound of typing is for.</summary>
     public int LettersPerSound { get; set; } = 1;
+
+    /// <summary>How wide the words may be, in pixels: a line of them that is wider goes on under itself from the last space that fits. None for words parted into lines only where they are written so.</summary>
+    public int? WordsWidth { get; set; }
+
+    /// <summary>How those who speak are seated, for conversations whose lines say who says them (<c>said_by</c>); none for a game with no such.</summary>
+    public ConversationSeatingData? Seating { get; set; }
 }

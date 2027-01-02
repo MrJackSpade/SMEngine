@@ -8,7 +8,7 @@ namespace Engine.Checks.Generator;
 
 /// <summary>
 /// Writes the list of every check in the project (<c>Engine.Tests.FoundChecks.All</c>), which the test runner runs: each
-/// method marked <c>[Check]</c>, by its class's name and its own, the file it is written in, whether it splits its cases,
+/// method marked <c>[Check]</c>, by its class's name and its own, the file it is written in,
 /// and a call of it on a new one of its class. Checks are found here, as the project is compiled, and not by reflection as
 /// it runs (the owner's order, 2026-12-30, that no code but a compiler extension use reflection). A project with no
 /// <c>CheckAttribute</c> is given nothing. A check that cannot be called so is a compile error.
@@ -34,16 +34,14 @@ public sealed class ChecksGenerator : IIncrementalGenerator
     /// <param name="Sorted">Its class's full name, which the checks are ordered by, and then by their names.</param>
     /// <param name="Method">Its name.</param>
     /// <param name="File">The file it is written in.</param>
-    /// <param name="SplitsCases">Whether it splits its cases among the processes run side by side.</param>
     /// <param name="Wrong">What stops it being run, with where; null where nothing does.</param>
-    private sealed class Found(string @class, string className, string sorted, string method, string file, bool splitsCases, (string What, Location Where)? wrong)
+    private sealed class Found(string @class, string className, string sorted, string method, string file, (string What, Location Where)? wrong)
     {
         public string Class { get; } = @class;
         public string ClassName { get; } = className;
         public string Sorted { get; } = sorted;
         public string Method { get; } = method;
         public string File { get; } = file;
-        public bool SplitsCases { get; } = splitsCases;
         public (string What, Location Where)? Wrong { get; } = wrong;
     }
 
@@ -65,7 +63,6 @@ public sealed class ChecksGenerator : IIncrementalGenerator
     private static Found Of(IMethodSymbol method, AttributeData attribute, SyntaxNode node)
     {
         INamedTypeSymbol type = method.ContainingType;
-        bool splits = attribute.NamedArguments.Any(argument => argument.Key == "SplitsCases" && argument.Value.Value is true);
         string? wrong =
             method.DeclaredAccessibility != Accessibility.Public ? "is not public"
             : method.IsStatic ? "is static"
@@ -77,7 +74,7 @@ public sealed class ChecksGenerator : IIncrementalGenerator
             : !type.InstanceConstructors.Any(made => made.Parameters.Length == 0 && made.DeclaredAccessibility == Accessibility.Public) ? $"{type.Name} has no public parameterless constructor"
             : null;
         return new Found(
-            type.ToDisplayString(TypeFormat), type.Name, type.ToDisplayString(), method.Name, node.SyntaxTree.FilePath, splits,
+            type.ToDisplayString(TypeFormat), type.Name, type.ToDisplayString(), method.Name, node.SyntaxTree.FilePath,
             wrong is null ? null : (wrong, node.GetLocation()));
     }
 
@@ -132,7 +129,7 @@ public sealed class ChecksGenerator : IIncrementalGenerator
         foreach (Found check in ordered)
         {
             code.AppendLine(
-                $"        new(\"{check.ClassName}\", \"{check.Method}\", {Literal(check.File)}, {(check.SplitsCases ? "true" : "false")}, static () => new {check.Class}().{check.Method}()),");
+                $"        new(\"{check.ClassName}\", \"{check.Method}\", {Literal(check.File)}, static () => new {check.Class}().{check.Method}()),");
         }
 
         code.AppendLine("    ];");

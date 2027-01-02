@@ -117,6 +117,18 @@ public abstract partial class Player
         Drift();
     }
 
+    /// <summary>
+    /// Frees the player from <paramref name="grip"/> and does nothing else: what lets them go so puts them in whatever it
+    /// has them do itself, as a release that sets a pose of its own does. A grip that no longer holds them frees nothing.
+    /// </summary>
+    /// <param name="grip">The grip that lets go.</param>
+    public virtual void EndGrip(Grip grip)
+    {
+        ArgumentNullException.ThrowIfNull(grip);
+        if (ReferenceEquals(Grip, grip))
+            Grip = null;
+    }
+
     /// <summary>Tries the player's struggle against the grip that holds them, once they have moved on an update, whatever they do in it: free, they stand.</summary>
     protected virtual void StruggleInGrip()
     {

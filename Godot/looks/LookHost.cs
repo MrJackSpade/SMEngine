@@ -99,12 +99,6 @@ public sealed partial class LookHost : Node2D
             TakeIn(look);
         }
 
-        if (looks.Exists(static look => look.ReadsAt.Count > 0))
-        {
-            _copying = [.. looks];
-            _copyingShown = new bool[_copying.Length];
-        }
-
         if (looks.Exists(look => look.ReadsSolid))
             AddChild(_solid = new LookSolid(room));
         if (looks.Exists(look => look.ReadsTiles))
@@ -202,7 +196,6 @@ public sealed partial class LookHost : Node2D
         // A thing no look may take the place of was made as the room's things entered, and is settled.
         _places = [.. _room.OnlyLooks.Select(place => new PlaceState(place, ChainOf("load_" + place.LookName)) { Settled = place.Made is not null })];
         Settle();
-        CheckCopies();
     }
 
     /// <summary>
@@ -295,65 +288,6 @@ public sealed partial class LookHost : Node2D
         {
             if (DrawnFrom(thing, file) is { IsEmpty: false } chain)
                 _drawable.Add((thing, chain));
-        }
-    }
-
-    /// <summary>
-    /// The mods' looks, in the order they are drawn, where a pen of one of them reads a named depth's copy of the picture beneath
-    /// (<see cref="LookPenData.ReadsBeneathAt"/>); none where none does, and nothing is checked.
-    /// </summary>
-    private readonly LiveLook[] _copying = [];
-
-    /// <summary>Whether each of <see cref="_copying"/> was shown as what copies the picture beneath was last checked.</summary>
-    private readonly bool[] _copyingShown = [];
-
-    /// <summary>Whether what copies the picture beneath has not been checked yet.</summary>
-    private bool _copiesUnchecked = true;
-
-    /// <summary>
-    /// As the looks are loaded and whenever which of them are shown changes, checks each pen shown that reads a named depth's copy
-    /// of the picture beneath: Godot keeps one copy of the picture, which whatever reads it reads as it was last copied, so no
-    /// pen of a look shown may copy it after the copy the pen reads and before the pen is drawn, at a depth after that one and at
-    /// or before the pen's own, in the order they are drawn: by depth, then by the order the looks are in, then by the order of
-    /// each look's own.
-    /// </summary>
-    /// <exception cref="ContentException">A pen shown copies the picture beneath between a named depth's copy and a pen that reads it.</exception>
-    private void CheckCopies()
-    {
-        bool changed = _copiesUnchecked;
-        for (int at = 0; at < _copying.Length; at++)
-        {
-            bool shown = _copying[at].IsShown;
-            changed |= shown != _copyingShown[at];
-            _copyingShown[at] = shown;
-        }
-
-        if (!changed)
-            return;
-        _copiesUnchecked = false;
-        for (int reader = 0; reader < _copying.Length; reader++)
-        {
-            if (!_copyingShown[reader])
-                continue;
-            foreach (LiveLook.BeneathRead read in _copying[reader].ReadsAt)
-            {
-                (int, int, int) copied = (read.Copy.Depth, reader, read.Copy.Order), drawn = (read.Depth, reader, read.Order);
-                for (int other = 0; other < _copying.Length; other++)
-                {
-                    if (!_copyingShown[other])
-                        continue;
-                    foreach (LiveLook.BeneathCopy copy in _copying[other].Copies)
-                    {
-                        (int, int, int) at = (copy.Depth, other, copy.Order);
-                        if (copied.CompareTo(at) < 0 && at.CompareTo(drawn) < 0)
-                        {
-                            throw new ContentException(_copying[reader].File,
-                                $"pens.{read.Pen}.reads_beneath_at: the pen \"{read.Pen}\" of {_copying[reader].File}, drawn at \"{read.At}\", reads the picture beneath as copied at \"{read.Copy.At}\", "
-                                + $"and the pen \"{copy.Pen}\" of {_copying[other].File} copies the picture beneath at \"{copy.At}\" after that copy and before the pen is drawn, so that the pen would read that copy instead.");
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -663,8 +597,6 @@ public sealed partial class LookHost : Node2D
     internal void DrawFrame()
     {
         Settle();
-        if (_copying.Length > 0)
-            CheckCopies();
         if (_drawn.Count == 0 && _drawable.Count == 0)
             return;
         _given = null;

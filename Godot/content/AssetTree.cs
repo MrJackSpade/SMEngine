@@ -60,6 +60,37 @@ internal sealed class AssetTree
     /// <summary>What each data file has been read as, once, by its path and the type it was read as (<see cref="Read"/>).</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Path, Type Type), object> _read = new();
 
+    /// <summary>What another tree found and read, shared with it whole, with no folder laid over it.</summary>
+    /// <param name="alone">The tree alone, which goes on reading for both.</param>
+    private AssetTree(AssetTree alone)
+    {
+        (_files, _given, _data, _read, Pictures, _holders, _tree, _assets) = (alone._files, alone._given, alone._data, alone._read, alone.Pictures, [], alone, alone._assets);
+    }
+
+    /// <summary>The tree <paramref name="alone"/> with files of its own added, what was read of the rest kept as read.</summary>
+    /// <param name="alone">The tree alone, left as it is.</param>
+    /// <param name="added">The text of each data file added, by its path in the tree, where the tree has none or in place of its own.</param>
+    private AssetTree(AssetTree alone, IReadOnlyDictionary<string, string> added)
+    {
+        (Pictures, _holders, _tree, _assets) = (alone.Pictures, [], null, alone._assets);
+        _files = new(alone._files, StringComparer.Ordinal);
+        _given = new(alone._given, StringComparer.Ordinal);
+        foreach ((string path, string text) in added)
+            (_files[path], _given[path]) = (new Entry(OwnFiles.Folder + "/" + path, Laid: false, Own: true), text);
+        // What a file the tree has already is made of may be made from it: only files new to it leave the rest as they were.
+        if (added.Keys.Any(alone._given.ContainsKey))
+        {
+            _data = WithWhatTheyAreMadeFrom();
+            return;
+        }
+
+        _data = new(alone._data, StringComparer.Ordinal);
+        foreach ((string path, string text) in added)
+            _data[path] = text;
+        MakeWhole(_data, added.Keys);
+        _read = new(alone._read);
+    }
+
     /// <summary>A tree of what has been found, its data files made whole with what each is made from.</summary>
     /// <param name="files">The file each path reads.</param>
     /// <param name="given">Each data file's values, layers laid together, before what it is made from is laid under them.</param>
@@ -122,6 +153,16 @@ internal sealed class AssetTree
             return File.ReadAllBytes(entry.File);
         return entry.Own ? System.Text.Encoding.UTF8.GetBytes((_tree ?? this)._given[path]) : _assets.Read(path);
     }
+
+    /// <summary>
+    /// The tree alone once more, for another library beside the one that reads this: what is found and read is shared, and
+    /// folders laid over either are laid over it alone.
+    /// </summary>
+    public AssetTree Beside() => new(Own) { Asked = Asked };
+
+    /// <summary>The tree alone with the data files <paramref name="added"/> among its own, each read from memory; this one is left as it is.</summary>
+    /// <param name="added">The text of each, by its path in the tree.</param>
+    public AssetTree With(IReadOnlyDictionary<string, string> added) => new(Own, added);
 
     /// <summary>
     /// The tree with the folders at <paramref name="folders"/>, absolute paths, laid over it, the first over the rest, in
@@ -207,10 +248,19 @@ internal sealed class AssetTree
     private Dictionary<string, string> WithWhatTheyAreMadeFrom()
     {
         var whole = new Dictionary<string, string>(_given, StringComparer.Ordinal);
-        var made = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string path in _given.Keys)
-            Make(path, []);
+        MakeWhole(whole, _given.Keys);
         return whole;
+    }
+
+    /// <summary>Lays what each of <paramref name="paths"/> is made from under its own values in <paramref name="whole"/>.</summary>
+    /// <param name="whole">Every data file's values, changed here: those of the paths as given, the rest as given or whole.</param>
+    /// <param name="paths">The data files made whole.</param>
+    /// <exception cref="ContentException">A file is made from one there is not, or from itself.</exception>
+    private void MakeWhole(Dictionary<string, string> whole, IEnumerable<string> paths)
+    {
+        var made = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string path in paths)
+            Make(path, []);
 
         string Make(string path, HashSet<string> making)
         {

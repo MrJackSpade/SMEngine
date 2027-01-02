@@ -262,14 +262,23 @@ public partial class Station : RoomObject, IShowsWork
     public virtual void HoldForTheVisit() => _usedThisVisit = true;
 
     /// <summary>
-    /// Whether the player's feet are on its floor, for a station that is a floor their movement touches
-    /// (<see cref="TakesOnUpdateAfter"/>); any other has none to stand on and asks only that they stand in it. The floor
-    /// is the block half its width back of where it stands: the cartridge's station is the block whose column holds the
-    /// player's middle less half a block ($84:B5B7), and it is touched only by a body that reaches over it ($84:B5C8).
+    /// Whether the player's feet met its floor on this update, for a station that is a floor their movement touches
+    /// (<see cref="TakesOnUpdateAfter"/>). Its floor is the block beneath it half its width back of where it stands: the
+    /// cartridge's station is the block whose column holds the player's middle less half a block ($84:B5B7).
+    /// <list type="bullet">
+    /// <item>A player whose moves are tried where they end, as the cartridge's are (<see cref="WayTried.WhereItEnds"/>),
+    /// meets it where the tile that stopped their move down is that block (<see cref="Player.TileStoodOn"/>): the
+    /// cartridge tries the reaction only of the first block beneath them that their move down meets, the scan going from
+    /// one side or the other by the update ($94:9775).</item>
+    /// <item>One whose moves are tried at every pixel has no one tile that stopped them, and meets it where their body reaches
+    /// over that block ($84:B5C8).</item>
+    /// </list>
     /// </summary>
     /// <param name="player">Who stands in it.</param>
-    /// <returns>Whether their body reaches over its floor.</returns>
-    protected virtual bool HasFeetOnFloor(Player player) => !TakesOnUpdateAfter || player.BodyRect.Left < Position.X.Whole + Size.X / 2;
+    /// <returns>Whether their feet met it.</returns>
+    protected virtual bool FeetMetFloor(Player player) => player.BodyMoves.Tries == WayTried.WhereItEnds
+        ? player.TileStoodOn is { } tile && tile.Left == Position.X.Whole - Size.X / 2 && tile.Top == Position.Y.Whole + Size.Y
+        : player.BodyRect.Left < Position.X.Whole + Size.X / 2;
 
     /// <inheritdoc/>
     protected override void OnEnterRoom()
@@ -353,11 +362,11 @@ public partial class Station : RoomObject, IShowsWork
                 // One who jumped out of a save is out only once they stand outside it, not while the jump carries them over it.
                 owner._toStepOut &= inside || !player.IsOnGround;
                 owner._stoodInLastUpdate = !owner._usedThisVisit && !owner._toStepOut && player.State is StandingState { StandsSettled: true }
-                    && player.AimAsUpdateBegan == Aim.Forward && inside && owner.HasFeetOnFloor(player);
-                // Taken on the update after, they are taken whatever that update's input has them do: the cartridge's
-                // station block is touched by the standing movement made in the pose they stood in, before the pose their
-                // input asks for is taken up ($90:A3CA, $91:EB88).
-                bool taken = owner.TakesOnUpdateAfter ? stoodBefore : owner._stoodInLastUpdate;
+                    && player.AimAsUpdateBegan == Aim.Forward && inside;
+                // Taken on the update after, they are taken whatever that update's input has them do, where their feet
+                // met its floor then: the cartridge's station block is touched by the standing movement made in the pose
+                // they stood in, before the pose their input asks for is taken up ($90:A3CA, $91:EB88).
+                bool taken = owner.TakesOnUpdateAfter ? stoodBefore && owner.FeetMetFloor(player) : owner._stoodInLastUpdate;
                 if (!taken || owner._usedThisVisit)
                     return this;
                 owner._stoodInLastUpdate = false;

@@ -28,6 +28,9 @@ public sealed partial class BlockTypeData
     /// <summary>How many updates pass before it regrows; it does not when not given.</summary>
     public int? RegrowsAfter { get; set; }
 
+    /// <summary>How many updates pass, once what lay in it is taken while it is broken, before it regrows, open meanwhile; it goes on as it was when not given.</summary>
+    public int? RegrowsAfterTaken { get; set; }
+
     /// <summary>Whether it blocks while it crumbles.</summary>
     public bool? BlocksWhileCrumbling { get; set; }
 

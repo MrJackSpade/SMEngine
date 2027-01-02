@@ -16,6 +16,11 @@ namespace Engine.Core;
 /// answers, those whose conditions hold are listed, up and down move among them, and confirm has the chosen one said;
 /// where it names a part to go on to, that is said; and otherwise the conversation is over, and control goes back to
 /// play, or to the mode the game gave for a word it was told (<see cref="GameDefinition.ConversationTold"/>).
+/// <para>
+/// A part may say who says each of its lines (<see cref="ConversationPart.SaidBy"/>): each is then pictured at a place of
+/// their own under their name (<see cref="SpeakerSeats"/>). The pause action goes past all that is left of a conversation
+/// that asks nothing, everything its parts do done.
+/// </para>
 /// </summary>
 /// <remarks>
 /// It is asked for of the session (<see cref="GameSession.RequestConversation"/>), as a trigger with one to start does
@@ -25,6 +30,9 @@ public partial class ConversationMode : GameMode
 {
     /// <summary>The tag that pictures another speaker from where it stands in a line: <c>[portrait path]</c>, or with no path, none.</summary>
     public const string PortraitTag = "portrait";
+
+    /// <summary>For how many updates the mark that a line has all been said stays off, and then on.</summary>
+    private const int MarkUpdates = 20;
 
     /// <summary>The play beneath, which control goes back to.</summary>
     private readonly PlayingMode _playing;
@@ -56,6 +64,21 @@ public partial class ConversationMode : GameMode
     /// <summary>The mode control goes to as the conversation ends, where the game gave one for a word it was told; null for play.</summary>
     private GameMode? _after;
 
+    /// <summary>How the game's conversations are shown.</summary>
+    private ConversationStyleData _style = new();
+
+    /// <summary>Those who say the lines, at their places.</summary>
+    private SpeakerSeats? _seats;
+
+    /// <summary>The mark that shows a line has all been said; null for a style that seats no one.</summary>
+    private Polygon2D? _more;
+
+    /// <summary>For how many updates the line being said has been whole, by which its mark goes on and off.</summary>
+    private int _whole;
+
+    /// <summary>The name of the one speaking; null for a style with no names.</summary>
+    private PixelText? _name;
+
     /// <summary>The words of the answers being chosen among, by name, in the order listed; none while a part is being said.</summary>
     public IReadOnlyList<string> Answers => [.. _offered.Select(answer => answer.Answer)];
 
@@ -81,6 +104,9 @@ public partial class ConversationMode : GameMode
     /// <summary>The picture of the one speaking, by its path; empty for none.</summary>
     public string Portrait { get; private set; } = "";
 
+    /// <summary>The name of the one speaking, as it is shown; empty for none.</summary>
+    public string Speaker => _name?.Text ?? "";
+
     /// <summary>Whether all of the line being said is showing.</summary>
     public bool LineIsShown => _words is { IsDone: true };
 
@@ -90,17 +116,24 @@ public partial class ConversationMode : GameMode
         string styleFile = Session.Definition.ConversationFile;
         if (styleFile.Length == 0)
             throw new InvalidOperationException($"The conversation \"{_file}\" was asked for, and the game names no style for conversations (GameDefinition.ConversationFile).");
-        ConversationStyleData style = Session.Content.Data<ConversationStyleData>(styleFile);
+        ConversationStyleData style = _style = Session.Content.Data<ConversationStyleData>(styleFile);
         _parts = ConversationPart.AllOf(Session.Content, _file);
         _part = _parts.FirstOrDefault(part => !part.IsAnswer && (part.When is null || part.When.IsTrue(_playing.Room)));
         if (_part is null)
             return;
         var layer = new ScreenLayer { Name = "Conversation", Layer = 6 };
         AddChild(layer);
-        layer.AddChild(new ColorRect
+        if (style.Seating is { } seating)
         {
-            Name = "Box", Position = new Vector2(style.BoxX, style.BoxY), Size = new Vector2(style.BoxWidth, style.BoxHeight), Color = Color.FromHtml(style.BoxColour),
-        });
+            if (seating.ShadeColour.Length > 0)
+                layer.AddChild(new ScreenCover { Name = "Shade", Color = Color.FromHtml(seating.ShadeColour) });
+            _seats = new SpeakerSeats(Session.Content, seating) { Name = "Seats" };
+            layer.AddChild(_seats);
+        }
+
+        ColorRect box = style.Seating?.BoxAcross == true ? new ScreenCover { RowsOnly = true } : new ColorRect();
+        (box.Name, box.Position, box.Size, box.Color) = ("Box", new Vector2(style.BoxX, style.BoxY), new Vector2(style.BoxWidth, style.BoxHeight), Color.FromHtml(style.BoxColour));
+        layer.AddChild(box);
         _pictured = new TextureRect { Name = "Portrait", Position = new Vector2(style.PortraitX, style.PortraitY), TextureFilter = CanvasItem.TextureFilterEnum.Nearest };
         layer.AddChild(_pictured);
         _words = new TypedText
@@ -109,6 +142,18 @@ public partial class ConversationMode : GameMode
             UpdatesPerCharacter = style.UpdatesPerLetter, Sound = style.LetterSound, LettersPerSound = style.LettersPerSound, Marked = Do,
         };
         layer.AddChild(_words);
+        if (style.Seating is { } named)
+        {
+            if (named.NameFont.Length > 0)
+            {
+                _name = new PixelText { Name = "Speaker", Font = LetterFont.Read(Session.Content, named.NameFont), Position = new Vector2(named.NameX, named.NameY) };
+                layer.AddChild(_name);
+            }
+
+            _more = new Polygon2D { Name = "More", Position = new Vector2(named.MoreX, named.MoreY), Polygon = [new(0, 0), new(6, 0), new(3, 4)], Visible = false };
+            layer.AddChild(_more);
+        }
+
         _list = new ChoiceList { Name = "Answers", Font = _words.Font, Position = new Vector2(style.AnswersX ?? style.WordsX, style.AnswersY ?? style.WordsY), Visible = false };
         layer.AddChild(_list);
         Picture(_part.Portrait);
@@ -120,13 +165,19 @@ public partial class ConversationMode : GameMode
     {
         if (_part is null || _words is null)
             return _playing;
+        _seats?.Step();
         if (_offered.Count > 0)
         {
             Choose(input);
             return this;
         }
 
+        if (input.WasPressed(GameAction.Pause))
+            return GoPast();
         _words.Step(Session.Sounds);
+        _whole = _words.IsDone ? _whole + 1 : 0;
+        if (_more is not null)
+            _more.Visible = _whole % (2 * MarkUpdates) >= MarkUpdates;
         if (!input.WasPressed(GameAction.Confirm))
             return this;
         if (!_words.IsDone)
@@ -136,6 +187,17 @@ public partial class ConversationMode : GameMode
         }
 
         return SayNext() ? this : EndPart(_part);
+    }
+
+    /// <summary>Goes past all that is left to be said, to the end or to where the player is asked something, each part's doings done.</summary>
+    /// <returns>The mode in control next.</returns>
+    private GameMode GoPast()
+    {
+        var past = new HashSet<ConversationPart>();
+        GameMode next = this;
+        while (next == this && _offered.Count == 0 && _part is { } part && past.Add(part))
+            next = EndPart(part);
+        return next;
     }
 
     /// <summary>
@@ -162,7 +224,11 @@ public partial class ConversationMode : GameMode
         }
 
         if (part.Then.Length == 0)
+        {
+            Session.RememberHad(_file);
             return _after ?? _playing;
+        }
+
         Say(Part(part.Then));
         return this;
     }
@@ -217,8 +283,11 @@ public partial class ConversationMode : GameMode
         if (_line + 1 >= part.Lines.Length)
             return false;
         _line++;
+        TypedText words = _words ?? throw new InvalidOperationException("The conversation has no words to type in.");
+        if (part.SaidBy.Length > 0)
+            Seat(part.SaidBy[_line]);
         (string text, IReadOnlyList<TypingMark> marks) = TaggedWords.Parse(Session.Text.Get(part.Lines[_line]));
-        (_words ?? throw new InvalidOperationException("The conversation has no words to type in.")).Type(text, marks);
+        words.Type(_style.WordsWidth is { } width && words.Font is { } font ? font.Wrapped(text, width) : text, marks);
         return true;
     }
 
@@ -230,6 +299,18 @@ public partial class ConversationMode : GameMode
         if (mark.Tag != PortraitTag)
             throw new FormatException($"The line \"{Line}\" of \"{_file}\" has the tag \"{mark.Tag}\", which is none of {TypedText.WaitTag}, {TypedText.PaceTag}, {PortraitTag}.");
         Picture(mark.Value);
+    }
+
+    /// <summary>Has the one a line is said by speak: pictured at their place, under their name.</summary>
+    /// <param name="saidBy">Who says it, as the part has it.</param>
+    private void Seat(string saidBy)
+    {
+        SpeakerSeats seats = _seats ?? throw new InvalidOperationException($"The conversation \"{_file}\" says who says its lines, and the style for conversations seats no one (seating).");
+        ConversationSpeakerData speaker = seats.Speak(saidBy);
+        Picture("");
+        Portrait = seats.Speaking;
+        if (_name is not null)
+            _name.Text = speaker.Name.Length > 0 ? Session.Text.Get(speaker.Name) : "";
     }
 
     /// <summary>Pictures the one speaking.</summary>

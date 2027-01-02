@@ -161,8 +161,9 @@ public partial class StandingState : PlayerState
     public override PlayerState? Move(Player owner)
     {
         // Holding still on the first update of settling, nothing of standing's movement is made, and nothing of it ends: the
-        // landing's own count goes on.
-        _heldThisUpdate = (_holdsStill && _settling.IsRunning && !_aimEndsSettling) || KeptStill;
+        // landing's own count goes on. An aim taken up on it holds her no less, as Redux leaves the movement out by the pose
+        // before the landing's alone ($90:FA00); the aim ends the landing on the update after.
+        _heldThisUpdate = (_holdsStill && _settling.IsRunning) || KeptStill;
         if (_heldThisUpdate && KeptStill)
             return null;
         if (_heldThisUpdate)

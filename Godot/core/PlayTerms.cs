@@ -19,6 +19,9 @@ public sealed record PlayTerms
     /// <summary>Whether the pause may be asked for.</summary>
     public bool MayPause { get; init; } = true;
 
+    /// <summary>Whether a conversation asked for may begin; one asked for while it may not is had once it may.</summary>
+    public bool MayConverse { get; init; } = true;
+
     /// <summary>Whether a session service may take play over.</summary>
     public bool ServicesMayTakeOver { get; init; } = true;
 

@@ -33,8 +33,9 @@ public sealed partial class LookPenData
     /// In place of reading the picture beneath it at its own depth, the depth whose picture its shader reads
     /// (<c>hint_screen_texture</c>): one of [the depths a look draws at](names.md#look-depths) drawn before its own, at which the
     /// picture is copied for it, as a pen there that reads beneath would have it copied; the copy is shared by the pens of its look
-    /// that read the same depth. No pen shown copies the picture beneath between that copy and this pen, which would be the
-    /// picture it read: the mod is stopped where one would. None for a pen that reads no other depth's picture.
+    /// that read the same depth. The copy is kept, and put back just before the pen is drawn, so what copies the picture beneath
+    /// between, another look's pen or the game's own, does not change what it reads. None for a pen that reads no other depth's
+    /// picture.
     /// </summary>
     public string? ReadsBeneathAt { get; set; }
 

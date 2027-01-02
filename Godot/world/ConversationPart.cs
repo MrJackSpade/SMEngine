@@ -39,6 +39,15 @@ public partial class ConversationPart : Resource
     [Export]
     public string[] Lines { get; set; } = [];
 
+    /// <summary>
+    /// Who says each line, one for each of <see cref="Lines"/> in their order, by their name among the speakers of the
+    /// game's style for conversations (<see cref="Engine.Values.ConversationStyleData"/>), and after it, where they are not
+    /// pictured as they are at rest, the name of the picture: <c>["smith", "keeper", "smith angry"]</c>. Each is seated
+    /// as they first speak, and the one speaking stands out from the others. None for lines with one portrait and no names.
+    /// </summary>
+    [Export]
+    public string[] SaidBy { get; set; } = [];
+
     /// <summary>The picture of the one speaking as it begins, by its path in the assets tree; empty for none.</summary>
     [Export]
     public string Portrait { get; set; } = "";
@@ -94,6 +103,8 @@ public partial class ConversationPart : Resource
         List<ConversationPart> parts = content.Read(file, static text => PlacedSettings.Named<ConversationPart>(Json.JsonValue.Parse(text), ""));
         if (parts.FirstOrDefault(part => part.Lines.Length == 0) is { } empty)
             throw new ContentException(file, $"has \"{empty.ResourceName}\", which says nothing: it has no lines.");
+        if (parts.Find(part => part.SaidBy.Length > 0 && part.SaidBy.Length != part.Lines.Length) is { } uneven)
+            throw new ContentException(file, $"has \"{uneven.ResourceName}\", whose {uneven.Lines.Length} lines are said by {uneven.SaidBy.Length}: each line has one who says it (said_by).");
         foreach (ConversationPart part in parts)
         {
             foreach (string named in part.Then.Length > 0 ? [.. part.Answers, part.Then] : part.Answers)

@@ -320,7 +320,13 @@ public partial class MessageBoxMode : GameMode
             MessageBoxStyle style = owner._style ?? throw NotShown();
             GameInput input = owner._input;
             if (!owner._asks)
-                return input.AnyHeld || input.Pointer.Pressed || input.Pointer.Back ? owner.BeginClosing(style) : this;
+            {
+                if (input.AnyHeld || input.Pointer.Pressed || input.Pointer.Back)
+                    return owner.BeginClosing(style);
+                if (style.WaitingTurnsOnlyWhileHeld)
+                    owner._closing = ClosingSoundWork.None;
+                return this;
+            }
             if (_choiceMoved)
             {
                 // The update that shows the moved choice asks for its sound and gives neither music nor sounds a turn.

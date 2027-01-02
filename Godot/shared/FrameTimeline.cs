@@ -45,6 +45,23 @@ public sealed class FrameTimeline
     /// <summary>How many updates its steps last, played once through.</summary>
     public int Updates => Steps.Sum(step => step.Updates);
 
+    /// <summary>
+    /// The step that shows whole step <paramref name="whole"/> when <paramref name="gone"/> of its <paramref name="lasts"/>
+    /// updates are gone, for a count of play's that knows only whole steps: the part of it that far through, where it is
+    /// written in parts (<see cref="TimelineStep.Part"/>), and otherwise the step itself.
+    /// </summary>
+    /// <param name="whole">Which whole step, from 0.</param>
+    /// <param name="gone">How many of its updates are gone.</param>
+    /// <param name="lasts">How many it lasts, one at least.</param>
+    public int StepAt(int whole, int gone, int lasts)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(lasts);
+        int first = 0;
+        for (int passed = 0; passed < whole; passed++)
+            first += Steps[first].Part.Of;
+        return first + (Math.Clamp(gone, 0, lasts - 1) * Steps[first].Part.Of / lasts);
+    }
+
     /// <summary>The step played after the last one; null when the timeline ends there.</summary>
     public int? LoopsTo { get; }
 
@@ -74,6 +91,12 @@ public sealed class FrameTimeline
                 Turn = step.Turn is null ? turn : TurnOf(step.Turn),
                 Tilt = data.Tilt ?? 0,
                 Form = step.Form ?? "",
+                Part = step.Part switch
+                {
+                    null => (0, 1),
+                    [int at and >= 0, int of] when at < of => (at, of),
+                    _ => throw new InvalidDataException("A timeline is not usable: a step's part is not given as which it is, from 0, and of how many."),
+                },
                 Pieces = step.Pieces is { } pieces ? [.. pieces.Select(piece => new TimelinePiece(piece.Picture, (piece.X, piece.Y), TurnOf(piece.Turn))
                 {
                     From = piece.From switch

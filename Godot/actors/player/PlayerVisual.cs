@@ -88,7 +88,7 @@ public partial class PlayerVisual : Node2D
         }
         else if (_passing)
         {
-            if (_player is { IsOver: false })
+            if (_player is { IsOver: false } && !CutsPassing(player, _playing))
                 name = _playing;
             else
                 _passing = false;
@@ -109,8 +109,11 @@ public partial class PlayerVisual : Node2D
 
         if (name != _playing || _player is null)
         {
+            FrameTimeline begun = player.Timelines.Get(name);
+            _player = _player is { IsOver: false } before && before.StepIndex < begun.Steps.Count && GoesOnFrom(_playing, name)
+                ? TimelinePlayer.Resuming(begun, before.StepIndex, 0)
+                : new TimelinePlayer(begun, HeldLonger(player, asChangeBegins: true));
             _playing = name;
-            _player = new TimelinePlayer(player.Timelines.Get(name), HeldLonger(player, asChangeBegins: true));
         }
         else if (CountedStep(player) is null)
         {
@@ -229,6 +232,19 @@ public partial class PlayerVisual : Node2D
     /// </summary>
     /// <param name="player">The player.</param>
     protected virtual int? CountedStep(Player player) => null;
+
+    /// <summary>Whether <paramref name="player"/> does something the pictures passed through hide, so that they give way at once to their look's own. Plainly nothing does.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="passing">The name of the timeline passed through.</param>
+    protected virtual bool CutsPassing(Player player, string passing) => false;
+
+    /// <summary>
+    /// Whether the timeline <paramref name="to"/> is the one movement <paramref name="from"/> is, shown another way, as with
+    /// another aim, so that it is taken up at the step the other had come to and not from its first. Plainly none is.
+    /// </summary>
+    /// <param name="from">The name of the timeline showing; empty as a look begins.</param>
+    /// <param name="to">The name of the one that takes its place.</param>
+    protected virtual bool GoesOnFrom(string from, string to) => false;
 
     /// <summary>Colours <paramref name="picture"/>, which has just been given the player's step. Plainly not at all.</summary>
     /// <param name="player">The player.</param>

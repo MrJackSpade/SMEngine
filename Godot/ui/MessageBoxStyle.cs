@@ -29,6 +29,8 @@ namespace Engine.Ui;
 /// gets a turn; <c>sound_turns</c>, how many turns the sounds waiting get; and <c>opens_room</c>, whether the room
 /// beneath opens an update of its own (its liquid, its sequences' and its projectiles' openings).</item>
 /// <item><c>silences_sounds</c>: whether every sound is asked to stop as a message is shown.</item>
+/// <item><c>waiting_turns_only_while_held</c>: whether a message that asks nothing, open and waiting to be put away, gives the
+/// music waiting and the sounds their turns only on an update on which something is held, and none on one on which nothing is.</item>
 /// <item><c>first_read_updates</c>, <c>updates_between_reads</c>: for a question, how many updates pass between the
 /// window being open and the first look at what the player presses, and between one look and the next.</item>
 /// <item><c>move_actions</c>: the actions that move a question's choice to the other answer.</item>
@@ -73,6 +75,12 @@ public sealed class MessageBoxStyle
     /// </summary>
     public bool FanfareSilencesSounds { get; private init; }
 
+    /// <summary>
+    /// Whether a message that asks nothing, open and waiting to be put away, gives the music waiting and the sounds their turns
+    /// only on an update on which something is held, and none on one on which nothing is.
+    /// </summary>
+    public bool WaitingTurnsOnlyWhileHeld { get; private init; }
+
     /// <summary>How many updates pass between a question's window being open and the first look at the player's presses.</summary>
     public int FirstReadUpdates { get; private init; }
 
@@ -115,6 +123,7 @@ public sealed class MessageBoxStyle
             AfterClosing = [.. data.AfterClosing.Select(MessagePauseUpdate.From)],
             SilencesSounds = data.SilencesSounds,
             FanfareSilencesSounds = data.FanfareSilencesSounds,
+            WaitingTurnsOnlyWhileHeld = data.WaitingTurnsOnlyWhileHeld,
             FirstReadUpdates = data.FirstReadUpdates,
             UpdatesBetweenReads = data.UpdatesBetweenReads,
             MoveActions = [.. data.MoveActions.Select(action => new GameAction(action))],

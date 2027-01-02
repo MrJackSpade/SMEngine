@@ -131,6 +131,17 @@ public sealed partial class GameSession
         _conversation = file;
     }
 
+    /// <summary>The conversations had to their end since the session began, each by the save slot it was had in and its data file. A game begun again keeps them.</summary>
+    private readonly HashSet<(int Slot, string File)> _conversationsHad = [];
+
+    /// <summary>Whether the conversation in <paramref name="file"/> has been had to its end in the slot being played, since the session began.</summary>
+    /// <param name="file">The conversation's data file, by its path in the assets tree.</param>
+    public bool HasHad(string file) => _conversationsHad.Contains((Slot, file));
+
+    /// <summary>Remembers, until the session ends, that the conversation in <paramref name="file"/> has been had to its end.</summary>
+    /// <param name="file">The conversation's data file, by its path in the assets tree.</param>
+    internal void RememberHad(string file) => _conversationsHad.Add((Slot, file));
+
     /// <summary>Takes the conversation waiting to begin, or null when none is.</summary>
     public string? TakeConversation()
     {

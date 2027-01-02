@@ -28,7 +28,9 @@ public partial class RunningState : PlayerState
     {
         _aimed = owner.Aim;
         owner.AimFromInput();
-        _hadSpeed = !owner.Velocity.X.IsZero;
+        // Whether the run had speed is asked of it as the update began, before the blocks the runner is in took any: the
+        // cartridge keeps a run unheld by its momentum before its sand takes that ($91:8304, $84:B408).
+        _hadSpeed = !owner.SpeedAcrossAsUpdateBegan.IsZero;
         if (owner.Values.CanCrouch && owner.Values.CrouchWhileRunning && owner.Input.WasPressed(GameAction.Down))
             return owner.Crouch();
         if (owner.JumpPressed)
@@ -38,7 +40,12 @@ public partial class RunningState : PlayerState
         if ((owner.Intent > 0) == (owner.Facing == Engine.Shared.Facing.Right))
             return this;
         if (owner.Values.TurnPictures.Length > 0)
+        {
+            // A turn keeps the aim the player ran with, whatever the input asked of it on this update: the cartridge picks
+            // the turn's pose by the aim of the pose it leaves ($91:F8D3), as a turn from standing does.
+            owner.Aim = _aimed;
             return TurningState.Of(owner);
+        }
         owner.TurnAround();
         return this;
     }

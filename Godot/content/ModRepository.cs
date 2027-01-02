@@ -87,7 +87,8 @@ public static class ModRepository
 
     /// <summary>
     /// The manifest of the mod <paramref name="id"/>, as <paramref name="repository"/>'s list of mods describes it in
-    /// <paramref name="mod"/>, with its revision there, checked: what is written as the installed mod's <c>mod.json</c>.
+    /// <paramref name="mod"/>, checked: what BROWSE shows of it before it is installed. What is installed is the mod's own
+    /// <c>mod.json</c>, in its <c>Release</c> folder (<see cref="Fill"/>), which nothing here writes.
     /// </summary>
     /// <param name="id">The name the list has it under, which is its folder's too.</param>
     /// <param name="mod">What the list says of it: its name, author, description, revision, options, tags and previews.</param>
@@ -204,14 +205,13 @@ public static class ModRepository
     }
 
     /// <summary>
-    /// Puts a mod's <paramref name="files"/> in the folder <paramref name="staging"/> as the mod is installed, with its
-    /// manifest: <paramref name="described"/>, as the repository's list of mods describes it, and what its own
-    /// <see cref="NeedsFile"/> says it needs.
+    /// Puts a mod's <paramref name="files"/> in the folder <paramref name="staging"/> as the mod is installed, as they are,
+    /// its own manifest (<see cref="InstalledMods.ManifestFile"/>) among them, and checks that the manifest is the mod's.
     /// </summary>
     /// <param name="staging">An empty folder, put in place as the mod once it is filled.</param>
-    /// <param name="described">The manifest, which is given what the mod needs and then written.</param>
-    /// <param name="files">Each file by its path within the mod; the one that says what it needs is read and not written.</param>
-    /// <exception cref="InvalidDataException">A file lies outside the mod, or what it needs cannot be read.</exception>
+    /// <param name="id">The id the repository's list has the mod under, which its manifest must give.</param>
+    /// <param name="files">Each file by its path within the mod, written unchanged.</param>
+    /// <exception cref="InvalidDataException">A file lies outside the mod, the mod gives no manifest, or its manifest gives another id.</exception>
     public static void Fill(string staging, string id, IEnumerable<(string Path, byte[] Bytes)> files)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);

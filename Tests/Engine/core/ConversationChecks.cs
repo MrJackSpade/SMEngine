@@ -179,6 +179,116 @@ public sealed class ConversationChecks
         Expect.True(said.Answers.SequenceEqual(["yes", "psst", "no"]), $"the answers are {string.Join(", ", said.Answers)}");
     }
 
+    /// <summary>Two who meet: what they say the first time, and what is said to one who comes back.</summary>
+    private const string Meeting = """
+        {
+          "again": { "when": { "conversation_had": "conversations/meeting.json" }, "lines": ["ask"], "said_by": ["smith"] },
+          "first": { "lines": ["hello", "tagged", "ask"], "said_by": ["smith", "guest", "smith angry"], "records": ["met_smith"] }
+        }
+        """;
+
+    /// <summary>The stand-in game with a style that seats two speakers, and their meeting asked for.</summary>
+    /// <param name="meeting">The meeting's file.</param>
+    private static StandInGame Seated(string meeting = Meeting)
+    {
+        StandInGame game = Game();
+        byte[] picture = Godot.Image.CreateEmpty(20, 40, false, Godot.Image.Format.Rgba8).SavePngToBuffer();
+        foreach (string name in new[] { "smith", "angry", "guest" })
+            game.Assets.WithBytes($"portraits/{name}.png", picture);
+        game.Assets.With("ui/conversation.json", """
+            {
+              "font": "", "box_x": 8, "box_y": 8, "box_width": 200, "box_height": 48, "box_colour": "#000000",
+              "portrait_x": 12, "portrait_y": 12, "words_x": 64, "words_y": 16,
+              "updates_per_letter": 2, "letter_sound": "", "letters_per_sound": 1,
+              "seating": {
+                "shade_colour": "", "name_font": "", "name_x": 0, "name_y": 0, "listener_tint": "#808080", "seated_over": 10, "more_x": 0, "more_y": 0,
+                "seats": {
+                  "left": { "x": 60, "foot": 150, "height": 100, "comes_from": -40 },
+                  "right": { "x": 190, "foot": 150, "height": 100, "comes_from": 40 }
+                },
+                "speakers": {
+                  "smith": { "name": "ask", "seat": "right", "portraits": { "neutral": "portraits/smith.png", "angry": "portraits/angry.png" } },
+                  "guest": { "name": "hello", "seat": "left", "portraits": { "neutral": "portraits/guest.png" } }
+                }
+              }
+            }
+            """);
+        game.Assets.With("conversations/meeting.json", meeting);
+        game.Step(2);
+        game.Session.RequestConversation("conversations/meeting.json");
+        game.Step(1);
+        return game;
+    }
+
+    /// <summary>The conversation in control.</summary>
+    private static ConversationMode Said(StandInGame game) =>
+        game.Mode as ConversationMode ?? throw new CheckFailedException($"the mode is {game.Mode.GetType().Name}");
+
+    /// <summary>Each who speaks is seated at their own place as they first do and stays, pictured as each line says, and comes to their place.</summary>
+    [Check]
+    public void ThoseWhoSpeakAreSeatedAtTheirPlacesAndPicturedAsEachLineSays()
+    {
+        using StandInGame game = Seated();
+        ConversationMode said = Said(game);
+        var seats = said.GetNode<Engine.Ui.SpeakerSeats>("Conversation/Seats");
+        Expect.Equal("portraits/smith.png", said.Portrait);
+        Expect.Equal(1, seats.Taken.Count);
+        var smith = seats.GetNode<Godot.TextureRect>("right");
+        Expect.Equal(new Godot.Vector2(50, 100), smith.Size);
+        Expect.True(smith.Position.X > 165, $"the smith comes in from the right, at {smith.Position.X}");
+        game.Step(12);
+        Expect.Equal(new Godot.Vector2(165, 50), smith.Position);
+
+        game.Press(GameAction.Confirm);
+        game.Press(GameAction.Confirm);
+        Expect.Equal("portraits/guest.png", said.Portrait);
+        Expect.Equal(2, seats.Taken.Count);
+        Expect.True(smith.Modulate != Godot.Colors.White, "the one listening is dimmed");
+
+        game.Press(GameAction.Confirm);
+        game.Press(GameAction.Confirm);
+        Expect.Equal("portraits/angry.png", said.Portrait);
+        Expect.Equal("portraits/angry.png", seats.Taken["right"]);
+        Expect.True(smith.Modulate == Godot.Colors.White, "the one speaking is not");
+    }
+
+    /// <summary>Pause goes past all that is left to be said, everything its parts do done.</summary>
+    [Check]
+    public void PauseGoesPastWhatIsLeftToBeSaidAndDoesWhatItDoes()
+    {
+        using StandInGame game = Seated();
+        GameMode? play = Said(game).Keeps;
+
+        game.Press(GameAction.Pause);
+
+        Expect.True(ReferenceEquals(play, game.Mode), $"the mode is {game.Mode.GetType().Name}");
+        Expect.True(game.Session.Progress.Has("met_smith"));
+    }
+
+    /// <summary>A conversation had is remembered through the game beginning again, as after a death, which forgets every fact.</summary>
+    [Check]
+    public void AConversationHadIsRememberedWhenTheGameBeginsAgain()
+    {
+        using StandInGame game = Seated();
+        Expect.False(game.Session.HasHad("conversations/meeting.json"), "it is not had until it ends");
+        game.Press(GameAction.Pause);
+        game.Session.Progress.Record("other");
+        Expect.True(game.Session.HasHad("conversations/meeting.json"));
+
+        game.Session.RequestConversation("conversations/meeting.json");
+        game.Step(1);
+        Expect.Equal(0, Said(game).Answers.Count);
+        Expect.Equal("ask", Said(game).Line);
+
+        game.Session.BeginAgain();
+        Expect.True(game.Session.HasHad("conversations/meeting.json"), "a game begun again keeps it");
+    }
+
+    /// <summary>A part whose lines and those who say them are not as many is refused.</summary>
+    [Check]
+    public void APartWithMoreLinesThanSpeakersIsRefused() =>
+        Expect.Throws<Engine.Content.ContentException>(static () => Seated("""{ "first": { "lines": ["hello", "ask"], "said_by": ["smith"] } }""").Dispose());
+
     /// <summary>A game that names no style for conversations refuses one asked for.</summary>
     [Check]
     public void AConversationWithNoStyleNamedIsRefused()

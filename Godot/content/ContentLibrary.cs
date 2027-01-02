@@ -185,7 +185,19 @@ public sealed partial class ContentLibrary
     /// A library of the same tree with nothing laid over it yet, which keeps what it loads to itself: for another game beside
     /// the one played, with mods of its own laid.
     /// </summary>
-    public ContentLibrary WithNothingLaid() => new(this, new LoadedPictures { Assets = _textures.Assets.LaidOver([]) });
+    public ContentLibrary WithNothingLaid() => new(this, new LoadedPictures { Assets = _textures.Assets.Beside() });
+
+    /// <summary>
+    /// A library of the same tree with the data files <paramref name="added"/> among its own and nothing laid over it, which
+    /// keeps what it loads to itself: for a room or a definition no file has, as a check makes one.
+    /// </summary>
+    /// <param name="added">The text of each file added, by its path in the tree.</param>
+    /// <exception cref="ContentException">A file is made from one there is not.</exception>
+    public ContentLibrary With(IReadOnlyDictionary<string, string> added)
+    {
+        ArgumentNullException.ThrowIfNull(added);
+        return new(this, new LoadedPictures { Assets = _textures.Assets.With(added) });
+    }
 
     /// <summary>
     /// Tells <paramref name="told"/> each path asked of this library, and of those made from it afterwards
@@ -380,6 +392,15 @@ public sealed partial class ContentLibrary
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         return [.. _textures.Assets.FilesWithin(ForSet(folder)).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The names of the pictures in the folder at <paramref name="folder"/> and in those within it, as the folders laid over the tree leave them, in no order.</summary>
+    /// <param name="folder">The folder's path in the tree.</param>
+    public IEnumerable<string> PicturesWithin(string folder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        string within = folder.TrimEnd('/') + "/";
+        return Pictures.Listed.Where(name => name.StartsWith(within, StringComparison.Ordinal));
     }
 
     /// <summary>What the file read for <paramref name="path"/> holds: that of the first folder laid over the tree that holds it, or the assets'.</summary>

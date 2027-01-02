@@ -175,13 +175,12 @@ public sealed class TileAtlas
         if (_sending)
             return;
         _sending = true;
-        RenderingServer.FramePreDraw += SendChanged;
+        Sending.Wait(this);
     }
 
     /// <summary>Sends every page changed since it was last sent to the graphics card.</summary>
     private void SendChanged()
     {
-        RenderingServer.FramePreDraw -= SendChanged;
         _sending = false;
         foreach (Page page in _pages)
         {
@@ -189,6 +188,45 @@ public sealed class TileAtlas
                 continue;
             page.Changed = false;
             page.Show();
+        }
+    }
+
+    /// <summary>
+    /// The atlases waiting to send their pages before the next frame is drawn, held weakly, and sent as it is: the graphics
+    /// card is the one computer's, so the wait is the program's. An atlas let go of before a frame is drawn, as by every
+    /// game run headless, where none ever is, goes with its library, which Godot's hold of a handler of the atlas's own
+    /// kept alive for the rest of the program, with all it reached.
+    /// </summary>
+    private static class Sending
+    {
+        /// <summary>The atlases waiting, oldest first.</summary>
+        private static readonly List<WeakReference<TileAtlas>> Waiting = [];
+
+        /// <summary>Whether the frames' drawing has been asked to send them.</summary>
+        private static bool _hooked;
+
+        /// <summary>Has <paramref name="atlas"/> send its pages before the next frame is drawn.</summary>
+        /// <param name="atlas">The atlas.</param>
+        public static void Wait(TileAtlas atlas)
+        {
+            Waiting.RemoveAll(waiting => !waiting.TryGetTarget(out _));
+            Waiting.Add(new WeakReference<TileAtlas>(atlas));
+            if (_hooked)
+                return;
+            _hooked = true;
+            RenderingServer.FramePreDraw += SendAll;
+        }
+
+        /// <summary>Sends the pages of every atlas waiting that is still there.</summary>
+        private static void SendAll()
+        {
+            WeakReference<TileAtlas>[] waiting = [.. Waiting];
+            Waiting.Clear();
+            foreach (WeakReference<TileAtlas> each in waiting)
+            {
+                if (each.TryGetTarget(out TileAtlas? atlas))
+                    atlas.SendChanged();
+            }
         }
     }
 

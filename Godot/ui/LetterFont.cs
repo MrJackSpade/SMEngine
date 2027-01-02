@@ -106,7 +106,7 @@ public sealed class LetterFont
         int lineHeight = data.LineHeight ?? cell.Y;
         if (lineHeight <= 0)
             throw new ContentException(file, "gives a line height that is not a positive number of pixels.");
-        FontFile face = content.LoadFont(data.Font);
+        FontFile face = content.LoadFont(data.Font, data.Smooth == true ? FontDrawing.Smooth : FontDrawing.Hard);
         var layers = new List<LabelSettings>();
         for (int colour = data.Colours.Count - 1; colour > 0; colour--)
         {
@@ -118,13 +118,16 @@ public sealed class LetterFont
             layers.Add(new LabelSettings { Font = drawn, FontSize = data.Size, FontColor = Color.FromHtml(data.Colours[colour]) });
         }
 
-        layers.Add(new LabelSettings { Font = face, FontSize = data.Size, FontColor = Color.FromHtml(data.Colours[0]) });
+        Font own = data.Weight is { } weight
+            ? new FontVariation { BaseFont = face, VariationOpentype = new Godot.Collections.Dictionary { [TextServerManager.GetPrimaryInterface().NameToTag("wght")] = weight } }
+            : face;
+        layers.Add(new LabelSettings { Font = own, FontSize = data.Size, FontColor = Color.FromHtml(data.Colours[0]) });
         return new LetterFont(file, face, data.Size, layers, cell, lineHeight, data.Proportional ?? false);
     }
 
-    /// <summary>Whether it can show <paramref name="character"/>: its font has it, or it is a space.</summary>
+    /// <summary>Whether it can show <paramref name="character"/>: its font has it, it is a space, or the letters it lacks are the device's (<see cref="FontDrawing.Smooth"/>).</summary>
     /// <param name="character">The character, a capital and its small letter being two.</param>
-    public bool Has(char character) => character == ' ' || Face.HasChar(character);
+    public bool Has(char character) => character == ' ' || Face.AllowSystemFallback || Face.HasChar(character);
 
     /// <summary>How far along a line <paramref name="character"/> takes the next one: its width in the font, or a cell's.</summary>
     /// <param name="character">The character; one the font has not takes a cell's width.</param>
@@ -168,6 +171,10 @@ public sealed class LetterFont
     public int WidthOf(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
+
+        // Smooth letters stand where the font has them, not each at a whole pixel.
+        if (Face.AllowSystemFallback)
+            return Mathf.CeilToInt(Layers[^1].Font.GetStringSize(line, HorizontalAlignment.Left, -1, Size).X);
         int width = 0;
         for (int index = 0; index < line.Length; index++)
         {
@@ -177,6 +184,36 @@ public sealed class LetterFont
         }
 
         return width;
+    }
+
+    /// <summary>
+    /// <paramref name="words"/> with each line wider than <paramref name="width"/> gone on with under itself, a line feed
+    /// put in place of the last space that fits: no character is added or moved. A word wider than that stands as it is.
+    /// </summary>
+    /// <param name="words">The words, their lines parted by line feeds.</param>
+    /// <param name="width">The widest a line may be, in pixels.</param>
+    public string Wrapped(string words, int width)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+        char[] wrapped = words.ToCharArray();
+        int line = 0, space = -1;
+        for (int index = 0; index <= wrapped.Length; index++)
+        {
+            bool ends = index == wrapped.Length || wrapped[index] == '\n';
+            if (!ends && wrapped[index] != ' ')
+                continue;
+            if (space >= 0 && WidthOf(new string(wrapped, line, index - line)) > width)
+            {
+                wrapped[space] = '\n';
+                line = space + 1;
+            }
+
+            space = ends ? -1 : index;
+            if (ends)
+                line = index + 1;
+        }
+
+        return new string(wrapped);
     }
 
     /// <summary>

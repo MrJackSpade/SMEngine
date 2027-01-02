@@ -56,10 +56,12 @@ public sealed class PictureNames
     private readonly Lazy<Dictionary<(ulong Id, PictureTurn Turn), string[]>> _named;
 
     /// <summary>
-    /// The names read of each tree, by its folder, with when its file was last written: every library of a tree, and the
+    /// The names read of each list, by the hash of its text (<see cref="TextHash"/>): every library of a tree, and the
     /// editor makes one for each thing it shows, reads them once, and again only once the extractor has written them anew.
+    /// The names are made of the text alone, so a tree whose list is another's letter for letter, as a copy of the
+    /// project's made for a while and deleted is, shares its names, and nothing is kept for each tree read or of its text.
     /// </summary>
-    private static readonly Dictionary<string, (string Text, PictureNames Names)> Read = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, PictureNames> Read = new(StringComparer.Ordinal);
 
     /// <summary>The names a list was read as, every part of a picture drawn from parts checked to be of a stored one.</summary>
     /// <param name="ids">The id and the turn of each name stored in a file.</param>
@@ -248,15 +250,15 @@ public sealed class PictureNames
         ArgumentNullException.ThrowIfNull(assets);
         if (!assets.Has(File))
             throw new ContentException(File, "does not exist in the assets: they store no picture by its name.");
-        string where = assets.Where(File);
         string text = AssetTree.TextOf(assets.Read(File));
+        string hash = Convert.ToHexString(TextHash.Of(text));
         lock (Read)
         {
-            if (Read.TryGetValue(where, out var known) && known.Text == text)
-                return known.Names;
+            if (Read.TryGetValue(hash, out PictureNames? known))
+                return known;
             (var ids, var sizes, var parts) = ReadIds(text, File);
             var names = new PictureNames(ids, sizes, parts, File);
-            Read[where] = (text, names);
+            Read[hash] = names;
             return names;
         }
     }
@@ -478,6 +480,9 @@ public sealed class PictureNames
 
     /// <summary>The name of every picture stored in a file; those drawn from parts are not among them (<see cref="PartsOf"/>).</summary>
     public IEnumerable<string> All => _ids.Keys;
+
+    /// <summary>The name of every picture listed, stored in a file or drawn from parts.</summary>
+    public IEnumerable<string> Listed => _sizes.Keys;
 
     /// <summary>
     /// The file, a path within the tree, of the picture named <paramref name="name"/>, which a mod laid over the tree may

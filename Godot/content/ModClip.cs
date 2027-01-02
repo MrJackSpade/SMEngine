@@ -42,15 +42,13 @@ public static class ModClip
 
     /// <summary>The files in <paramref name="clip"/>, each by its path within the mod.</summary>
     /// <param name="clip">The clip as its file has it.</param>
-    /// <exception cref="InvalidDataException">It is no zip, or it holds a manifest, which its repository's list of mods gives.</exception>
+    /// <exception cref="InvalidDataException">It is no zip.</exception>
     public static IReadOnlyList<(string Path, byte[] Bytes)> FilesIn(byte[] clip)
     {
         using var archive = new ZipArchive(new MemoryStream(clip), ZipArchiveMode.Read);
         var files = new List<(string Path, byte[] Bytes)>();
         foreach (ZipArchiveEntry entry in archive.Entries.Where(static entry => !entry.FullName.EndsWith('/')))
         {
-            if (entry.FullName == InstalledMods.ManifestFile)
-                throw new InvalidDataException($"The clip holds a {InstalledMods.ManifestFile}; a repository's mod is described by its {ModRepository.Folder}/{ModRepository.Manifest}.");
             using Stream read = entry.Open();
             using var bytes = new MemoryStream();
             read.CopyTo(bytes);

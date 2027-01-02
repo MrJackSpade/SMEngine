@@ -9,6 +9,12 @@ public sealed class JsonObject : JsonValue
     /// <summary>The members in the order they were given, no two of one name.</summary>
     private readonly List<KeyValuePair<string, JsonValue>> _members = [];
 
+    /// <summary>The members by name, kept once there are more than a few: a list of names is looked through for each asked, and for each added.</summary>
+    private Dictionary<string, JsonValue>? _byName;
+
+    /// <summary>How many members an object has before they are kept by name as well.</summary>
+    private const int Few = 8;
+
     /// <summary>The members, in order.</summary>
     public IReadOnlyList<KeyValuePair<string, JsonValue>> Members => _members;
 
@@ -18,6 +24,8 @@ public sealed class JsonObject : JsonValue
     {
         get
         {
+            if (_byName is not null)
+                return _byName.GetValueOrDefault(name);
             foreach ((string key, JsonValue value) in _members)
             {
                 if (key == name)
@@ -38,6 +46,10 @@ public sealed class JsonObject : JsonValue
         if (this[name] is not null)
             throw new ArgumentException($"The object has a member \"{name}\" already.", nameof(name));
         _members.Add(new(name, value));
+        if (_byName is not null)
+            _byName.Add(name, value);
+        else if (_members.Count > Few)
+            _byName = new(_members, StringComparer.Ordinal);
         return this;
     }
 

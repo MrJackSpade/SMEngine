@@ -396,7 +396,8 @@ public sealed class ObjectsChecks
         Expect.False(again.Player.State is UsingStationState, "landing in it again does not take the player");
         Expect.True(again.Session.TakeSaveRequest() is null, "landing in it again does not save");
         again.Step(25, GameAction.Right);
-        again.Step(25, GameAction.Left);
+        // Back far enough that her body reaches over its floor again, which it takes her by.
+        again.Step(30, GameAction.Left);
         again.Step(30);
         Expect.Equal("Save", again.Session.TakeSaveRequest()?.EntryPoint ?? "", "stepped out and back in, the player saves");
     }
@@ -520,7 +521,8 @@ public sealed class ObjectsChecks
             world.Step(80);
             Expect.True(world.Session.TakeQuestion() is null, $"{ease}: standing on in it asks nothing");
             world.Step(25, GameAction.Right);
-            world.Step(25, GameAction.Left);
+            // Back far enough that her body reaches over its floor again, which it takes her by.
+            world.Step(30, GameAction.Left);
             world.Step(30);
             Expect.Equal(ease == SaveEase.None, world.Session.TakeQuestion() is not null, $"{ease}: stepping back in asks again");
         }

@@ -1,6 +1,7 @@
 using Engine.Content;
 using Engine.Shared;
 using Godot;
+using System.Runtime.CompilerServices;
 
 namespace Engine.Ui;
 
@@ -23,8 +24,14 @@ public sealed class ColourChange
     /// <summary>The places it lists, in their order, each with the colours it changes there.</summary>
     private readonly (string Place, ColourSwap[] Swaps)[] _places;
 
-    /// <summary>For each thing it has been shown on, the colours it changes there.</summary>
-    private readonly Dictionary<IRecoloured, (string Places, ColourSwap[] Swaps)> _on = [];
+    /// <summary>
+    /// For each thing it has been shown on, the colours it changes there, kept for only as long as the thing is: a change is a
+    /// data file's, or <see cref="None"/>, and outlives every room it is shown in.
+    /// </summary>
+    private readonly ConditionalWeakTable<IRecoloured, Known> _on = [];
+
+    /// <summary>What was worked out for a thing: the places it showed pictures from, and the colours changed there.</summary>
+    private sealed record Known(string Places, ColourSwap[] Swaps);
 
     /// <summary>The change of <paramref name="places"/>.</summary>
     /// <param name="places">Each place's name and the colours changed there; empty for a change of nothing.</param>
@@ -80,10 +87,10 @@ public sealed class ColourChange
         ArgumentNullException.ThrowIfNull(target);
         (string Place, ColourSwap[] Swaps)[] shown = [.. _places.Where(place => target.ShowsPicturesIn(place.Place))];
         string places = string.Join('|', shown.Select(place => place.Place));
-        if (_on.TryGetValue(target, out (string Places, ColourSwap[] Swaps) known) && known.Places == places)
+        if (_on.TryGetValue(target, out Known? known) && known.Places == places)
             return known.Swaps;
         ColourSwap[] swaps = [.. shown.SelectMany(place => place.Swaps)];
-        _on[target] = (places, swaps);
+        _on.AddOrUpdate(target, new Known(places, swaps));
         return swaps;
     }
 

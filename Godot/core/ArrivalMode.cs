@@ -11,7 +11,7 @@ namespace Engine.Core;
 public partial class ArrivalMode : GameMode
 {
     /// <summary>What play may not do beneath the fade: nothing it leads to is followed while the screen comes up.</summary>
-    private static readonly PlayTerms BeneathTheFade = new() { PlayerMayDie = false, PlayerMayBeSaved = false, MayPause = false, ServicesMayTakeOver = false };
+    private static readonly PlayTerms BeneathTheFade = new() { PlayerMayDie = false, PlayerMayBeSaved = false, MayPause = false, MayConverse = false, ServicesMayTakeOver = false };
 
     /// <summary>The play arrived at.</summary>
     private readonly PlayingMode _playing;

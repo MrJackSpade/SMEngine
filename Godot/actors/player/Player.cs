@@ -1319,6 +1319,8 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
         // What the blocks the player is in do to them is settled now, by the body just published and before they
         // attack, the enemies act or they move: it is part of this update's movement. While their state holds the
         // room still, the blocks do nothing to them.
+        SpeedAcrossAsUpdateBegan = Velocity.X;
+        TriedToMoveAcross = false;
         _stoodIn = BlocksStoodIn();
         _blockMove = default;
         if (!Stops.HasFlag(World.Stopped.Surroundings))
@@ -1503,6 +1505,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
         }
         _landedThisUpdate = _cameDown ? LandingSpeed : Pixels.Zero;
         (LandingSpeed, _courseLanded) = (Pixels.Zero, Course.AtRest);
+        TileStoodOn = triedWhereItEnds && _groundStoppedMove ? _stoppedOnTile : null;
         (_cameDown, _groundStoppedMove, _stoppedOnTile) = (false, false, null);
         _wasOnGround = onGround;
 
@@ -1532,6 +1535,28 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
 
     /// <summary>The tile that last stopped such a move, in room pixels; null when none has, or it was no single tile.</summary>
     private PixelRect? _stoppedOnTile;
+
+    /// <summary>
+    /// The player's speed across as this update began, before the blocks they are in did anything to it: what the input is
+    /// weighed against where the game decides a pose by the player's momentum before its blocks take it, as the cartridge's
+    /// input handling comes before the reactions of the blocks Samus is in ($90:E90F, $94:9B60).
+    /// </summary>
+    public virtual Pixels SpeedAcrossAsUpdateBegan { get; private set; }
+
+    /// <summary>
+    /// Whether a move of the player's own across on this update set out to go anywhere, what carries them included. One of
+    /// nothing, as a player at rest makes, meets no wall beside them: the cartridge tries no collision for a move of nothing
+    /// ($94:971E), so what is touched by being run into is not touched by one who stands against it.
+    /// </summary>
+    public virtual bool TriedToMoveAcross { get; private set; }
+
+    /// <summary>
+    /// The one tile of the ground that stopped a move down of the player's own on the latest update, in room pixels: the
+    /// first of those under them that the move, tried where it ends, met, from the side its moves are tried from
+    /// (<see cref="MoveOptions.TriesFromRight"/>). Null when none did, or it was no single tile. What the player's feet
+    /// meet so, and not all they stand over, is what asks this.
+    /// </summary>
+    public virtual PixelRect? TileStoodOn { get; private set; }
 
     /// <summary>Whether the player's feet were on the ground, and in the room's liquid, at the end of the last update.</summary>
     private bool _wasOnGround = true;
@@ -2144,6 +2169,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
         Pixels carried = _blockMove.X;
         _blockMove = _blockMove with { X = Pixels.Zero };
         Pixels distance = OverSlopes(reach) + carried;
+        TriedToMoveAcross |= !(reach + carried).IsZero;
         distance = distance.WithWhole(Math.Clamp(distance.Whole, -Values.MostWholeAcross, Values.MostWholeAcross));
 
         // The slopes take their share of how far the player goes, not of how far ahead the move is tried. A move of
@@ -2691,8 +2717,12 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IShotOwne
                 Pixels pull = moving
                     ? (eased ? pulling.Eased.MovingContactSpeed : pulling.MovingContactSpeed)
                     : (eased ? pulling.Eased.ContactSpeed : speed);
+                // A rise is held to the limit, as the cartridge's sand weighs it: by its speed in 256ths of a pixel and
+                // with no sign, so that one gravity has slowed past rest, its speed below nothing, is past the limit too
+                // and rises at the limit, as a low form rising still from its rebound does ($84:B45A).
                 Pixels limit = eased ? pulling.Eased.RiseLimit : pulling.RiseLimit;
-                if (limit > Pixels.Zero && Velocity.Y < -limit)
+                Pixels rise = -Velocity.Y;
+                if (limit > Pixels.Zero && IsRising && (rise.IsNegative || rise.WithFraction(rise.Fraction & 0xFF00) > limit))
                     BeGivenSpeed(Velocity.WithY(-limit));
                 down = pull;
             }

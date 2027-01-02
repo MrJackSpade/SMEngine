@@ -99,38 +99,47 @@ public sealed partial class LookPen : Node2D
     /// <exception cref="ContentException">Its shader cannot be read or does not compile.</exception>
     public LookPen(LookPenData data, ContentLibrary content, LetterFont? font, Func<string, LetterFont> letterings, World.WorldLight world, IReadOnlyDictionary<string, string> pieces, HudStage? stage = null, bool ofMessage = false)
     {
-        _letterings = letterings;
-        ArgumentNullException.ThrowIfNull(data);
-        ArgumentNullException.ThrowIfNull(content);
-        ArgumentNullException.ThrowIfNull(world);
-        _data = data;
-        _content = content;
-        _font = font;
-        _world = world;
-        ZIndex = ofMessage ? MessageDepths.Of(data.Depth) : stage is null ? LookDepths.Of(data.Depth) : HudDepths.Of(data.Depth);
-        LightMask = LookLightKinds.MaskOf(data.LitBy);
-        if (ofMessage && (data.ReadsBeneath == true || data.ReadsBeneathAt is not null || data.ReadsSolid == true))
-            throw new ArgumentException("It reads what a look of a room or of the HUD alone may: a message's words are drawn in a picture of their own, with nothing of the room beneath them.");
-        if (stage is null ? data.ReadsHud == true : data.ReadsBeneathAt is not null || data.ReadsSolid == true)
-            throw new ArgumentException(stage is null ? "It reads the HUD's picture, which a look of the HUD alone may." : "It reads what a look of a room alone may: the picture at a depth of the room, or where the room is solid.");
-        if (stage is not null && data.ReadsBeneath == true && data.Depth != HudDepths.UnderHud)
-            throw new ArgumentException($"It reads the picture beneath it at \"{data.Depth}\", which a pen of a look of the HUD does at \"{HudDepths.UnderHud}\" alone, where the room lies beneath it.");
-        if (data.ReadsBeneathAt is { } at)
+        // Godot has made its node by now: one refused here, whatever refuses it, is freed and not left unparented for good.
+        try
         {
-            if (data.ReadsBeneath == true)
-                throw new ArgumentException($"It reads the picture beneath it at its own depth and at \"{at}\": it reads one of them.");
-            if (LookDepths.Of(at) >= ZIndex)
-                throw new ArgumentException($"It reads the picture beneath it at \"{at}\", which is not drawn before its own depth, \"{data.Depth}\".");
-        }
+            _letterings = letterings;
+            ArgumentNullException.ThrowIfNull(data);
+            ArgumentNullException.ThrowIfNull(content);
+            ArgumentNullException.ThrowIfNull(world);
+            _data = data;
+            _content = content;
+            _font = font;
+            _world = world;
+            ZIndex = ofMessage ? MessageDepths.Of(data.Depth) : stage is null ? LookDepths.Of(data.Depth) : HudDepths.Of(data.Depth);
+            LightMask = LookLightKinds.MaskOf(data.LitBy);
+            if (ofMessage && (data.ReadsBeneath == true || data.ReadsBeneathAt is not null || data.ReadsSolid == true))
+                throw new ArgumentException("It reads what a look of a room or of the HUD alone may: a message's words are drawn in a picture of their own, with nothing of the room beneath them.");
+            if (stage is null ? data.ReadsHud == true : data.ReadsBeneathAt is not null || data.ReadsSolid == true)
+                throw new ArgumentException(stage is null ? "It reads the HUD's picture, which a look of the HUD alone may." : "It reads what a look of a room alone may: the picture at a depth of the room, or where the room is solid.");
+            if (stage is not null && data.ReadsBeneath == true && data.Depth != HudDepths.UnderHud)
+                throw new ArgumentException($"It reads the picture beneath it at \"{data.Depth}\", which a pen of a look of the HUD does at \"{HudDepths.UnderHud}\" alone, where the room lies beneath it.");
+            if (data.ReadsBeneathAt is { } at)
+            {
+                if (data.ReadsBeneath == true)
+                    throw new ArgumentException($"It reads the picture beneath it at its own depth and at \"{at}\": it reads one of them.");
+                if (LookDepths.Of(at) >= ZIndex)
+                    throw new ArgumentException($"It reads the picture beneath it at \"{at}\", which is not drawn before its own depth, \"{data.Depth}\".");
+            }
 
-        if (data.Shader is not { } shader)
-            return;
-        _shader = new ShaderMaterial { Shader = LookShaders.Kept(content, shader, pieces) };
-        Material = _shader;
-        foreach ((string name, List<double> values) in data.Values ?? [])
-            SetValue(name, values);
-        if (data.ReadsHud == true)
-            _shader.SetShaderParameter("hud_picture", stage!.Picture);
+            if (data.Shader is not { } shader)
+                    return;
+            _shader = new ShaderMaterial { Shader = LookShaders.Kept(content, shader, pieces) };
+            Material = _shader;
+            foreach ((string name, List<double> values) in data.Values ?? [])
+                SetValue(name, values);
+            if (data.ReadsHud == true)
+                _shader.SetShaderParameter("hud_picture", stage!.Picture);
+        }
+        catch
+        {
+            Free();
+            throw;
+        }
     }
 
     /// <summary>What it covers with its shader each frame without being told to.</summary>

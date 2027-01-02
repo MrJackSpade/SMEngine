@@ -59,6 +59,12 @@ public enum ConditionKind
     /// <summary>Is the named layer of this room on (<see cref="RoomLayer"/>)? One asked to be switched during an update is as it was until the update ends.</summary>
     LayerOn,
 
+    /// <summary>
+    /// Has the conversation of the named file been had to its end since the game was started, whether or not the game played
+    /// has begun again since, as after a death? What is said to one who comes back may so be other than what was said first.
+    /// </summary>
+    ConversationHad,
+
     /// <summary>Is play held to the game's own (<see cref="Core.GameDefinition.HoldsPlayToItsOwn"/>)? It is about nothing named: for what a room has beyond the game it is made after.</summary>
     PlayIsHeld,
 }

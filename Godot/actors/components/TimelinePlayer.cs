@@ -30,7 +30,7 @@ public sealed class TimelinePlayer
     public TimelinePlayer(FrameTimeline timeline, int longer = 0)
     {
         Play(timeline);
-        _updatesLeft += longer;
+        _updatesLeft += Current.ShareOf(longer);
     }
 
     /// <summary>
@@ -127,6 +127,10 @@ public sealed class TimelinePlayer
         if (over)
             return;
         (_updatesLeft, _pendingCues, IsAtStepStart) = (left, [], atStart);
+
+        // The time left is the whole first step's: its other parts are over with it.
+        if (timeline.Steps[0].Part.Of is > 1 and int parts && parts < timeline.Steps.Count)
+            (_followedBy, _followFrom) = (timeline, parts);
     }
 
     /// <summary>
@@ -174,7 +178,7 @@ public sealed class TimelinePlayer
         {
             MoveOn();
             if (!IsOver)
-                _updatesLeft += longer;
+                _updatesLeft += Current.ShareOf(longer);
         }
 
         return cues;

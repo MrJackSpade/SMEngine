@@ -450,16 +450,19 @@ public partial class CrawlingState : PlayerState
         }
         else if (!_jumping && _bounces == 0 && MovesAsJump(owner))
         {
-            // A fall the player's low form makes as in a jump of its own is steered as that jump is.
+            // A fall the player's low form makes as in a jump of its own is steered as that jump is, and a rise out of one,
+            // as a jump again from a landing is, is cut short as that jump is: Redux's falling ball has the jump's movement
+            // ($90:A6F1, $90:8FB3), where the cartridge's keeps a fall's, which cuts nothing short ($90:A703, $90:919F).
+            CutShort(owner);
             owner.StepDash(building: false);
             owner.SteerAndMoveInAir(owner.Moves(CrawlingJumpingMoves));
         }
         else
         {
-            // Falling or bouncing, steered with no direction held it loses everything across.
+            // Falling or bouncing, steered with no direction held it loses everything across. A bounce steps no dash, a
+            // jump of its own or not: the cartridge's ball bounces by a movement of its own ($90:A6F1, $90:A703, $90:91D1),
+            // and only its move values are the jump's where it moves as one.
             bool asJump = MovesAsJump(owner);
-            if (asJump)
-                owner.StepDash(building: false);
             if (!directionHeld && owner.Steering == Steering.Steered)
                 owner.StopAcross();
             owner.SteerInAir(owner.Moves(asJump ? CrawlingJumpingMoves : CrawlingInAirMoves));
@@ -520,8 +523,9 @@ public partial class CrawlingState : PlayerState
     }
 
     /// <summary>
-    /// Comes down: a low form that can jump, with the jump held, jumps again at once; one coming down fast enough
-    /// bounces, and bounces once more, lower; otherwise it is on the ground, at rest across.
+    /// Comes down: a low form that can jump, with the jump held, jumps again at once, moving as it moved before: a jump of
+    /// its own again, or a fall, as the cartridge's ball keeps its pose as it jumps again ($91:F25E); one coming down fast
+    /// enough bounces, and bounces once more, lower; otherwise it is on the ground, at rest across.
     /// </summary>
     /// <param name="owner">The player in the low form, whose speed down is still the one they came down at.</param>
     protected virtual void Land(Player owner)

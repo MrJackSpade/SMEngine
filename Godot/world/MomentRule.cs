@@ -62,6 +62,10 @@ public partial class MomentRule : Resource
     [Export]
     public string Shows { get; set; } = "";
 
+    /// <summary>The conversation it starts, by its data file (<see cref="ConversationPart"/>), had once the update is played out; empty for none.</summary>
+    [Export]
+    public string Says { get; set; } = "";
+
     /// <summary>
     /// The file of a mod's code that answers it, by its function <c>on_</c> and the moment's name, given the room and what
     /// the moment is by, by each of the names it may be named by (#4979); empty for none.
@@ -99,6 +103,8 @@ public partial class MomentRule : Resource
             room.Sounds.Request(Plays);
         if (Shows.Length > 0)
             room.RequestMessage(Shows);
+        if (Says.Length > 0)
+            room.RequestConversation(Says);
         if (Runs.Length == 0)
             return;
         if (_code is not { } code || code.Content != room.Content || code.Laying != room.Content.Layings)

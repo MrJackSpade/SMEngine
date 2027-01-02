@@ -85,7 +85,10 @@ public sealed class StandInGame : IDisposable
         Input.Down.Clear();
         Input.Down.UnionWith(down);
         for (int update = 0; update < updates; update++)
+        {
+            CheckTime.ThrowIfOver();
             Loop.Step();
+        }
         Input.Down.Clear();
     }
 

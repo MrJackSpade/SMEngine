@@ -155,6 +155,21 @@ public partial class Terrain
         _changedSinceShown.UnionWith(TilesOf(reaction.Rect));
     }
 
+    /// <summary>
+    /// Tells the terrain that what lay in the blocks of <paramref name="area"/> is taken: a broken one that regrows anew
+    /// once so (<see cref="BlockType.RegrowsAfterTaken"/>) starts its regrowth over, open until it stands again.
+    /// </summary>
+    /// <param name="area">Where what was taken lay, in the room's pixels.</param>
+    public void TakeFrom(PixelRect area)
+    {
+        // A block broken to reach what lay in it is broken still: it is looked for among them all.
+        foreach (Block block in _blocks)
+        {
+            if (block.Broken && area.Overlaps(block.Rect))
+                block.TakeWhatLiesInIt();
+        }
+    }
+
     /// <summary>Tells the terrain something stands with its feet along <paramref name="feet"/>'s bottom edge.</summary>
     /// <param name="feet">The body that stands, in the room's pixels; the row of pixels just below it is what it stands on.</param>
     public void StandOn(PixelRect feet)

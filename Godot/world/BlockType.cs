@@ -102,6 +102,12 @@ public sealed class BlockType
     /// <summary>How many updates after breaking it regrows; zero means it stays gone until its room is next set up.</summary>
     public int RegrowsAfter { get; private init; }
 
+    /// <summary>
+    /// For a block something lies in: how many updates after what lies in it is taken, while it is broken, it regrows,
+    /// open to everything until it does, its regrowing pictures too; zero for one whose regrowth goes on as it was.
+    /// </summary>
+    public int RegrowsAfterTaken { get; private init; }
+
     /// <summary>The hit kinds that reveal it while hidden; empty when no hit does.</summary>
     public ImmutableHashSet<HitKind> HiddenUntil { get; private init; } = [];
 
@@ -316,6 +322,7 @@ public sealed class BlockType
             StoodOnUpdates = data.StoodOnUpdates ?? 0,
             LatchedUpdates = data.LatchedUpdates ?? 0,
             RegrowsAfter = data.RegrowsAfter ?? 0,
+            RegrowsAfterTaken = data.RegrowsAfterTaken ?? 0,
             BlocksWhileCrumbling = data.BlocksWhileCrumbling ?? false,
             Records = data.Records ?? "",
             HiddenUntil = Kinds(data.HiddenUntil),
@@ -352,7 +359,7 @@ public sealed class BlockType
             BreakSound = data.BreakSound ?? "",
             BreakSoundsByKind = [.. (data.BreakSoundByKind ?? []).Select(entry => (new HitKind(entry.Key), entry.Value))],
         };
-        if (type.RegrowsAfter < 0 || type.StoodOnUpdates < 0 || type.LatchedUpdates < 0)
+        if (type.RegrowsAfter < 0 || type.RegrowsAfterTaken < 0 || type.StoodOnUpdates < 0 || type.LatchedUpdates < 0)
             throw new InvalidDataException($"The block {file} gives a negative number of updates.");
         return type;
     }

@@ -148,7 +148,10 @@ public sealed class StandInWorld : IDisposable
     {
         Setup();
         for (int update = 0; update < updates; update++)
+        {
+            CheckTime.ThrowIfOver();
             Play(new GameInput(held, []));
+        }
     }
 
     /// <summary>

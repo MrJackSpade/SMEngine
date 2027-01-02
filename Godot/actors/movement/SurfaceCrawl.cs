@@ -40,6 +40,12 @@ public sealed class SurfaceCrawl
     /// <summary>The fastest a crawler falls.</summary>
     public Pixels FallSpeedLimit { get; set; } = Pixels.FromWhole(4);
 
+    /// <summary>
+    /// Whether the sloped ground that slows its crawl along a floor or ceiling is what its leading edge would reach, in
+    /// each row of tiles its body covers, and not what lies under the middle of the face it presses with (<see cref="Along"/>).
+    /// </summary>
+    public bool ReadsSlopesAhead { get; set; }
+
     /// <summary>The speed along its surface a crawler takes on landing from a fall; null keeps the speed it had.</summary>
     public Pixels? SpeedOnLanding { get; set; }
 
@@ -248,15 +254,29 @@ public sealed class SurfaceCrawl
     /// <summary>
     /// How far it goes across this update along a floor or ceiling: by its speed, of which sloped ground that holds
     /// things by their middle lets only its share through. The ground asked is what lies at the middle of the face it
-    /// presses with, where it is after pressing: the bottom row of its body on a floor, the top row on a ceiling.
+    /// presses with, where it is after pressing: the bottom row of its body on a floor, the top row on a ceiling
+    /// ($A3:E8A5). One that reads the slopes ahead (<see cref="ReadsSlopesAhead"/>) asks instead the column its leading
+    /// edge would reach by the whole of its speed, in each row of tiles its body covers, from the top down, and each
+    /// sloped tile there takes its share of what the one above let through ($A0:C6A4, $A0:C449).
     /// </summary>
     /// <param name="mover">What crawls, where it is after pressing.</param>
     /// <returns>In pixels; less than nothing for leftward.</returns>
     private Pixels Along(IMoves mover)
     {
         PixelRect here = mover.MovingBody.RoomRect;
-        int share = mover.Room.Terrain.SlopeShareAt(here.Left + here.Width / 2, _down < 0 ? here.Top : here.Bottom - 1);
-        return Speed.Share(share, SlopeShape.WholeShare) * _across;
+        if (!ReadsSlopesAhead)
+        {
+            int share = mover.Room.Terrain.SlopeShareAt(here.Left + here.Width / 2, _down < 0 ? here.Top : here.Bottom - 1);
+            return Speed.Share(share, SlopeShape.WholeShare) * _across;
+        }
+
+        Pixels x = mover.Position.X, whole = Speed * _across;
+        int edge = (_across > 0 ? here.Right - 1 : here.Left) + (x + whole).Whole - x.Whole;
+        Pixels along = Speed;
+        int size = mover.Room.Terrain.TileSize;
+        for (int row = Math.Max(0, here.Top) / size; row * size < here.Bottom; row++)
+            along = along.Share(mover.Room.Terrain.SlopeShareAt(edge, row * size), SlopeShape.WholeShare);
+        return along * _across;
     }
 
     /// <summary>

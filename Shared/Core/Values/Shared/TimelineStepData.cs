@@ -35,4 +35,10 @@ public sealed partial class TimelineStepData
     /// where it is shown as its picture. The engine carries it and reads nothing of it.
     /// </summary>
     public string? Form { get; set; }
+
+    /// <summary>
+    /// Which part of one longer step this is, from 0, and of how many, for a step written as several so that each may show
+    /// a picture of its own: what holds a step longer than its own time is shared out among them. None for a whole step.
+    /// </summary>
+    public List<int>? Part { get; set; }
 }

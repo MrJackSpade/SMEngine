@@ -156,7 +156,7 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
     {
         foreach (string condition in _data.Display?.Keys ?? Enumerable.Empty<string>())
             Answered(condition, file);
-        var copiedAt = new Dictionary<string, BeneathCopy>(StringComparer.Ordinal);
+        var copiedAt = new Dictionary<string, BackBufferCopy>(StringComparer.Ordinal);
         string? readsRoom = null;
         foreach ((string name, LookPenData pen) in _data.Pens)
         {
@@ -164,28 +164,33 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
             if (made.ReadsBeneath && _stage is not null)
             {
                 if (readsRoom is not null)
+                {
+                    // Made and refused, it is freed: it is in no tree yet to be freed with.
+                    made.Free();
                     throw new ContentException(file, $"pens.{name}.reads_beneath: the pen \"{readsRoom}\" reads the picture beneath the HUD already, which one pen of a look does.");
+                }
                 readsRoom = name;
                 // Copied as the pen is drawn, just before it, and not at all while the look has the pen hidden.
                 made.AddChild(new BackBufferCopy { Name = "Beneath", CopyMode = BackBufferCopy.CopyModeEnum.Viewport, ShowBehindParent = true });
             }
             else if (made.ReadsBeneath)
             {
-                BeneathCopy own = CopyBeneath(name, name + "Beneath", made.Depth, made.ZIndex);
-                _copies.Add(own);
-                _readers[own] = [made];
+                _readers[CopyBeneath(name + "Beneath", made.ZIndex, kept: null)] = [made];
             }
             else if (made.ReadsBeneathAt is { } at)
             {
-                // The pens of the look that read one depth share its copy, made where the first of them is drawn among the look's own.
-                if (!copiedAt.TryGetValue(at, out BeneathCopy copy))
+                // The pens of the look that read one depth share its copy, made where the first of them is drawn among the look's own,
+                // and kept: each pen puts it back just before it is drawn, whatever copied the picture between (#5976).
+                if (!copiedAt.TryGetValue(at, out BackBufferCopy? copy))
                 {
-                    _copies.Add(copiedAt[at] = copy = CopyBeneath(name, at + "Beneath", at, LookDepths.Of(at)));
+                    copiedAt[at] = copy = CopyBeneath(at + "Beneath", LookDepths.Of(at), kept: $"look {GetInstanceId()} {at}");
                     _readers[copy] = [];
                 }
 
                 _readers[copy].Add(made);
-                _readsAt.Add(new BeneathRead(name, made.Depth, made.ZIndex, GetChildCount(), copy));
+                var putBack = new BackBufferCopy { Name = "Beneath", CopyMode = BackBufferCopy.CopyModeEnum.Kept, KeptName = copy.KeptName, ShowBehindParent = true };
+                made.AddChild(putBack);
+                _putBacks.Add((made, putBack));
             }
 
             (_stage?.LaidIn(pen.Depth) ?? this).AddChild(made);
@@ -257,52 +262,26 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
     public bool Listens { get; private set; }
 
     /// <summary>
-    /// Copies the picture beneath for the pen <paramref name="pen"/>, in a node named <paramref name="name"/>, at the depth named
-    /// <paramref name="at"/>, the room's <paramref name="depth"/>, drawn there just before the pen would be among the look's own.
+    /// Copies the picture beneath, in a node named <paramref name="name"/>, at the room's <paramref name="depth"/>, drawn there
+    /// just before the pen it is made for would be among the look's own.
     /// </summary>
-    /// <param name="pen">The pen's name in the look's data.</param>
     /// <param name="name">The name the node is given.</param>
-    /// <param name="at">The depth's name.</param>
-    /// <param name="depth">That depth as the room's (<see cref="RoomDepth"/>).</param>
-    private BeneathCopy CopyBeneath(string pen, string name, string at, int depth)
+    /// <param name="depth">The depth as the room's (<see cref="RoomDepth"/>).</param>
+    /// <param name="kept">The name the copy is kept by, for the pens that read it to put back; none for a copy read just after it is made.</param>
+    private BackBufferCopy CopyBeneath(string name, int depth, string? kept)
     {
-        AddChild(new BackBufferCopy { Name = name, CopyMode = BackBufferCopy.CopyModeEnum.Viewport, ZIndex = depth });
-        return new BeneathCopy(pen, at, depth, GetChildCount() - 1);
+        var copy = new BackBufferCopy { Name = name, CopyMode = BackBufferCopy.CopyModeEnum.Viewport, ZIndex = depth };
+        if (kept is not null)
+            copy.KeptName = kept;
+        AddChild(copy);
+        return copy;
     }
 
-    /// <summary>
-    /// A copy of the picture beneath made among the look's own pictures: the pen it is made for (for a named depth's, the first of
-    /// the look's pens to read it), the depth it is made at, by name and as the room's, and where it is drawn among the look's own
-    /// at that depth, by its place among them.
-    /// </summary>
-    /// <param name="Pen">The pen's name in the look's data.</param>
-    /// <param name="At">The depth's name.</param>
-    /// <param name="Depth">That depth as the room's (<see cref="RoomDepth"/>).</param>
-    /// <param name="Order">Its place among the look's children, the first being 0.</param>
-    internal readonly record struct BeneathCopy(string Pen, string At, int Depth, int Order);
-
-    /// <summary>A pen that reads a named depth's copy of the picture beneath: its name, its own depth, by name and as the room's, where it is drawn among the look's own, and the copy it reads.</summary>
-    /// <param name="Pen">The pen's name in the look's data.</param>
-    /// <param name="At">Its own depth's name.</param>
-    /// <param name="Depth">Its own depth as the room's (<see cref="RoomDepth"/>).</param>
-    /// <param name="Order">Its place among the look's children, the first being 0.</param>
-    /// <param name="Copy">The copy it reads.</param>
-    internal readonly record struct BeneathRead(string Pen, string At, int Depth, int Order, BeneathCopy Copy);
-
-    /// <summary>What <see cref="Copies"/> gives, added to as its pens are made.</summary>
-    private readonly List<BeneathCopy> _copies = [];
-
     /// <summary>The pens that read each copy: it is made only in a frame one of them draws in (<see cref="SettleLook"/>).</summary>
-    private readonly Dictionary<BeneathCopy, List<LookPen>> _readers = [];
+    private readonly Dictionary<BackBufferCopy, List<LookPen>> _readers = [];
 
-    /// <summary>What <see cref="ReadsAt"/> gives, added to as its pens are made.</summary>
-    private readonly List<BeneathRead> _readsAt = [];
-
-    /// <summary>Each copy of the picture beneath its pens have made, in the order they are among its own.</summary>
-    internal IReadOnlyList<BeneathCopy> Copies => _copies;
-
-    /// <summary>Each pen of its that reads a named depth's copy of the picture beneath, in place of its own; none where none does.</summary>
-    internal IReadOnlyList<BeneathRead> ReadsAt => _readsAt;
+    /// <summary>Each pen that reads a named depth's copy, with what puts the copy back just before it: only in a frame it draws in.</summary>
+    private readonly List<(LookPen Pen, BackBufferCopy PutBack)> _putBacks = [];
 
     /// <summary>Its data file, by its path.</summary>
     internal string File { get; }
@@ -480,12 +459,17 @@ public sealed partial class LiveLook : Node2D, ISteppedLook, IDrawnLook, IToldLo
                 pen.Settle();
 
             // Copying the picture beneath is the display's every pixel again, so a frame no pen reads it in does without.
-            foreach ((BeneathCopy copy, List<LookPen> readers) in _readers)
+            foreach ((BackBufferCopy copy, List<LookPen> readers) in _readers)
             {
-                var node = GetChild<BackBufferCopy>(copy.Order);
                 bool read = readers.Exists(static pen => pen.Draws);
-                if (node.Visible != read)
-                    node.Visible = read;
+                if (copy.Visible != read)
+                    copy.Visible = read;
+            }
+
+            foreach ((LookPen pen, BackBufferCopy putBack) in _putBacks)
+            {
+                if (putBack.Visible != pen.Draws)
+                    putBack.Visible = pen.Draws;
             }
         }
 

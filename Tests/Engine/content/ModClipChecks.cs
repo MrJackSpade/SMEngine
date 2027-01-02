@@ -13,14 +13,14 @@ public sealed class ModClipChecks
         byte[] clip = ModClip.Of([scene, shader]);
         Expect.Equal("looks/a/one.gdshader 4, preview.json 1 2 3", string.Join(", ", ModClip.FilesIn(clip).Select(static file => $"{file.Path} {string.Join(' ', file.Bytes)}")));
         Expect.Equal(Convert.ToHexString(clip), Convert.ToHexString(ModClip.Of([shader, scene])));
+        Expect.Equal(InstalledMods.ManifestFile, ModClip.FilesIn(ModClip.Of([(InstalledMods.ManifestFile, [1])])).Single().Path, "the mod's own manifest comes with it");
     }
 
-    /// <summary>What is no clip is refused as wrong data: no zip, one with a manifest of its own, and more than a clip may be.</summary>
+    /// <summary>What is no clip is refused as wrong data: no zip, and more than a clip may be.</summary>
     [Check]
     public void WhatIsNoClipIsRefused()
     {
         Expect.Throws<InvalidDataException>(() => ModClip.FilesIn([1, 2, 3]));
-        Expect.Throws<InvalidDataException>(() => ModClip.FilesIn(ModClip.Of([(InstalledMods.ManifestFile, [1])])));
         byte[] large = new byte[ModClip.Most + 1];
         new Random(1).NextBytes(large);
         Expect.Throws<InvalidDataException>(() => ModClip.Of([("large", large)]));

@@ -27,4 +27,13 @@ public sealed partial class LetterFontData
 
     /// <summary>Whether each letter is as wide as it is drawn, so that its words do not lie on the grid of cells; they do when not given.</summary>
     public bool? Proportional { get; set; }
+
+    /// <summary>
+    /// Whether its letters are drawn smooth, at the display's own resolution, and any letter the font lacks from the
+    /// device's own fonts; they are drawn in whole pixels, and only the font's, when not given.
+    /// </summary>
+    public bool? Smooth { get; set; }
+
+    /// <summary>How heavy its strokes are, of a font whose file holds a range of weights: 400 is regular and 700 bold. The font's own when not given.</summary>
+    public int? Weight { get; set; }
 }

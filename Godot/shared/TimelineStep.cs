@@ -35,4 +35,11 @@ public sealed record TimelineStep(string Picture, int Updates, IReadOnlyList<str
     /// where it is shown as its picture. The engine carries it and reads nothing of it.
     /// </summary>
     public string Form { get; init; } = "";
+
+    /// <summary>Which part of one longer step this is, from 0, and of how many; the one part of itself for a whole step.</summary>
+    public (int At, int Of) Part { get; init; } = (0, 1);
+
+    /// <summary>What falls to this step of the <paramref name="longer"/> updates the whole step it is a part of is held beyond its own: all of them for a whole step.</summary>
+    /// <param name="longer">How many updates the whole step is held longer.</param>
+    public int ShareOf(int longer) => (longer * (Part.At + 1) / Part.Of) - (longer * Part.At / Part.Of);
 }

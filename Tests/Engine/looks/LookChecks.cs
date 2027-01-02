@@ -140,7 +140,7 @@ public sealed class LookChecks
     /// <summary>The look "a", whose pen reads the picture beneath as copied just behind the room's tiles in front, over them.</summary>
     private const string ReadsBehindTilesInFront = """{ "of": "rooms", "pens": { "veil": { "depth": "tiles_in_front", "reads_beneath_at": "behind_tiles_in_front" } } }""";
 
-    /// <summary>The look "b", drawn after "a", whose pen at the depth named <paramref name="depth"/> copies the picture beneath, shown while the display is lit.</summary>
+    /// <summary>A look drawn before or after "a", whose pen at the depth named <paramref name="depth"/> copies the picture beneath, shown while the display is lit.</summary>
     /// <param name="depth">The depth, by the name a pen's data gives it.</param>
     private static string CopiesAt(string depth) => $$"""{ "of": "rooms", "display": { "lit": true }, "pens": { "copier": { "depth": "{{depth}}", "reads_beneath": true } } }""";
 
@@ -165,6 +165,13 @@ public sealed class LookChecks
         Expect.Equal("behind_tiles_in_frontBeneath veil second_veil overBeneath over", string.Join(" ", look.GetChildren().Select(child => child.Name.ToString())));
         Expect.Equal(Engine.World.RoomDepth.TilesInFront - 1, look.GetNode<Godot.BackBufferCopy>("behind_tiles_in_frontBeneath").ZIndex);
         Expect.Equal(Godot.BackBufferCopy.CopyModeEnum.Viewport, look.GetNode<Godot.BackBufferCopy>("behind_tiles_in_frontBeneath").CopyMode);
+        // The shared copy is kept, and each pen that reads it puts it back; the pen that reads beneath itself reads its own at once.
+        string kept = look.GetNode<Godot.BackBufferCopy>("behind_tiles_in_frontBeneath").KeptName.ToString();
+        Expect.True(kept.Length > 0, "the shared copy is kept by a name");
+        foreach (string pen in new[] { "veil", "second_veil" })
+            Expect.Equal(kept, look.GetNode<Godot.BackBufferCopy>($"{pen}/Beneath").KeptName.ToString());
+        Expect.Equal("", look.GetNode<Godot.BackBufferCopy>("overBeneath").KeptName.ToString());
+        Expect.True(look.GetNodeOrNull("over/Beneath") is null, "the pen that reads beneath itself puts nothing back");
     }
 
     /// <summary>
@@ -195,59 +202,40 @@ public sealed class LookChecks
         game.Session.Content.LayOver([mod.Folder]);
         game.Step(1);
         Godot.Node look = game.Session.RoomInPlay!.FindChild("looks_counting_look_json", recursive: true, owned: false) ?? throw new CheckFailedException("the look is made");
-        foreach (string copied in new[] { "wholeBeneath", "behind_tiles_in_frontBeneath wholeBeneath", "overBeneath wholeBeneath", "", "overBeneath wholeBeneath" })
+        // A pen that reads the shared copy puts it back only in a frame it draws in.
+        foreach ((string copied, string putBack) in new[] { ("wholeBeneath", ""), ("behind_tiles_in_frontBeneath wholeBeneath", "second_veil"), ("overBeneath wholeBeneath", ""), ("", ""), ("overBeneath wholeBeneath", "") })
         {
             game.Session.DrawLooks();
             Expect.Equal(copied, string.Join(" ", look.GetChildren().OfType<Godot.BackBufferCopy>().Where(copy => copy.Visible).Select(copy => copy.Name.ToString())));
+            Expect.Equal(putBack, string.Join(" ", new[] { "veil", "second_veil" }.Where(pen => look.GetNode<Godot.BackBufferCopy>($"{pen}/Beneath").Visible)));
         }
     }
 
     /// <summary>
-    /// Another look's pen that copies the picture between the named copy and the pen that reads it stops the mod, naming both
-    /// pens, their depths and looks: as it is loaded, or, for a look not shown then, on the first frame it is.
+    /// Another look's pen that copies the picture beneath stops nothing, between a named depth's copy and the pen that reads it or
+    /// outside them: the copy is kept by a name, and the pen puts it back just before it is drawn (#5976).
     /// </summary>
     [Check]
-    public void APenShownThatCopiesThePictureBeneathBetweenANamedDepthsCopyAndAPenThatReadsItStopsTheModNamingBoth()
+    public void APenThatReadsANamedDepthPutsItsKeptCopyBackWhateverCopiesThePictureBetween()
     {
-        // Loaded with it shown: "b", drawn after "a", just behind the room's tiles in front, after "a"'s copy there; and "0", drawn
-        // before "a", over the room's tiles in front, before "a"'s pen there.
-        foreach ((string other, string depth) in new[] { ("b", "behind_tiles_in_front"), ("0", "tiles_in_front") })
+        // Between them: "b", drawn after "a", just behind the room's tiles in front, after "a"'s copy there; and "0", drawn before
+        // "a", over the room's tiles in front, before "a"'s pen there. Outside them: behind the room's tiles, before the copy; and
+        // over the room's tiles in front, after "a"'s pen there.
+        foreach ((string other, string depth) in new[] { ("b", "behind_tiles_in_front"), ("0", "tiles_in_front"), ("b", "tiles"), ("b", "launched"), ("b", "tiles_in_front"), ("b", "overlay") })
         {
             using var mod = new LookFolders(("a", ReadsBehindTilesInFront), (other, CopiesAt(depth)));
             using var game = new StandInGame(static () => new PlayAfterLaying());
             game.Session.Content.LayOver([mod.Folder]);
-            string failure = FailureOf(() => game.Step(1));
-            foreach (string named in new[] { "pens.veil.reads_beneath_at", "\"veil\" of looks/a/look.json", "drawn at \"tiles_in_front\"", "as copied at \"behind_tiles_in_front\"", $"\"copier\" of looks/{other}/look.json copies the picture beneath at \"{depth}\"" })
-                Expect.True(failure.Contains(named, StringComparison.Ordinal), $"it names {named}: {failure}");
-        }
-
-        // Shown only once the display changes: nothing as it is loaded, and the mod stopped as the frame after the change is drawn.
-        using var later = new LookFolders(("a", ReadsBehindTilesInFront), ("b", CopiesAt("behind_tiles_in_front")));
-        using var shown = new StandInGame(static () => new PlayAfterLaying());
-        var definition = (StandInDefinition)shown.Session.Definition;
-        definition.Display["lit"] = false;
-        shown.Session.Content.LayOver([later.Folder]);
-        shown.Step(2);
-        shown.Session.DrawLooks();
-        Expect.True(shown.Mode is PlayingMode, $"play goes on while it is not shown, under {shown.Mode.GetType().Name}");
-        definition.Display["lit"] = true;
-        string told = FailureOf(shown.Session.DrawLooks);
-        Expect.True(told.Contains("\"copier\" of looks/b/look.json", StringComparison.Ordinal), told);
-    }
-
-    /// <summary>With that other pen at any of four depths outside those two, play goes on.</summary>
-    [Check]
-    public void APenThatCopiesThePictureBeneathBeforeANamedDepthsCopyOrAfterThePenThatReadsItIsNoFault()
-    {
-        // Behind the room's tiles, before the copy; and over the room's tiles in front, after "a"'s pen there, "b" being drawn after "a".
-        foreach (string depth in new[] { "tiles", "launched", "tiles_in_front", "overlay" })
-        {
-            using var mod = new LookFolders(("a", ReadsBehindTilesInFront), ("b", CopiesAt(depth)));
-            using var game = new StandInGame(static () => new PlayAfterLaying());
-            game.Session.Content.LayOver([mod.Folder]);
             game.Step(2);
             game.Session.DrawLooks();
-            Expect.True(game.Mode is PlayingMode, $"{depth}: play goes on, under {game.Mode.GetType().Name}");
+            Expect.True(game.Mode is PlayingMode, $"{other} at {depth}: play goes on, under {game.Mode.GetType().Name}");
+            Godot.Node look = game.Session.RoomInPlay!.FindChild("looks_a_look_json", recursive: true, owned: false) ?? throw new CheckFailedException("the look is made");
+            var copy = look.GetNode<Godot.BackBufferCopy>("behind_tiles_in_frontBeneath");
+            var putBack = look.GetNode<Godot.BackBufferCopy>("veil/Beneath");
+            Expect.True(copy.KeptName.ToString().Length > 0, "the copy is kept by a name");
+            Expect.Equal(Godot.BackBufferCopy.CopyModeEnum.Kept, putBack.CopyMode);
+            Expect.Equal(copy.KeptName.ToString(), putBack.KeptName.ToString());
+            Expect.True(putBack.ShowBehindParent, "it is put back just before the pen is drawn");
         }
     }
 

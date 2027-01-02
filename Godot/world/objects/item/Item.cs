@@ -203,6 +203,9 @@ public partial class Item : RoomObject, IFinishesAfterMessages, IStruckWithBlock
                 owner._held = null;
             }
 
+            // The block it lay in, broken to reach it, starts its regrowth over where its type says so.
+            room.Terrain.TakeFrom(owner.Area);
+
             // The game says how it is heard and how long its message holds, from its type as it lies.
             ItemAnnouncement announced =
                 room.Definition.AnnouncesItem(room.Session, owner.LiesInShell ? type.InShell : type);
