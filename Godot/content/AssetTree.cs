@@ -340,6 +340,16 @@ internal sealed class AssetTree
         return _files.TryGetValue(path, out entry);
     }
 
+    /// <summary>The file the folder <paramref name="folder"/>, laid over the tree, itself holds at <paramref name="path"/>, whichever folder the path is read from; null where it holds none.</summary>
+    /// <param name="folder">A folder laid over the tree, as an absolute path.</param>
+    /// <param name="path">The file's path in the folder, its folders parted by "/".</param>
+    /// <returns>The file's absolute path.</returns>
+    public string? FileIn(string folder, string path)
+    {
+        Asked?.Invoke(path);
+        return _holders.TryGetValue(path, out List<string>? held) && held.Contains(folder, StringComparer.OrdinalIgnoreCase) ? Path.GetFullPath(Path.Combine(folder, path)) : null;
+    }
+
     /// <summary>The values of the data file at <paramref name="path"/>, as the text of one JSON document, if there is one.</summary>
     /// <param name="path">The data file's path in the tree.</param>
     /// <param name="text">Its values whole, with those of what it is made from.</param>

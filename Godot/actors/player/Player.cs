@@ -3033,19 +3033,29 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
         // What a block that carries gave the player this update is part of this move, and is taken once.
         Pixels carried = _blockMove.X;
         _blockMove = _blockMove with { X = Pixels.Zero };
-        Pixels distance = OverSlopes(reach) + carried;
-        distance = distance.WithWhole(Math.Clamp(distance.Whole, -Values.MostWholeAcross, Values.MostWholeAcross));
+        Pixels distance = AtMostAcross(OverSlopes(reach) + carried);
 
-        // The slopes take their share of how far the player goes, not of how far ahead the move is tried. A move of
+        // The slopes take their share of how far the player goes, not of how far ahead the move is tried, which is
+        // capped as the move is: tried further, it could be stopped by what lies behind a wall's face. A move of
         // nothing is tried the way their speed would carry them; and solids are felt for that way however far what
         // carries them sends them the other way.
         Facing ownWay = reach.IsZero ? Travel : reach.IsNegative ? Facing.Left : Facing.Right;
-        MoveResult result = MoveBodyAcross(distance, BodyMoves, triedAs: reach + carried, stillToward: Travel, clearsWay: true, feltToward: ownWay);
+        MoveResult result = MoveBodyAcross(distance, BodyMoves, triedAs: AtMostAcross(reach + carried), stillToward: Travel, clearsWay: true, feltToward: ownWay);
         if (result.PutOnSlope)
             _putOnSlope = true;
         OnBodyMoved(across: true, distance, result.Moved);
         return result;
     }
+
+    /// <summary>
+    /// A distance across with no more whole pixels to it, either way, than one move of the player's may have
+    /// (<see cref="PlayerValues.MostWholeAcross"/>), its part of a pixel kept: their own speed and what they are given
+    /// to move by, together.
+    /// </summary>
+    /// <param name="distance">How far they would go, leftward when less than nothing.</param>
+    /// <returns>The distance capped.</returns>
+    protected virtual Pixels AtMostAcross(Pixels distance) =>
+        distance.WithWhole(Math.Clamp(distance.Whole, -Values.MostWholeAcross, Values.MostWholeAcross));
 
     /// <summary>
     /// What is given the player to move by on this update, over and above their own movement: by the blocks they
@@ -3748,7 +3758,7 @@ public abstract partial class Player : Node2D, IRoomEntity, IHittable, IHasModCo
     {
         if (!_blockMove.X.IsZero)
         {
-            Pixels across = _blockMove.X;
+            Pixels across = AtMostAcross(_blockMove.X);
             _blockMove = _blockMove with { X = Pixels.Zero };
             OnBodyMoved(across: true, across, MoveBodyAcross(across, BodyMoves).Moved);
         }
