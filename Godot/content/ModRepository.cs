@@ -410,10 +410,10 @@ public static class ModRepository
 
     /// <summary>
     /// The update of <paramref name="mod"/> the repository its manifest names offers, read as a game of version
-    /// <paramref name="running"/> reads it: the mod as the repository has it, where its revision there is later than the one
-    /// installed; null where it is not.
+    /// <paramref name="running"/> reads it: the mod as the repository has it, where its revision there is another than the one
+    /// installed (<see cref="RepositoryMod.Updates"/>); null where it is not.
     /// </summary>
-    /// <param name="mod">The mod as it is installed now, whose manifest must name a repository.</param>
+    /// <param name="mod">The mod as it is installed now, which must be from a repository.</param>
     /// <param name="running">The game's own version; null for a developer's build, which has none.</param>
     /// <param name="github">GitHub, as the game asks it.</param>
     /// <exception cref="IOException">GitHub could not be asked, or did not answer.</exception>
@@ -423,7 +423,7 @@ public static class ModRepository
     public static async Task<RepositoryMod?> UpdateOf(InstalledMod mod, NuGetVersion? running, GitHub github, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(mod);
-        string repository = mod.Manifest.Source ?? throw new InvalidOperationException($"The mod \"{mod.Id}\" names no repository to update from.");
+        string repository = mod.Source ?? throw new InvalidOperationException($"The mod \"{mod.Id}\" names no repository to update from.");
         RepositoryMod offered = (await List(repository, running, github, cancel)).Mods.FirstOrDefault(each => each.Id == mod.Id)
             ?? throw new InvalidDataException($"{repository} offers no mod \"{mod.Id}\".");
         return offered.Updates(mod) ? offered : null;
@@ -496,13 +496,15 @@ public sealed record RepositoryMod(string Tree, string Commit, Engine.Values.Mod
     public string Repository => Manifest.Source ?? throw new InvalidOperationException($"The repository's mod \"{Id}\" names no repository.");
 
     /// <summary>
-    /// Whether it is an update of <paramref name="installed"/>, the mod of its id: whether its revision is later than the one
-    /// installed, a mod installed with none taken as at none.
+    /// Whether it is an update of <paramref name="installed"/>, the mod of its id: whether its revision is another than the one
+    /// installed, a mod installed with none taken as at none. What the repository offers this game is what goes with it, so a
+    /// later one installed is taken back too: a later game that shares this one's folder of mods brings it up to that game's,
+    /// which this one may not be able to play with. One that must be installed again is updated by any.
     /// </summary>
     /// <param name="installed">The mod as it is installed now; that it is the same mod is not looked at.</param>
     public bool Updates(InstalledMod installed)
     {
         ArgumentNullException.ThrowIfNull(installed);
-        return (Manifest.Revision ?? 0) > (installed.Manifest.Revision ?? 0);
+        return installed.NeedsReinstall || (Manifest.Revision ?? 0) != (installed.Revision ?? 0);
     }
 }

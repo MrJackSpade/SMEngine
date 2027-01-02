@@ -30,4 +30,13 @@ public sealed partial class InstalledModData
 
     /// <summary>Each option the player switched, by its id, on or off; an option not here is as its mod's manifest has it.</summary>
     public Dictionary<string, bool>? Options { get; set; }
+
+    /// <summary>The repository it was installed from, as GitHub writes its name; none for one not from a repository. A later game keeps it here alone, and not in the mod's manifest (#5977).</summary>
+    public string? Source { get; set; }
+
+    /// <summary>Its revision in <see cref="Source"/> as it was installed; none where the repository gave none.</summary>
+    public int? Revision { get; set; }
+
+    /// <summary>The version of the game that installed it, by which an earlier one knows it is not made for it (#5977); none where a build with no version did, or one from before this was kept.</summary>
+    public string? InstalledBy { get; set; }
 }

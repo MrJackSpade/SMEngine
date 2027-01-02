@@ -61,6 +61,9 @@ public sealed partial class InstalledMods
     /// <summary>Whether a file, by its path in a mod, is only look or sound.</summary>
     private readonly Func<string, bool> _isLookOrSound;
 
+    /// <summary>The version of the running game; null for a developer's build, which has none.</summary>
+    private readonly NuGetVersion? _running;
+
     /// <summary>The mods installed, and any played with where it lies, in the player's order.</summary>
     private readonly List<InstalledMod> _mods = [];
 
@@ -94,7 +97,18 @@ public sealed partial class InstalledMods
     /// <param name="isLookOrSound">Whether a file, by its path in a mod, is only look or sound, as the game's definition says.</param>
     /// <exception cref="ContentException">The list cannot be read.</exception>
     public InstalledMods(string folder, Func<string, bool> isLookOrSound)
+        : this(folder, isLookOrSound, NuGetVersion.Running())
     {
+    }
+
+    /// <summary>The mods installed in <paramref name="folder"/>, as a game of version <paramref name="running"/> has them.</summary>
+    /// <param name="folder">The folder that holds the mods' folders and the list of them.</param>
+    /// <param name="isLookOrSound">Whether a file, by its path in a mod, is only look or sound, as the game's definition says.</param>
+    /// <param name="running">The game's version; null for a developer's build, which has none.</param>
+    /// <exception cref="ContentException">The list cannot be read.</exception>
+    public InstalledMods(string folder, Func<string, bool> isLookOrSound, NuGetVersion? running)
+    {
+        _running = running;
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         ArgumentNullException.ThrowIfNull(isLookOrSound);
         _folder = Path.GetFullPath(folder);
@@ -106,9 +120,24 @@ public sealed partial class InstalledMods
         var installed = new Engine.Values.InstalledModsData();
         Read(list, installed.Deserialize);
         foreach (Engine.Values.InstalledModData mod in installed.Mods)
-            _mods.Add(LoadFrom(Path.Combine(_folder, mod.Id), mod.Id, mod.On, mod.Options ?? []));
+        {
+            InstalledMod loaded = LoadFrom(Path.Combine(_folder, mod.Id), mod.Id, mod.On, mod.Options ?? []) with { ListedSource = mod.Source, ListedRevision = mod.Revision, InstalledBy = mod.InstalledBy };
+            _mods.Add(IsOfLaterGame(loaded) ? loaded with { On = false, NeedsReinstall = true, WasOn = mod.On } : loaded);
+        }
+
         _sources.AddRange(installed.Sources);
     }
+
+    /// <summary>
+    /// Whether <paramref name="mod"/> was installed from a repository by a later version of the game than the one running, as
+    /// where the player has gone back to an earlier one: it is that version's of the mod, which this one may not be able to
+    /// play with (#5977).
+    /// </summary>
+    /// <param name="mod">The mod, as it is listed.</param>
+    private bool IsOfLaterGame(InstalledMod mod) => mod.Source is not null
+        && (_running is not null && mod.InstalledBy is { } by && NuGetVersion.Parse(by).IsAfter(_running)
+            // This version names the repository in the manifest it installs: one named in the list alone is of 2.3 or later.
+            || mod.Unread is null && mod.Manifest.Source is null);
 
     /// <summary>
     /// Plays with the mod in <paramref name="folder"/> for as long as the program runs, read where it lies: as one installed
@@ -160,7 +189,7 @@ public sealed partial class InstalledMods
         }
 
         var alone = new InstalledMods();
-        alone._mods.AddRange(_mods.Select(mod => mod with { On = on.Contains(mod.Id) }));
+        alone._mods.AddRange(_mods.Select(mod => mod with { On = on.Contains(mod.Id) && !mod.NeedsReinstall }));
         return alone;
     }
 
@@ -201,7 +230,7 @@ public sealed partial class InstalledMods
     internal void ReadAgain()
     {
         for (int at = 0; at < _mods.Count; at++)
-            _mods[at] = LoadFrom(_mods[at].Folder, _mods[at].Id, _mods[at].On, _mods[at].Options.ToDictionary(option => option.Id, option => option.On)) with { IsTemporary = _mods[at].IsTemporary, InPlaceOf = _mods[at].InPlaceOf };
+            _mods[at] = LoadFrom(_mods[at].Folder, _mods[at].Id, _mods[at].On, _mods[at].Options.ToDictionary(option => option.Id, option => option.On)) with { IsTemporary = _mods[at].IsTemporary, InPlaceOf = _mods[at].InPlaceOf, ListedSource = _mods[at].ListedSource, ListedRevision = _mods[at].ListedRevision, InstalledBy = _mods[at].InstalledBy, NeedsReinstall = _mods[at].NeedsReinstall, WasOn = _mods[at].WasOn };
         Changed();
     }
 
@@ -276,6 +305,8 @@ public sealed partial class InstalledMods
         (RecordedMod Recorded, InstalledMod Here)[] mods = [.. play.Select(recorded => (recorded,
             _mods.FirstOrDefault(mod => mod.Id == recorded.Id)
                 ?? throw new InvalidDataException($"The recording was made with the mod {recorded.Name}, which is not installed.")))];
+        if (mods.FirstOrDefault(mod => mod.Here.NeedsReinstall).Here is { } later)
+            throw new InvalidDataException($"The recording was made with the mod {later.Manifest.Name}, which a later version of the game installed: it must be installed again.");
         string to = Path.GetFullPath(folder);
         Directory.CreateDirectory(to);
         foreach ((_, InstalledMod here) in mods)
@@ -295,6 +326,9 @@ public sealed partial class InstalledMods
                 Id = mod.Here.Id,
                 On = true,
                 Options = mod.Here.Options.ToDictionary(option => option.Id, option => mod.Recorded.Options.Contains(option.Id)),
+                Source = mod.Here.Source,
+                Revision = mod.Here.Revision,
+                InstalledBy = mod.Here.InstalledBy,
             })],
         };
         File.WriteAllText(Path.Combine(to, ListFile), list.Serialize());
@@ -398,9 +432,12 @@ public sealed partial class InstalledMods
     /// <summary>Switches the mod <paramref name="id"/> on or off.</summary>
     /// <param name="id">The mod's id; one not installed is an error.</param>
     /// <param name="on">True to switch it on, false to switch it off.</param>
+    /// <exception cref="InvalidOperationException">It is to be switched on, and must be installed again first (<see cref="InstalledMod.NeedsReinstall"/>).</exception>
     public void Switch(string id, bool on)
     {
         int at = _mods.IndexOf(Find(id));
+        if (on && _mods[at].NeedsReinstall)
+            throw new InvalidOperationException($"The mod \"{id}\" was installed by a later version of the game, and is not switched on until it is installed again.");
         _mods[at] = _mods[at] with { On = on };
         Changed();
     }
@@ -509,12 +546,12 @@ public sealed partial class InstalledMods
         Engine.Values.ModManifestData manifest = ReadManifest(Path.Combine(staging, ManifestFile));
         string folder = Path.Combine(_folder, manifest.Id);
         int at = _mods.FindIndex(mod => mod.Id == manifest.Id);
-        bool on = at < 0 || _mods[at].On;
+        bool on = at < 0 || _mods[at].On || _mods[at].WasOn;
         Dictionary<string, bool> choices = at < 0 ? [] : _mods[at].Options.ToDictionary(option => option.Id, option => option.On);
         if (Directory.Exists(folder))
             Directory.Delete(folder, recursive: true);
         Directory.Move(staging, folder);
-        InstalledMod placed = LoadFrom(folder, manifest.Id, on, choices);
+        InstalledMod placed = LoadFrom(folder, manifest.Id, on, choices) with { InstalledBy = _running?.Text };
         if (at < 0)
             _mods.Add(placed);
         else
@@ -668,8 +705,11 @@ public sealed partial class InstalledMods
             Mods = [.. _mods.Select(mod => mod.IsTemporary ? mod.InPlaceOf : mod).OfType<InstalledMod>().Select(mod => new Engine.Values.InstalledModData
             {
                 Id = mod.Id,
-                On = mod.On,
+                On = mod.On || mod.WasOn,
                 Options = mod.Options.Count == 0 ? null : mod.Options.ToDictionary(option => option.Id, option => option.On),
+                Source = mod.Source,
+                Revision = mod.Revision,
+                InstalledBy = mod.InstalledBy,
             })],
             Sources = [.. _sources],
         };
@@ -733,6 +773,31 @@ public sealed record InstalledMod(string Id, Engine.Values.ModManifestData Manif
     /// <summary>Whether a part of it, its own files or an option's, changes play, which is set aside while play is held
     /// to the game's own.</summary>
     public bool ChangesPlay => OwnFilesChangePlay || Options.Any(option => option.ChangesPlay);
+
+    /// <summary>The repository the list of mods says it was installed from, which is where a later game keeps it (#5977); null where the list does not say.</summary>
+    internal string? ListedSource { get; init; }
+
+    /// <summary>Its revision as the list of mods says it was installed; null where the list does not say.</summary>
+    internal int? ListedRevision { get; init; }
+
+    /// <summary>The repository it was installed from, as GitHub writes its name; null for one not from a repository.</summary>
+    public string? Source => ListedSource ?? Manifest.Source;
+
+    /// <summary>Its revision there as it was installed; null where none is known.</summary>
+    public int? Revision => ListedRevision ?? Manifest.Revision;
+
+    /// <summary>The version of the game that installed it; null where the list of mods does not say.</summary>
+    internal string? InstalledBy { get; init; }
+
+    /// <summary>
+    /// Whether a later version of the game than the one running installed it from a repository, as where the player has gone
+    /// back to an earlier one (#5977): it is off, and cannot be switched on until it is installed again. Nothing is
+    /// downloaded for it unasked, and nothing of it deleted.
+    /// </summary>
+    public bool NeedsReinstall { get; init; }
+
+    /// <summary>For one that must be installed again, whether the player had it on: as it is then again, here or in the later version.</summary>
+    internal bool WasOn { get; init; }
 
     /// <summary>Whether it is played with where it lies for as long as the program runs, and is not installed (<see cref="InstalledMods.PlayWith"/>).</summary>
     public bool IsTemporary { get; init; }
