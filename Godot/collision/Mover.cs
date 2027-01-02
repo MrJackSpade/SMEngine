@@ -58,7 +58,7 @@ public sealed class Mover
         {
             PixelRect here = body.RoomRect;
             PixelRect ahead = here.MovedBy(step, 0);
-            Obstacle obstacle = FindObstacle(ahead, owner, options);
+            Obstacle obstacle = FindObstacle(ahead, owner, options, downward: false);
             if (!obstacle.Found)
             {
                 owner.Position = owner.Position with { X = Pixels.FromWhole(owner.Position.X.Whole + step) };
@@ -88,7 +88,7 @@ public sealed class Mover
             // A move that ends part of the way into a pixel must not carry that part into a wall: against something it
             // cannot climb, it stops flush.
             PixelRect here = body.RoomRect;
-            Obstacle obstacle = FindObstacle(here.MovedBy(1, 0), owner, options);
+            Obstacle obstacle = FindObstacle(here.MovedBy(1, 0), owner, options, downward: false);
             if (obstacle.Found && ClimbFor(here, here.MovedBy(1, 0), 1, owner, options, obstacle) == 0)
                 blocked = new MoveResult(Pixels.FromWhole(owner.Position.X.Whole) - start, true, obstacle.Solid is null, obstacle.Solid);
         }
@@ -123,7 +123,7 @@ public sealed class Mover
 
         for (int moved = 0; moved < pixels; moved++)
         {
-            Obstacle obstacle = FindObstacle(body.RoomRect.MovedBy(0, step), owner, options);
+            Obstacle obstacle = FindObstacle(body.RoomRect.MovedBy(0, step), owner, options, downward: step > 0);
             if (obstacle.Found)
             {
                 owner.Position = owner.Position with { Y = Pixels.FromWhole(owner.Position.Y.Whole) };
@@ -138,7 +138,7 @@ public sealed class Mover
         if (step > 0 && !distance.IsZero && options.LandsFlush)
         {
             // A fall that ends part of the way into a pixel must not carry that part into the floor: it lands flush.
-            Obstacle below = FindObstacle(body.RoomRect.MovedBy(0, 1), owner, options);
+            Obstacle below = FindObstacle(body.RoomRect.MovedBy(0, 1), owner, options, downward: true);
             if (below.Found)
             {
                 owner.Position = owner.Position with { Y = Pixels.FromWhole(owner.Position.Y.Whole) };
@@ -170,7 +170,7 @@ public sealed class Mover
         {
             int across = Math.Sign(acrossPixels) * (Math.Abs(acrossPixels) * step / steps - Math.Abs(acrossPixels) * (step - 1) / steps);
             int down = Math.Sign(downPixels) * (Math.Abs(downPixels) * step / steps - Math.Abs(downPixels) * (step - 1) / steps);
-            Obstacle obstacle = FindObstacle(body.RoomRect.MovedBy(across, down), owner, options);
+            Obstacle obstacle = FindObstacle(body.RoomRect.MovedBy(across, down), owner, options, downward: across == 0 && down > 0);
             if (obstacle.Found)
             {
                 owner.Position = PixelPosition.FromWhole(owner.Position.X.Whole, owner.Position.Y.Whole);
@@ -505,20 +505,22 @@ public sealed class Mover
     /// <summary>Whether <paramref name="body"/> rests on terrain or a solid: the pixel row below it is not free.</summary>
     /// <param name="body">The body, where it stands.</param>
     /// <param name="options">What holds it up: which slopes, and whether solids do.</param>
+    /// <remarks>It is asked as a move down is: a solid that lets only other moves through holds the body up.</remarks>
     public bool IsOnGround(Collider body, MoveOptions options) =>
-        FindObstacle(body.RoomRect.MovedBy(0, 1), body.CollisionOwner, options).Found;
+        FindObstacle(body.RoomRect.MovedBy(0, 1), body.CollisionOwner, options, downward: true).Found;
 
     /// <summary>Whether <paramref name="rect"/> is free of terrain and of solids other than <paramref name="owner"/>'s own.</summary>
     /// <param name="rect">The rectangle, in room pixels.</param>
     /// <param name="owner">Whose own solids are passed over.</param>
     /// <param name="options">What counts as in the way: which slopes, and whether terrain, solids and ways out do.</param>
-    public bool IsFree(PixelRect rect, ICollisionOwner owner, MoveOptions options) => !FindObstacle(rect, owner, options).Found;
+    public bool IsFree(PixelRect rect, ICollisionOwner owner, MoveOptions options) => !FindObstacle(rect, owner, options, downward: false).Found;
 
     /// <summary>What, if anything, lies in a rectangle that would stop a move.</summary>
     /// <param name="rect">The rectangle, in room pixels.</param>
     /// <param name="owner">Whose own solids are passed over.</param>
     /// <param name="options">What the move is stopped by.</param>
-    private Obstacle FindObstacle(PixelRect rect, ICollisionOwner owner, MoveOptions options)
+    /// <param name="downward">Whether the rectangle is asked about as a move down reaches it, which a solid that gives way is told (<see cref="MoveOptions.PassesSolid"/>).</param>
+    private Obstacle FindObstacle(PixelRect rect, ICollisionOwner owner, MoveOptions options, bool downward)
     {
         if (options.StoppedByTerrain && _world.Terrain.IsSolidIn(rect, options.Slopes))
             return new Obstacle(true, null);
@@ -536,7 +538,7 @@ public sealed class Mover
             if (solid.StandsAsTerrain && ReferenceEquals(solid.CollisionOwner, options.PassesStandingOf))
                 continue;
             if (solid.StandsAsTerrain ? options.StoppedByTerrain
-                : options.StoppedBySolids && !(options.PassesSolid is { } passes && passes(solid, false)))
+                : options.StoppedBySolids && !(options.PassesSolid is { } passes && passes(solid, downward)))
                 return new Obstacle(true, solid);
         }
 
@@ -565,8 +567,8 @@ public sealed class Mover
             return 0;
         for (int rise = 1; rise <= options.ClimbPerPixel; rise++)
         {
-            if (!FindObstacle(here.MovedBy(step, -rise), owner, options).Found &&
-                !FindObstacle(here.MovedBy(0, -rise), owner, options).Found)
+            if (!FindObstacle(here.MovedBy(step, -rise), owner, options, downward: false).Found &&
+                !FindObstacle(here.MovedBy(0, -rise), owner, options, downward: false).Found)
                 return rise;
         }
 
@@ -584,11 +586,11 @@ public sealed class Mover
     {
         ICollisionOwner owner = body.CollisionOwner;
         PixelRect here = body.RoomRect;
-        if (FindObstacle(here.MovedBy(0, 1), owner, options).Found)
+        if (FindObstacle(here.MovedBy(0, 1), owner, options, downward: true).Found)
             return;
         for (int drop = 1; drop <= options.FollowGroundDown; drop++)
         {
-            if (!FindObstacle(here.MovedBy(0, drop + 1), owner, options).Found)
+            if (!FindObstacle(here.MovedBy(0, drop + 1), owner, options, downward: true).Found)
                 continue;
             owner.Position = owner.Position with { Y = Pixels.FromWhole(owner.Position.Y.Whole + drop) };
             return;

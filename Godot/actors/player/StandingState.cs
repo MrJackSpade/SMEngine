@@ -35,7 +35,7 @@ public partial class StandingState : PlayerState
     /// a landing holds still (<see cref="PlayerDecisions.LandingHoldsStill"/>).
     /// </param>
     public StandingState(PictureCount settling = default, bool takenWhereTheyAre = false, bool holdsStill = false, bool keepsStill = false) =>
-        (_settling, _takenWhereTheyAre, _holdsStill, _landedHoldingStill, MovedSettling, _keepsStill) = (settling, takenWhereTheyAre, holdsStill, holdsStill, settling.IsRunning, keepsStill);
+        (_settling, _takenWhereTheyAre, _holdsStill, MovedSettling, _keepsStill) = (settling, takenWhereTheyAre, holdsStill, settling.IsRunning, keepsStill);
 
     /// <summary>
     /// Whether the player makes no standing movement for as long as they stand aiming as they rose: neither moved nor pressed
@@ -68,16 +68,13 @@ public partial class StandingState : PlayerState
     /// <summary>Whether they stand as they rose, kept still, through this update (<see cref="_keepsStill"/>).</summary>
     protected virtual bool KeptStill => _keepsStill && _aimRisen == _aimAsTheyStood;
 
-    /// <summary>Whether they landed holding still (<see cref="PlayerDecisions.LandingHoldsStill"/>), which is not spent as the first update is.</summary>
-    private readonly bool _landedHoldingStill;
-
     /// <summary>
     /// Whether the player stands settled from their landing for what their standing movement reaches, as a station's floor:
-    /// not settling now; where they landed holding still, not settling through this update's move either, as the cartridge's
-    /// standing movement is left out on the update after its landing pose ends too, while the pose two changes back is still
-    /// the air's ($90:FA00, $91:EBF8).
+    /// not settling now, whether or not they landed holding still. Where the landing holds still, the cartridge leaves the
+    /// standing movement out only while the pose before the one it is in is the air's (Redux's $90:FA00); a landing pose lies
+    /// between, so on the update its pose ends the pose before is the landing's ($91:EBF8), and the movement is made.
     /// </summary>
-    public virtual bool StandsSettled => _landedHoldingStill ? !MovedSettling : !IsSettling;
+    public virtual bool StandsSettled => !IsSettling;
 
     /// <summary>Whether the player was still settling from a landing through this state's latest move: one who has just landed was, through the move that landed them.</summary>
     public virtual bool MovedSettling { get; private set; }
